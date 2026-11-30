@@ -139,10 +139,12 @@ function scheduleOf(
 function loadWeek(): void {
     for (const { day } of weekdays) {
         const schedule = analyst.value ? scheduleOf(analyst.value, day) : null;
+        // Without a schedule the inputs start empty (the «0» is only a hint):
+        // nothing is filled in for the person.
         week[day] = {
-            goal: schedule ? String(schedule.goal) : '0',
-            net: toHours(schedule?.net_minutes ?? 0),
-            available: toHours(schedule?.available_minutes ?? 0),
+            goal: schedule ? String(schedule.goal) : '',
+            net: schedule ? toHours(schedule.net_minutes) : '',
+            available: schedule ? toHours(schedule.available_minutes) : '',
         };
     }
 }
@@ -407,6 +409,7 @@ function overrideValue(minutes: number | null): string {
                                     <Input
                                         v-if="week[day.day]"
                                         v-model="week[day.day]!.goal"
+                                        placeholder="0"
                                         type="number"
                                         min="0"
                                         max="999"
@@ -436,6 +439,7 @@ function overrideValue(minutes: number | null): string {
                                     <Input
                                         v-if="week[day.day]"
                                         v-model="week[day.day]!.net"
+                                        placeholder="0"
                                         type="number"
                                         min="0"
                                         max="24"
@@ -466,6 +470,7 @@ function overrideValue(minutes: number | null): string {
                                     <Input
                                         v-if="week[day.day]"
                                         v-model="week[day.day]!.available"
+                                        placeholder="0"
                                         type="number"
                                         min="0"
                                         step="0.25"
@@ -502,6 +507,7 @@ function overrideValue(minutes: number | null): string {
                                 Meta
                                 <Input
                                     v-model="week[day.day]!.goal"
+                                    placeholder="0"
                                     type="number"
                                     min="0"
                                     inputmode="numeric"
@@ -514,6 +520,7 @@ function overrideValue(minutes: number | null): string {
                                 Horas netas
                                 <Input
                                     v-model="week[day.day]!.net"
+                                    placeholder="0"
                                     type="number"
                                     min="0"
                                     step="0.25"
@@ -527,6 +534,7 @@ function overrideValue(minutes: number | null): string {
                                 Disponibles
                                 <Input
                                     v-model="week[day.day]!.available"
+                                    placeholder="0"
                                     type="number"
                                     min="0"
                                     step="0.25"

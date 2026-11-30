@@ -26,8 +26,10 @@ Schedule::command('history-import:prune')->dailyAt('04:50')->withoutOverlapping(
 // Reconciles the report metrics of recent conversations (covers refreshes lost by a worker outage).
 Schedule::command('analytics:rebuild --days=2')->dailyAt('03:30')->withoutOverlapping();
 
-// Old read notifications and expired deduplication receipts (automation module).
-Schedule::command('notifications:prune')->dailyAt('04:10')->withoutOverlapping();
+// Old notifications (read after 7 days, unread after 30, at most 200 per user;
+// config/notifications.php) and expired deduplication receipts. Hourly, so
+// the table never piles up between runs.
+Schedule::command('notifications:prune')->hourlyAt(10)->withoutOverlapping(30);
 
 // Audit log retention (audit.retention_days): keeps the append-only audit_logs
 // table from growing without bound.

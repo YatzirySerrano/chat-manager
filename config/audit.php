@@ -16,7 +16,7 @@ return [
     |
     */
 
-    'retention_days' => (int) env('AUDIT_RETENTION_DAYS', 180),
+    'retention_days' => (int) env('AUDIT_RETENTION_DAYS', 90),
 
     // Rows deleted per statement, so pruning a huge table never holds a long
     // lock: the command repeats until nothing older than the cutoff is left.

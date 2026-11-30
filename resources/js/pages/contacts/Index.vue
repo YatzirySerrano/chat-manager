@@ -6,9 +6,7 @@ import {
     Contact as ContactIcon,
     Ellipsis,
     Eye,
-    MessageCircle,
     MessageSquarePlus,
-    MessagesSquare,
     Pencil,
     Plus,
     ShieldQuestion,
@@ -48,6 +46,7 @@ import type {
 } from '@/components/filters/types';
 import PageHeader from '@/components/PageHeader.vue';
 import StartChatDialog from '@/components/conversations/StartChatDialog.vue';
+import ContactConversationButtons from '@/components/contacts/ContactConversationButtons.vue';
 import RecordActions from '@/components/RecordActions.vue';
 import RecordCard from '@/components/RecordCard.vue';
 import { Button } from '@/components/ui/button';
@@ -86,7 +85,6 @@ import {
     restore as restoreContact,
     show,
 } from '@/routes/contacts';
-import { show as showConversation } from '@/routes/conversations';
 import { create as importCreate } from '@/routes/contacts/import';
 import { index as reviewsIndex } from '@/routes/contacts/reviews';
 import type {
@@ -426,18 +424,6 @@ function openStartChat(contact: Contact | null): void {
 
 function actionsFor(contact: Contact): RecordAction[] {
     return recordActions(
-        fullHistoryAnchor(contact) !== null && {
-            key: 'open-chat',
-            label: 'Abrir en Conversaciones',
-            icon: MessageCircle,
-            href: showConversation.url(fullHistoryAnchor(contact) as number),
-        },
-        fullHistoryAnchor(contact) !== null && {
-            key: 'full-history',
-            label: 'Conversación completa',
-            icon: MessagesSquare,
-            onSelect: () => openFullHistory(contact),
-        },
         contact.can?.view && {
             key: 'view',
             label: 'Ver',
@@ -886,7 +872,18 @@ function contactSubtitle(contact: Contact): string | null {
                             :limit="3"
                         />
                     </template>
+                    <!-- Phones: the aside is hidden there, so the buttons go under the name. -->
+                    <div class="mt-1.5 md:hidden">
+                        <ContactConversationButtons
+                            :anchor="fullHistoryAnchor(contact)"
+                            @full-history="openFullHistory(contact)"
+                        />
+                    </div>
                     <template #aside>
+                        <ContactConversationButtons
+                            :anchor="fullHistoryAnchor(contact)"
+                            @full-history="openFullHistory(contact)"
+                        />
                         <span class="w-32 truncate text-right text-xs">
                             <span class="sr-only">Última interacción: </span>
                             <time
@@ -902,42 +899,6 @@ function contactSubtitle(contact: Contact): string | null {
                         </span>
                     </template>
                     <template #actions>
-                        <Button
-                            v-if="fullHistoryAnchor(contact) !== null"
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            class="h-8 rounded-full px-3 pointer-coarse:h-11"
-                            title="Ver todos los mensajes del contacto, solicitud por solicitud. Solo lectura: no toma la solicitud."
-                            data-contact-row-full-history
-                            @click.stop.prevent="openFullHistory(contact)"
-                        >
-                            <MessagesSquare aria-hidden="true" />
-                            <span class="hidden sm:inline"
-                                >Conversación completa</span
-                            >
-                        </Button>
-                        <Button
-                            v-if="fullHistoryAnchor(contact) !== null"
-                            as-child
-                            variant="outline"
-                            size="sm"
-                            class="h-8 rounded-full px-3 pointer-coarse:h-11"
-                        >
-                            <Link
-                                :href="
-                                    showConversation.url(
-                                        fullHistoryAnchor(contact) as number,
-                                    )
-                                "
-                                title="Abrir su conversación más reciente como chat. Si la atiende otra persona, solo puedes leerla."
-                                data-contact-row-open-chat
-                                @click.stop
-                            >
-                                <MessageCircle aria-hidden="true" />
-                                <span class="hidden sm:inline">Abrir chat</span>
-                            </Link>
-                        </Button>
                         <RecordActions
                             :actions="actionsFor(contact)"
                             :record="contact.name"
@@ -1032,6 +993,10 @@ function contactSubtitle(contact: Contact): string | null {
                             <span v-else>Sin interacción</span>
                         </template>
                         <template #actions>
+                            <ContactConversationButtons
+                                :anchor="fullHistoryAnchor(contact)"
+                                @full-history="openFullHistory(contact)"
+                            />
                             <RecordActions
                                 :actions="actionsFor(contact)"
                                 :record="contact.name"

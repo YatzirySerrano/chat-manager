@@ -55,9 +55,16 @@ class ConversationStateGuard
             },
             // «No es solicitud»: straight from the queue (nobody needs to take
             // it first, whatever the queue rules say), or by whoever could
-            // close it while someone attends it.
+            // close it while someone attends it. Already closed, it is a
+            // correction of the record («No fue solicitud»): for whoever
+            // assigns, or the agent who had it or closed it.
             'markNotRequest' => match (true) {
-                $closed => ConversationConflict::Closed,
+                $closed && ($conversation->not_request_at !== null || $conversation->isMerged()) => ConversationConflict::Closed,
+                $closed => $this->manages($actor)
+                    || ($conversation->assigned_user_id !== null && $conversation->assigned_user_id === $actor->id)
+                    || ($conversation->closed_by_user_id !== null && $conversation->closed_by_user_id === $actor->id)
+                    ? null
+                    : ConversationConflict::Closed,
                 $conversation->status === ConversationStatus::Pending && $conversation->assigned_user_id === null => null,
                 $this->manages($actor) || $this->isResponsible($actor, $conversation) => null,
                 default => $this->responsibleConflict($actor, $conversation),

@@ -860,7 +860,11 @@ const label = computed(() => {
                                 @select="markNotRequest(conversation)"
                             >
                                 <MessageCircleOff aria-hidden="true" />
-                                No es solicitud
+                                {{
+                                    conversation.status === 'closed'
+                                        ? 'No fue solicitud'
+                                        : 'No es solicitud'
+                                }}
                             </DropdownMenuItem>
                         </template>
                         <template v-if="conversation.can.tag || canEditAlias">

@@ -23,6 +23,7 @@ use App\Services\Analytics\ServiceLevelAnalytics;
 use App\Services\DashboardMetrics;
 use Carbon\CarbonImmutable;
 use Illuminate\Testing\TestResponse;
+use Inertia\Testing\AssertableInertia as Assert;
 
 /*
 | «No es solicitud»: a «gracias», an emoji or an «ok» after a finished
@@ -236,4 +237,66 @@ test('a closed conversation cannot be marked again', function () {
     markNotRequest($this->agent, $conversation)->assertSessionHasErrors('conversation');
 
     expect($conversation->events()->where('type', ConversationEventType::NotRequest)->count())->toBe(1);
+});
+
+test('a request already completed turns out not to be one: it stays closed, leaves the contact\'s requests, and «Deshacer» gives its result back', function () {
+    $supervisor = User::factory()->supervisor()->inDepartments($this->department)->create();
+    $earlier = Conversation::factory()->inDepartment($this->department)->assignedTo($this->agent)->closed()->create([
+        'connection_id' => $this->connection->id,
+        'created_at' => now()->subDays(3),
+    ]);
+    $closed = Conversation::factory()->inDepartment($this->department)->assignedTo($this->agent)->closed()->create([
+        'connection_id' => $this->connection->id,
+        'contact_id' => $earlier->contact_id,
+        'created_at' => now()->subDay(),
+        'closed_by_user_id' => $this->agent->id,
+        'completed_at' => now()->subDay(),
+        'outcome' => 'approved',
+        'outcome_amount' => '3000.00',
+        'outcome_at' => now()->subDay(),
+        'outcome_by_user_id' => $this->agent->id,
+    ]);
+    $closedAt = $closed->closed_at;
+
+    expect((new ConversationResource($closed))->resolve(request()->setUserResolver(fn () => $supervisor))['can']['mark_not_request'])->toBeTrue();
+
+    markNotRequest($supervisor, $closed)
+        ->assertSessionHasNoErrors()
+        ->assertInertiaFlash('toast.action.label', 'Deshacer');
+
+    $closed->refresh();
+    expect($closed->status)->toBe(ConversationStatus::Closed)
+        ->and($closed->assigned_user_id)->toBe($this->agent->id)
+        ->and($closed->closed_at->equalTo($closedAt))->toBeTrue()
+        ->and($closed->not_request_at)->not->toBeNull()
+        ->and($closed->completed_at)->toBeNull()
+        ->and($closed->outcome)->toBeNull();
+
+    // «Solicitudes del contacto» of the earlier request no longer lists it.
+    $this->actingAs($supervisor)
+        ->get(route('conversations.index', ['c' => $earlier->id]))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('details.historyTotal', 1)
+            ->where('details.history.0.id', $earlier->id));
+
+    undoNotRequest($supervisor, $closed)->assertSessionHasNoErrors();
+
+    $closed->refresh();
+    expect($closed->status)->toBe(ConversationStatus::Closed)
+        ->and($closed->not_request_at)->toBeNull()
+        ->and($closed->completed_at)->not->toBeNull()
+        ->and($closed->outcome?->value)->toBe('approved')
+        ->and($closed->outcome_amount)->toBe('3000.00');
+});
+
+test('a closed conversation is corrected only by whoever assigns, or the agent who had it', function () {
+    $colleague = User::factory()->agent()->inDepartments($this->department)->create();
+    $closed = Conversation::factory()->inDepartment($this->department)->assignedTo($colleague)->closed()->create(['connection_id' => $this->connection->id]);
+
+    expect((new ConversationResource($closed))->resolve(request()->setUserResolver(fn () => $colleague))['can']['mark_not_request'])->toBeTrue();
+
+    markNotRequest($colleague, $closed)->assertSessionHasNoErrors();
+
+    expect($closed->refresh()->not_request_at)->not->toBeNull()
+        ->and($closed->status)->toBe(ConversationStatus::Closed);
 });

@@ -599,7 +599,7 @@ class ConversationController extends Controller
         // being viewed included (flagged `current`), newest first by when each one began
         // (imported ones keep their original date), in a single query.
         $contactHistory = app(ContactConversationHistory::class);
-        $historyQuery = $contactHistory->query($actor, $contact->id);
+        $historyQuery = $contactHistory->query($actor, $contact->id, $conversation->id);
         $history = (clone $historyQuery)
             ->with(['department:id,name,color,is_active', 'assignee:id,name'])
             ->latest()

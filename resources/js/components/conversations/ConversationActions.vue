@@ -465,7 +465,24 @@ const offersSilentComplete = computed(
 const notRequestAsButton = computed(
     () =>
         Boolean(can.value.mark_not_request) &&
-        props.conversation.status === 'pending',
+        (props.conversation.status === 'pending' ||
+            props.conversation.status === 'closed'),
+);
+
+/*
+ * Already closed, it is a correction of the record: a past «gracias» or a
+ * chat that turned out not to be a request leaves «Solicitudes del
+ * contacto» and the reports, and keeps its messages.
+ */
+const notRequestLabel = computed(() =>
+    props.conversation.status === 'closed'
+        ? 'No fue solicitud'
+        : 'No es solicitud',
+);
+const notRequestHint = computed(() =>
+    props.conversation.status === 'closed'
+        ? 'No fue solicitud: sale de «Solicitudes del contacto» y de los reportes; sus mensajes se conservan'
+        : 'No es solicitud: se cierra sin enviar nada al cliente y no cuenta en los reportes',
 );
 
 function markNotRequest(): void {
@@ -642,15 +659,17 @@ const secondary = computed<Action[]>(() => {
             size="sm"
             class="size-9 rounded-full px-0 text-muted-foreground hover:text-foreground @2xl/chat-header:w-auto @2xl/chat-header:px-3.5 pointer-coarse:size-11 pointer-coarse:@2xl/chat-header:w-auto"
             :disabled="processing"
-            aria-label="No es solicitud"
-            title="No es solicitud: se cierra sin enviar nada al cliente y no cuenta en los reportes"
+            :aria-label="notRequestLabel"
+            :title="notRequestHint"
             data-conversation-action="not-request"
             @click="markNotRequest"
         >
             <MessageCircleOff aria-hidden="true" />
             <!-- Icon only (name in the title and aria-label) until the
                  chat is wide enough for both buttons and the contact. -->
-            <span class="hidden @2xl/chat-header:inline">No es solicitud</span>
+            <span class="hidden @2xl/chat-header:inline">{{
+                notRequestLabel
+            }}</span>
         </Button>
         <!-- Right after «No es solicitud»: put it back where it was. -->
         <Button
@@ -659,8 +678,8 @@ const secondary = computed<Action[]>(() => {
             size="sm"
             class="h-9 rounded-full px-3.5 pointer-coarse:h-11"
             :disabled="processing"
-            aria-label="Deshacer «No es solicitud»"
-            title="Vuelve a donde estaba, con su lugar en la fila"
+            :aria-label="`Deshacer «${notRequestLabel}»`"
+            title="Vuelve a como estaba"
             data-conversation-action="undo-not-request"
             @click="undoNotRequest"
         >

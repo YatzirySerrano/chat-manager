@@ -4,16 +4,19 @@ namespace App\Actions\Conversations;
 
 use App\Enums\AuditAction;
 use App\Enums\ConversationEventType;
+use App\Enums\ConversationOutcome;
 use App\Enums\ConversationStatus;
 use App\Enums\DistributionMode;
 use App\Exceptions\ConversationConflict;
 use App\Models\Conversation;
+use App\Models\ConversationEvent;
 use App\Models\Department;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Conversations\ConversationAccess;
 use App\Services\Conversations\ConversationLifecycle;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -50,8 +53,16 @@ class UndoNotRequest
                 $department = $this->lifecycle->lockDepartment($conversation->department_id, exclusive: $automatic);
                 $actor = $this->lifecycle->authorize($actor, 'undoNotRequest', $conversation, $expectedVersion);
 
+                $marked = $this->latestMark($conversation);
+
+                // Marked once already closed (a correction of the record): it stays
+                // closed and gets back what it had.
+                if (($marked?->metadata['from_status'] ?? null) === ConversationStatus::Closed->value) {
+                    return $this->restoreClosed($conversation, $actor, (array) ($marked->metadata['previous'] ?? []));
+                }
+
                 // Dismissed from the queue, it was only kept by whoever dismissed it: back to the queue.
-                $fromQueue = $this->markedFromQueue($conversation);
+                $fromQueue = ($marked?->metadata['from_status'] ?? ConversationStatus::Pending->value) === ConversationStatus::Pending->value;
                 $previousAgent = $fromQueue || $conversation->assigned_user_id === null ? null : $this->lifecycle->freshUser($conversation->assigned_user_id);
                 $returnsToAgent = $previousAgent !== null && $this->access->canAttend($previousAgent, $department);
 
@@ -92,16 +103,49 @@ class UndoNotRequest
     }
 
     /**
-     * Whether it was waiting in its queue when it was marked (the latest
-     * «No es solicitud» event says where it was).
+     * The latest «No es solicitud» event: where the conversation was and,
+     * when it was already closed, what it had.
      */
-    private function markedFromQueue(Conversation $conversation): bool
+    private function latestMark(Conversation $conversation): ?ConversationEvent
     {
-        $event = $conversation->events()
+        return $conversation->events()
             ->where('type', ConversationEventType::NotRequest)
             ->latest('id')
             ->first(['id', 'metadata']);
+    }
 
-        return ($event?->metadata['from_status'] ?? ConversationStatus::Pending->value) === ConversationStatus::Pending->value;
+    /**
+     * Back to what a closed conversation had before «No fue solicitud»: its
+     * completion and result. It stays closed, with its agent.
+     *
+     * @param  array<string, mixed>  $previous
+     */
+    private function restoreClosed(Conversation $conversation, User $actor, array $previous): Conversation
+    {
+        $outcome = is_string($previous['outcome'] ?? null) ? ConversationOutcome::tryFrom($previous['outcome']) : null;
+
+        $conversation->forceFill([
+            'completed_at' => is_string($previous['completed_at'] ?? null) ? Carbon::parse($previous['completed_at']) : null,
+            'outcome' => $outcome,
+            'outcome_amount' => $outcome === null ? null : ($previous['outcome_amount'] ?? null),
+            'outcome_at' => $outcome !== null && is_string($previous['outcome_at'] ?? null) ? Carbon::parse($previous['outcome_at']) : null,
+            'outcome_by_user_id' => $outcome === null ? null : ($previous['outcome_by_user_id'] ?? null),
+            'not_request_at' => null,
+            'not_request_by_user_id' => null,
+            'version' => $conversation->version + 1,
+        ])->save();
+
+        $this->lifecycle->record($conversation, ConversationEventType::NotRequestUndone, $actor, [
+            'to_user_id' => $conversation->assigned_user_id,
+            'to_department_id' => $conversation->department_id,
+        ]);
+
+        $this->audit->record(AuditAction::ConversationNotRequestUndone, $conversation, [
+            'status' => $conversation->status->value,
+            'department_id' => $conversation->department_id,
+            'assigned_user_id' => $conversation->assigned_user_id,
+        ], $actor);
+
+        return $conversation;
     }
 }

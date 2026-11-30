@@ -27,6 +27,12 @@ use Illuminate\Support\Facades\DB;
  *   conversation, as after a completed request (ReceiveInboundMessage);
  * - the agent who attended it gets that room back, as with any close.
  *
+ * It also corrects the record afterwards: a conversation already closed
+ * (completed or not) that turns out not to have been a request is marked
+ * too. It stays where it is (closed, with its agent and close time), only
+ * leaves the reports and «Solicitudes del contacto»; what it had (completed,
+ * result) is kept in the event so «Deshacer» restores it.
+ *
  * Same lock order as CloseConversation: the conversation, then its
  * department (shared), then the user rows.
  */
@@ -48,6 +54,10 @@ class MarkNotRequest
 
             $fromStatus = $conversation->status;
             $fromAgentId = $conversation->assigned_user_id;
+
+            if ($fromStatus === ConversationStatus::Closed) {
+                return $this->markClosed($conversation, $actor);
+            }
 
             $this->lifecycle->apply($conversation, ConversationStatus::Closed, [
                 // From the queue it stays with whoever dismissed it, so it is
@@ -84,5 +94,46 @@ class MarkNotRequest
 
             return $conversation;
         });
+    }
+
+    /**
+     * A conversation already closed: it keeps its state, agent and close
+     * time; only its result goes, saved in the event for «Deshacer».
+     */
+    private function markClosed(Conversation $conversation, User $actor): Conversation
+    {
+        $previous = [
+            'completed_at' => $conversation->completed_at?->toIso8601String(),
+            'outcome' => $conversation->outcome?->value,
+            'outcome_amount' => $conversation->outcome_amount,
+            'outcome_at' => $conversation->outcome_at?->toIso8601String(),
+            'outcome_by_user_id' => $conversation->outcome_by_user_id,
+        ];
+
+        $conversation->forceFill([
+            'completed_at' => null,
+            'outcome' => null,
+            'outcome_amount' => null,
+            'outcome_at' => null,
+            'outcome_by_user_id' => null,
+            'not_request_at' => now(),
+            'not_request_by_user_id' => $actor->id,
+            'version' => $conversation->version + 1,
+        ])->save();
+
+        $this->lifecycle->record($conversation, ConversationEventType::NotRequest, $actor, [
+            'from_user_id' => $conversation->assigned_user_id,
+            'from_department_id' => $conversation->department_id,
+            'metadata' => ['from_status' => ConversationStatus::Closed->value, 'previous' => $previous],
+        ]);
+
+        $this->audit->record(AuditAction::ConversationMarkedNotRequest, $conversation, [
+            'from_status' => ConversationStatus::Closed->value,
+            'department_id' => $conversation->department_id,
+            'assigned_user_id' => $conversation->assigned_user_id,
+            'previous' => $previous,
+        ], $actor);
+
+        return $conversation;
     }
 }

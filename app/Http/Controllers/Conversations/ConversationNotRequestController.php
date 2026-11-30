@@ -20,12 +20,15 @@ class ConversationNotRequestController extends ConversationOperationController
     {
         $this->ensureVisible($conversation);
 
+        $wasClosed = $conversation->status === ConversationStatus::Closed;
         $mark->handle($conversation, $request->user(), $request->version());
         $conversation->refresh();
 
         Inertia::flash('toast', [
             'type' => 'success',
-            'message' => 'Marcada como «No es solicitud»: quedó en «Cerradas» sin enviar nada al cliente y no cuenta en los reportes.',
+            'message' => $wasClosed
+                ? 'Marcada como «No fue solicitud»: sale de «Solicitudes del contacto» y de los reportes.'
+                : 'Marcada como «No es solicitud»: quedó en «Cerradas» sin enviar nada al cliente y no cuenta en los reportes.',
             'action' => [
                 'label' => 'Deshacer',
                 'href' => route('conversations.not-request.destroy', $conversation),
@@ -43,9 +46,11 @@ class ConversationNotRequestController extends ConversationOperationController
 
         $undo->handle($conversation, $request->user(), $request->version());
 
-        return $this->done($conversation, $request->user(), $conversation->refresh()->status === ConversationStatus::Open
-            ? 'Se deshizo «No es solicitud»: la conversación volvió a su agente.'
-            : 'Se deshizo «No es solicitud»: la conversación volvió a «Pendientes» con su lugar en la fila.');
+        return $this->done($conversation, $request->user(), match ($conversation->refresh()->status) {
+            ConversationStatus::Open => 'Se deshizo «No es solicitud»: la conversación volvió a su agente.',
+            ConversationStatus::Closed => 'Se deshizo «No fue solicitud»: vuelve a contar como solicitud, con su resultado.',
+            default => 'Se deshizo «No es solicitud»: la conversación volvió a «Pendientes» con su lugar en la fila.',
+        });
     }
 
     /**

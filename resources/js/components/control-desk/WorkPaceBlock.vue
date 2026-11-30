@@ -11,6 +11,7 @@ defineProps<{ results: ControlDeskResults }>();
 <template>
     <div class="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
         <MetricCard
+            accent="grey"
             label="Horas netas"
             :icon="Clock4"
             :value="
@@ -22,7 +23,8 @@ defineProps<{ results: ControlDeskResults }>();
             hint="Horas efectivamente trabajadas según la jornada y las incidencias autorizadas."
         />
         <MetricCard
-            label="Tiempo promedio por solicitud"
+            accent="cyan"
+            label="Tiempo prom. por solicitud"
             :icon="Hourglass"
             :value="
                 results.minutes_per_request.value === null
@@ -33,6 +35,8 @@ defineProps<{ results: ControlDeskResults }>();
             hint="Minutos netos ÷ procesadas. Es tiempo de jornada por unidad, no el tiempo activo de revisión."
         />
         <MetricCard
+            accent="amber"
+            tone="warning"
             label="Productividad"
             :icon="Gauge"
             :value="

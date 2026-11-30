@@ -75,6 +75,7 @@ faltantes → `null` con `reason: "not_available"` («No disponible»). Nunca 0.
 | min por solicitud | minutos netos ÷ procesadas |
 | cumplimiento | procesadas ÷ meta × 100; brecha = procesadas − meta |
 | Lead Time | resolución − recepción (media y desviación estándar poblacional) |
+| P90 Lead Time | percentil 90 de los Lead Times de las procesadas con marcas válidas, por **rango más cercano**: se ordenan y se toma el valor en la posición ⌈0.9 × n⌉ (siempre un Lead Time real, sin interpolar) |
 | Tiempo en cola | toma − lista (≥ 0) |
 | Atención activa | resolución − toma − pausas dentro de ese intervalo |
 | SLA de cierres | procesadas con Lead Time ≤ `sla_minutes` ÷ procesadas con marcas válidas × 100 |
@@ -145,7 +146,7 @@ type Results = {
 type Goal = { processed: number; goal: number; compliance: Metric; gap: number | null };
 type DayRow = { date: string; label: string; worked: boolean; processed: number;
   goal: number; compliance: Metric; approved: number; rejected: number; cancelled: number };
-type Times = { lead_time: Metric; lead_time_stddev: Metric; active_attention: Metric;
+type Times = { lead_time: Metric; lead_time_stddev: Metric; lead_time_p90: Metric; active_attention: Metric;
   queue_time: Metric; sla_closures: Metric; sla_minutes: number; evaluable: number };
 type Quality = { fpy: Metric; reprocess_pct: Metric;
   reprocess_by_cause: { cause: string; label: string; count: number }[] };

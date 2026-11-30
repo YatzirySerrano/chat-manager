@@ -74,8 +74,7 @@ function select(day: ControlDeskDayRow): void {
 
 <template>
     <ChartCard
-        title="Procesadas contra la meta, por día laborado"
-        description="Debajo de cada día, su porcentaje de cumplimiento. Toca una barra para ver sus solicitudes."
+        title="Procesadas vs. meta por día"
         :empty="worked.length === 0"
         empty-text="Sin días laborados en este periodo."
         storage-key="control-desk.daily-goal"

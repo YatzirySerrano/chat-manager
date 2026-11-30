@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { FileImage, FileText, LoaderCircle } from '@lucide/vue';
 import { computed } from 'vue';
 import ChartCard from '@/components/charts/ChartCard.vue';
 import ChartDataTable from '@/components/charts/ChartDataTable.vue';
 import ParetoChart from '@/components/charts/ParetoChart.vue';
 import type { ChartTableColumn } from '@/components/charts/types';
 import type { Pareto, ParetoItem } from '@/types';
+import { useSheetDownload } from './download';
 import { count } from './format';
 
 /**
@@ -14,7 +16,14 @@ import { count } from './format';
  * reading and, when there are negative values, the losses apart. It is a
  * reading of concentration, not a productivity ranking.
  */
-const props = defineProps<{ pareto: Pareto }>();
+const props = defineProps<{
+    pareto: Pareto;
+    /** Downloads of the standalone Pareto sheet (PNG / PDF). */
+    pngUrl?: string;
+    pdfUrl?: string;
+}>();
+
+const { busy, download } = useSheetDownload();
 
 function pct(value: number): string {
     return `${new Intl.NumberFormat('es-MX', { maximumFractionDigits: 2 }).format(value)}%`;
@@ -72,8 +81,7 @@ const legend = [
 
 <template>
     <ChartCard
-        title="Diagrama de Pareto de solicitudes procesadas"
-        description="Qué proporción de las analistas concentra el 80% del trabajo procesado. Revisa también horas, complejidad, SLA y FPY: no es un ranking de productividad."
+        title="Diagrama de Pareto · solicitudes procesadas"
         :total="
             pareto.no_base
                 ? undefined
@@ -84,6 +92,37 @@ const legend = [
         storage-key="control-desk.pareto"
         data-pareto
     >
+        <template v-if="pngUrl && pdfUrl && !pareto.no_base" #actions>
+            <button
+                v-for="format in ['png', 'pdf'] as const"
+                :key="format"
+                type="button"
+                class="inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-xs font-semibold text-muted-foreground transition-colors duration-(--duration-fast) outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 pointer-coarse:h-10"
+                :disabled="busy !== null"
+                :aria-label="`Descargar el Pareto en ${format.toUpperCase()}`"
+                :data-pareto-download="format"
+                @click="
+                    download(
+                        format === 'png' ? pngUrl : pdfUrl,
+                        format,
+                        'pareto-solicitudes',
+                    )
+                "
+            >
+                <LoaderCircle
+                    v-if="busy === format"
+                    class="size-3.5 animate-spin"
+                    aria-hidden="true"
+                />
+                <FileImage
+                    v-else-if="format === 'png'"
+                    class="size-3.5"
+                    aria-hidden="true"
+                />
+                <FileText v-else class="size-3.5" aria-hidden="true" />
+                {{ format.toUpperCase() }}
+            </button>
+        </template>
         <div class="pareto-colors flex flex-col gap-3">
             <ul
                 class="flex flex-wrap gap-x-5 gap-y-1.5 text-xs"

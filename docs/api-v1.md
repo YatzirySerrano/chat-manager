@@ -295,6 +295,10 @@ cursor manipulado o una `metric` desconocida responden 422 `validation_failed`.
 Toda cifra viene con precisión completa (el redondeo es de presentación). Un indicador nulo trae `reason`:
 `not_applicable` («No aplica», denominador cero) o `not_available` («No disponible», faltan datos); nunca un cero falso.
 
+`times` (en `TeamBoard` y `AnalystBoard`) incluye `lead_time_p90`: percentil 90 del Lead Time en minutos, por rango
+más cercano (el valor observado en la posición ⌈0.9 × n⌉ de los Lead Times ordenados de las procesadas con marcas
+válidas; sin interpolar).
+
 ```bash
 API=https://chat.example.com/api/v1
 TOKEN=cm_live_xxxxxxxx_yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy

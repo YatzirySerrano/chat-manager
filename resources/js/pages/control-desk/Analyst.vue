@@ -1,22 +1,25 @@
 <script setup lang="ts">
 import { Head, Link, usePage } from '@inertiajs/vue3';
-import { UsersRound } from '@lucide/vue';
-import { computed } from 'vue';
+import { FileSpreadsheet, LayoutDashboard, UsersRound } from '@lucide/vue';
+import { computed, ref } from 'vue';
 import AnalystBoardBody from '@/components/control-desk/AnalystBoardBody.vue';
 import ControlDeskToolbar from '@/components/control-desk/ControlDeskToolbar.vue';
 import { provideDrill } from '@/components/control-desk/drill';
 import { updatedText } from '@/components/control-desk/format';
 import DrillDownSheet from '@/components/control-desk/DrillDownSheet.vue';
+import SheetViewer from '@/components/control-desk/SheetViewer.vue';
 import { boardQuery, useBoard } from '@/components/control-desk/useBoard';
 import ExportMenu from '@/components/ExportMenu.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import { Button } from '@/components/ui/button';
+import { Segmented } from '@/components/ui/segmented';
 import {
     analyst as analystRoute,
     index as controlDeskIndex,
     mine as mineRoute,
     team as teamRoute,
 } from '@/routes/control-desk';
+import sheetRoutes from '@/routes/control-desk/sheet';
 import type {
     AnalystBoard,
     ControlDeskFilterOptions,
@@ -64,6 +67,27 @@ const exportFilters = computed<ControlDeskFilters>(() => ({
     analyst: props.board.analyst.id,
 }));
 
+/** «Panel» (interactive) or «Tablero» (the official one-page sheet). */
+const view = ref<'panel' | 'sheet'>(
+    typeof window !== 'undefined' &&
+        new URLSearchParams(window.location.search).get('vista') === 'tablero'
+        ? 'sheet'
+        : 'panel',
+);
+
+const sheetQuery = computed(() =>
+    boardQuery({ ...props.filters, analyst: null }),
+);
+const sheetSrc = computed(() =>
+    sheetRoutes.analyst.url(props.board.analyst.id, {
+        query: sheetQuery.value,
+    }),
+);
+const sheetDownload = (format: 'png' | 'pdf'): string =>
+    sheetRoutes.analyst.download.url(props.board.analyst.id, {
+        query: { ...sheetQuery.value, format },
+    });
+
 const teamHref = computed(() =>
     teamRoute.url({ query: boardQuery({ ...props.filters, analyst: null }) }),
 );
@@ -76,9 +100,26 @@ const teamHref = computed(() =>
         <PageHeader
             help="mesa-de-control"
             :title="board.analyst.name"
-            :description="`Tablero individual de Mesa de Control · ${updatedText(board.period)}`"
+            :description="`Tablero individual · ${updatedText(board.period)}`"
         >
             <template #actions>
+                <Segmented
+                    v-model="view"
+                    aria-label="Vista"
+                    :options="[
+                        {
+                            value: 'panel',
+                            label: 'Panel',
+                            icon: LayoutDashboard,
+                        },
+                        {
+                            value: 'sheet',
+                            label: 'Tablero',
+                            icon: FileSpreadsheet,
+                        },
+                    ]"
+                    data-view-toggle
+                />
                 <ExportMenu
                     v-if="board.can.export"
                     report="control-desk-analyst"
@@ -100,7 +141,18 @@ const teamHref = computed(() =>
             @change="apply"
         />
 
+        <SheetViewer
+            v-if="view === 'sheet'"
+            :src="sheetSrc"
+            :png-url="sheetDownload('png')"
+            :pdf-url="sheetDownload('pdf')"
+            name="tablero-individual"
+            :title="`Tablero individual de ${board.analyst.name}`"
+            :class="{ 'opacity-60': loading }"
+        />
+
         <AnalystBoardBody
+            v-else
             :board="board"
             :filters="filters"
             :loading="loading"

@@ -2008,6 +2008,7 @@
                 "required": [
                     "lead_time",
                     "lead_time_stddev",
+                    "lead_time_p90",
                     "active_attention",
                     "queue_time",
                     "sla_closures",
@@ -2020,6 +2021,10 @@
                     },
                     "lead_time_stddev": {
                         "$ref": "#/components/schemas/ControlDeskMetric"
+                    },
+                    "lead_time_p90": {
+                        "$ref": "#/components/schemas/ControlDeskMetric",
+                        "description": "Percentil 90 del Lead Time (método de rango más cercano: el valor observado en la posición ⌈0.9 × n⌉ de los Lead Times ordenados de las procesadas con marcas válidas)."
                     },
                     "active_attention": {
                         "$ref": "#/components/schemas/ControlDeskMetric"

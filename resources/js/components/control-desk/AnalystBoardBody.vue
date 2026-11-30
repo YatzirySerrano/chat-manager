@@ -1,6 +1,15 @@
 <script setup lang="ts">
-import SurfaceCard from '@/components/SurfaceCard.vue';
+import {
+    ChartColumnBig,
+    Clock4,
+    Gauge,
+    NotebookPen,
+    ShieldCheck,
+    Table2,
+    Target,
+} from '@lucide/vue';
 import { computed } from 'vue';
+import SurfaceCard from '@/components/SurfaceCard.vue';
 import type { AnalystBoard, ControlDeskFilters } from '@/types';
 import DailyDetailTable from './DailyDetailTable.vue';
 import DailyGoalCard from './DailyGoalCard.vue';
@@ -40,14 +49,17 @@ const findingsContext = computed(() => ({
         data-analyst-board
     >
         <DeskSection
-            title="Resultados generales"
+            title="Resultados"
+            :icon="ChartColumnBig"
             description="Solicitudes concluidas con autorización, rechazo o cancelación en el periodo. Toca una cifra para ver sus solicitudes."
         >
             <ResultsBlock :results="board.results" />
         </DeskSection>
 
         <DeskSection
-            title="Cumplimiento de la meta diaria"
+            title="Meta diaria"
+            :icon="Target"
+            accent="cyan"
             description="Las metas diarias se suman para la meta del periodo; el cumplimiento nunca promedia porcentajes."
         >
             <div
@@ -57,7 +69,9 @@ const findingsContext = computed(() => ({
                 <div
                     class="flex flex-col justify-center gap-3 rounded-xl border bg-card p-4 shadow-(--shadow-control) sm:p-5"
                 >
-                    <p class="text-sm font-semibold">Avance del periodo</p>
+                    <p class="text-sm font-semibold text-muted-foreground">
+                        Avance del periodo
+                    </p>
                     <GoalRing :goal="board.goal" />
                 </div>
             </div>
@@ -65,6 +79,8 @@ const findingsContext = computed(() => ({
 
         <DeskSection
             title="Ritmo de trabajo"
+            :icon="Gauge"
+            accent="amber"
             description="Base de la productividad y de comparaciones justas entre jornadas distintas."
         >
             <WorkPaceBlock :results="board.results" />
@@ -72,6 +88,7 @@ const findingsContext = computed(() => ({
 
         <DeskSection
             title="Detalle diario"
+            :icon="Table2"
             description="El total coincide con las tarjetas superiores. Cada cifra abre las solicitudes que la integran."
         >
             <SurfaceCard>
@@ -84,14 +101,17 @@ const findingsContext = computed(() => ({
         </DeskSection>
 
         <DeskSection
-            title="Tiempos y estadística"
-            description="La velocidad que percibe la sucursal frente al tiempo que realmente se dedica a cada expediente."
+            title="Tiempos"
+            :icon="Clock4"
+            accent="cyan"
+            description="La velocidad que percibe la sucursal frente al tiempo que realmente se dedica a cada expediente. Los promedios salen de las solicitudes con marcas de tiempo válidas."
         >
             <TimesBlock :times="board.times" />
         </DeskSection>
 
         <DeskSection
-            title="Calidad y flujo de solicitudes"
+            title="Calidad y flujo"
+            :icon="ShieldCheck"
             description="Calidad de la producción y conciliación de entradas y salidas del periodo."
         >
             <QualityFlowBlock :quality="board.quality" :flow="board.flow" />
@@ -99,6 +119,7 @@ const findingsContext = computed(() => ({
 
         <DeskSection
             title="Hallazgos y plan de acción"
+            :icon="NotebookPen"
             description="Lo encontrado en el periodo, la acción a seguir, quién la atiende y la fecha compromiso."
         >
             <FindingsPanel

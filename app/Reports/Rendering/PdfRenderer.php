@@ -94,13 +94,7 @@ class PdfRenderer implements ReportRenderer
      */
     public function browsershot(string $html, ReportDefinition $definition, ReportContext $context, bool $noSandbox = false): Browsershot
     {
-        $config = (array) config('exports.pdf');
-        $workspace = $this->workspace();
-
-        $browsershot = Browsershot::html($html)
-            ->setNodeBinary((string) $config['node_binary'])
-            ->setNpmBinary((string) $config['npm_binary'])
-            ->setNodeModulePath((string) $config['node_modules_path'])
+        return $this->baseBrowsershot($html, $noSandbox)
             ->format($definition->pdfPaperFormat())
             ->landscape($definition->orientation() === Orientation::Landscape)
             ->margins(14, 12, 16, 12)
@@ -111,6 +105,23 @@ class PdfRenderer implements ReportRenderer
                 'platformName' => $context->platformName,
                 'title' => $definition->title(),
             ])->render())
+            ->timeout((int) config('exports.pdf.timeout'));
+    }
+
+    /**
+     * Browsershot for the HTML with the Chrome, Node and sandbox setup of
+     * this application (no paper, margins or footer): shared by the report
+     * PDFs and the one-page sheets of Mesa de Control (PDF and PNG).
+     */
+    public function baseBrowsershot(string $html, bool $noSandbox = false): Browsershot
+    {
+        $config = (array) config('exports.pdf');
+        $workspace = $this->workspace();
+
+        $browsershot = Browsershot::html($html)
+            ->setNodeBinary((string) $config['node_binary'])
+            ->setNpmBinary((string) $config['npm_binary'])
+            ->setNodeModulePath((string) $config['node_modules_path'])
             ->timeout((int) $config['timeout']);
 
         // Chrome needs writable places for its profile and crash data; the

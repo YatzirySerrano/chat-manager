@@ -4,19 +4,27 @@ namespace App\Http\Controllers\ControlDesk;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Reports\ControlDesk\BoardSheet;
+use App\Reports\ControlDesk\SheetRenderer;
+use App\Reports\Definitions\ControlDeskReport;
+use App\Reports\Rendering\PdfRenderingFailed;
 use App\Services\ControlDesk\ControlDeskAccess;
 use App\Services\ControlDesk\ControlDeskDetail;
 use App\Services\ControlDesk\ControlDeskFilters;
 use App\Services\ControlDesk\ControlDeskMetrics;
 use App\Services\ControlDesk\ControlDeskPeriod;
 use App\Services\ControlDesk\ControlDeskReach;
+use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 /**
  * «Mesa de Control» (docs/mesa-de-control.md): the team panel of the
@@ -99,7 +107,7 @@ class ControlDeskController extends Controller
 
         $validated = $request->validate([
             ...ControlDeskFilters::rules(),
-            'metric' => ['required', 'string', 'max:20', function (string $attribute, mixed $value, \Closure $fail): void {
+            'metric' => ['required', 'string', 'max:20', function (string $attribute, mixed $value, Closure $fail): void {
                 if (! is_string($value) || ! ControlDeskDetail::validMetric($value)) {
                     $fail('La cifra solicitada no existe.');
                 }
@@ -132,7 +140,142 @@ class ControlDeskController extends Controller
         ]);
     }
 
-    private function analystPage(Request $request, User $viewer, User $analyst): Response
+    /**
+     * The one-page «Tablero gerencial» (HTML, shown in the iframe of the panel).
+     */
+    public function teamSheet(Request $request, BoardSheet $sheet): HttpResponse
+    {
+        return $this->sheetPage($sheet->team($this->teamSheetBoard($request)));
+    }
+
+    /**
+     * The one-page «Tablero individual» of an analyst (HTML).
+     */
+    public function analystSheet(Request $request, User $user, BoardSheet $sheet): HttpResponse
+    {
+        return $this->sheetPage($sheet->analyst($this->analystSheetBoard($request, $user)));
+    }
+
+    /**
+     * The Pareto of the team alone (HTML).
+     */
+    public function paretoSheet(Request $request, BoardSheet $sheet): HttpResponse
+    {
+        return $this->sheetPage($sheet->pareto($this->teamSheetBoard($request)));
+    }
+
+    public function downloadTeamSheet(Request $request, BoardSheet $sheet, SheetRenderer $renderer): HttpResponse
+    {
+        $format = $this->sheetFormat($request);
+        $board = $this->teamSheetBoard($request);
+
+        return $this->sheetDownload($request, $renderer, fn (array $meta): string => $sheet->team($board, $meta), BoardSheet::filename('team', $board['period'], null, $format), $format);
+    }
+
+    public function downloadAnalystSheet(Request $request, User $user, BoardSheet $sheet, SheetRenderer $renderer): HttpResponse
+    {
+        $format = $this->sheetFormat($request);
+        $board = $this->analystSheetBoard($request, $user);
+
+        return $this->sheetDownload($request, $renderer, fn (array $meta): string => $sheet->analyst($board, $meta), BoardSheet::filename('analyst', $board['period'], $user->name, $format), $format);
+    }
+
+    public function downloadParetoSheet(Request $request, BoardSheet $sheet, SheetRenderer $renderer): HttpResponse
+    {
+        $format = $this->sheetFormat($request);
+        $board = $this->teamSheetBoard($request);
+
+        return $this->sheetDownload($request, $renderer, fn (array $meta): string => $sheet->pareto($board, $meta), BoardSheet::filename('pareto', $board['period'], null, $format), $format);
+    }
+
+    /**
+     * The team board behind the gerencial and Pareto sheets (view-team).
+     *
+     * @return array<string, mixed>
+     */
+    private function teamSheetBoard(Request $request): array
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        abort_unless($this->access->canViewTeam($user), 403);
+
+        return $this->metrics->teamBoard($this->filters($request), ControlDeskReach::forUser($user));
+    }
+
+    /**
+     * The board behind an individual sheet: the analyst themself (view-own)
+     * or the team within reach, exactly like the interactive board.
+     *
+     * @return array<string, mixed>
+     */
+    private function analystSheetBoard(Request $request, User $analyst): array
+    {
+        /** @var User $viewer */
+        $viewer = $request->user();
+
+        $this->authorizeAnalyst($viewer, $analyst);
+
+        return $this->metrics->analystBoard($analyst, $this->filters($request, $analyst->id), ControlDeskReach::forUser($viewer));
+    }
+
+    private function sheetFormat(Request $request): string
+    {
+        $validated = $request->validate(['format' => ['required', Rule::in(['png', 'pdf'])]], [], ['format' => 'formato']);
+
+        return (string) $validated['format'];
+    }
+
+    /**
+     * The sheet as a page of its own: no scripts, inline styles, the logo
+     * as data:, framed only by the application.
+     */
+    private function sheetPage(string $html): HttpResponse
+    {
+        return response($html, 200, [
+            'Content-Type' => 'text/html; charset=UTF-8',
+            'Content-Security-Policy' => "default-src 'none'; img-src data:; style-src 'unsafe-inline'; frame-ancestors 'self'",
+            'Cache-Control' => 'no-store, private',
+        ]);
+    }
+
+    /**
+     * Print the sheet with a new folio and send it. When Chrome fails, the
+     * cause goes to the log and the person gets a clear message.
+     *
+     * @param  Closure(array{folio: string, issued_at: CarbonImmutable, mode: string}): string  $html
+     */
+    private function sheetDownload(Request $request, SheetRenderer $renderer, Closure $html, string $filename, string $format): HttpResponse
+    {
+        $issuedAt = CarbonImmutable::now($this->access->timezone());
+        $document = $html(['folio' => ControlDeskReport::folio($issuedAt), 'issued_at' => $issuedAt, 'mode' => $format]);
+
+        try {
+            $binary = $format === 'pdf' ? $renderer->pdf($document) : $renderer->png($document);
+        } catch (PdfRenderingFailed $exception) {
+            report($exception);
+            $message = 'No se pudo generar el '.($format === 'pdf' ? 'PDF' : 'PNG').' del tablero en el servidor. Inténtalo de nuevo en unos minutos; si persiste, avisa al administrador.';
+
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $message], 503);
+            }
+
+            Inertia::flash('toast', ['type' => 'error', 'message' => $message]);
+
+            return back();
+        }
+
+        return response($binary, 200, [
+            'Content-Type' => $format === 'pdf' ? 'application/pdf' : 'image/png',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'Cache-Control' => 'no-store, private',
+        ]);
+    }
+
+    /**
+     * Its own board needs view-own; someone else's, view-team and the reach.
+     */
+    private function authorizeAnalyst(User $viewer, User $analyst): void
     {
         if ($viewer->is($analyst)) {
             abort_unless($this->access->canViewOwn($viewer), 403);
@@ -141,6 +284,11 @@ class ControlDeskController extends Controller
             // Outside the reach looks exactly like a person that does not exist.
             abort_unless($this->access->canViewAnalyst($viewer, $analyst), 404);
         }
+    }
+
+    private function analystPage(Request $request, User $viewer, User $analyst): Response
+    {
+        $this->authorizeAnalyst($viewer, $analyst);
 
         $filters = $this->filters($request, $analyst->id);
         $board = $this->metrics->analystBoard($analyst, $filters, ControlDeskReach::forUser($viewer));

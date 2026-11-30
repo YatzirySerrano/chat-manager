@@ -1648,3 +1648,63 @@
         animation: none !important;
     }
 }
+
+/*
+  Mesa de Control: the accents of the official one-page sheets (lime,
+  cyan, red, amber and grey on white cards), as utilities such as
+  `border-l-desk-lime`, `bg-desk-cyan-soft` or `text-desk-red-ink`, with
+  their dark-mode equivalents.
+*/
+@theme inline {
+    --color-desk-lime: var(--desk-lime);
+    --color-desk-lime-soft: var(--desk-lime-soft);
+    --color-desk-lime-ink: var(--desk-lime-ink);
+    --color-desk-cyan: var(--desk-cyan);
+    --color-desk-cyan-soft: var(--desk-cyan-soft);
+    --color-desk-cyan-ink: var(--desk-cyan-ink);
+    --color-desk-red: var(--desk-red);
+    --color-desk-red-soft: var(--desk-red-soft);
+    --color-desk-red-ink: var(--desk-red-ink);
+    --color-desk-amber: var(--desk-amber);
+    --color-desk-amber-soft: var(--desk-amber-soft);
+    --color-desk-amber-ink: var(--desk-amber-ink);
+    --color-desk-grey: var(--desk-grey);
+    --color-desk-grey-soft: var(--desk-grey-soft);
+    --color-desk-grey-ink: var(--desk-grey-ink);
+}
+
+:root {
+    --desk-lime: #8fd147;
+    --desk-lime-soft: #eaf6dc;
+    --desk-lime-ink: #2f6a2f;
+    --desk-cyan: #6fd0e2;
+    --desk-cyan-soft: #e2f5f9;
+    --desk-cyan-ink: #1e6672;
+    --desk-red: #b03a3a;
+    --desk-red-soft: #fadde0;
+    --desk-red-ink: #b03a3a;
+    --desk-amber: #b0700f;
+    --desk-amber-soft: #fce9c8;
+    --desk-amber-ink: #9a600c;
+    --desk-grey: #4a5056;
+    --desk-grey-soft: #e8eaec;
+    --desk-grey-ink: #4a5056;
+}
+
+.dark {
+    --desk-lime: #8fd147;
+    --desk-lime-soft: color-mix(in oklch, #8fd147 16%, transparent);
+    --desk-lime-ink: #b4e47e;
+    --desk-cyan: #6fd0e2;
+    --desk-cyan-soft: color-mix(in oklch, #6fd0e2 16%, transparent);
+    --desk-cyan-ink: #93e1ee;
+    --desk-red: #e06a6a;
+    --desk-red-soft: color-mix(in oklch, #e06a6a 18%, transparent);
+    --desk-red-ink: #f29a9a;
+    --desk-amber: #e0a040;
+    --desk-amber-soft: color-mix(in oklch, #e0a040 18%, transparent);
+    --desk-amber-ink: #f2c072;
+    --desk-grey: #9aa1a8;
+    --desk-grey-soft: color-mix(in oklch, #9aa1a8 18%, transparent);
+    --desk-grey-ink: #c8cdd2;
+}

@@ -1,7 +1,15 @@
 <script setup lang="ts">
-import { Activity, ListOrdered, ShieldCheck, Sigma, Timer } from '@lucide/vue';
+import {
+    Activity,
+    Gauge,
+    ListOrdered,
+    ShieldCheck,
+    Sigma,
+    Timer,
+} from '@lucide/vue';
 import { computed } from 'vue';
 import type { ControlDeskTimes } from '@/types';
+import type { DeskAccent } from './accents';
 import { complianceTone, count, metricText } from './format';
 import MetricCard from './MetricCard.vue';
 
@@ -18,15 +26,27 @@ const slaTone = computed(() => {
 
     return tone === 'muted' ? 'default' : tone;
 });
+
+const slaAccent = computed<DeskAccent>(() => {
+    const value = props.times.sla_closures.value;
+
+    if (value === null) {
+        return 'grey';
+    }
+
+    return value >= 100 ? 'lime' : value >= 90 ? 'amber' : 'red';
+});
 </script>
 
 <template>
     <div class="flex flex-col gap-2">
         <div
-            class="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 xl:grid-cols-5"
+            class="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3 2xl:grid-cols-6"
         >
             <MetricCard
+                accent="cyan"
                 label="Lead Time medio"
+                :sub="`${count(times.evaluable)} evaluables`"
                 :icon="Timer"
                 :value="
                     times.lead_time.value === null
@@ -37,7 +57,8 @@ const slaTone = computed(() => {
                 hint="De la recepción a la comunicación de la resolución. Incluye esperas y pausas: lo que tarda la sucursal en recibir respuesta."
             />
             <MetricCard
-                label="Atención activa media"
+                accent="lime"
+                label="Atención activa"
                 :icon="Activity"
                 :value="
                     times.active_attention.value === null
@@ -48,7 +69,8 @@ const slaTone = computed(() => {
                 hint="Minutos dedicados a revisar cada expediente, sin esperas ni pausas «Esperando información»."
             />
             <MetricCard
-                label="Tiempo en cola medio"
+                accent="grey"
+                label="Tiempo en cola"
                 :icon="ListOrdered"
                 :value="
                     times.queue_time.value === null
@@ -59,7 +81,20 @@ const slaTone = computed(() => {
                 hint="De que la solicitud está lista a que la analista la toma. Detecta acumulaciones antes de la revisión."
             />
             <MetricCard
-                label="Desviación estándar del Lead Time"
+                accent="cyan"
+                label="P90 Lead Time"
+                :icon="Gauge"
+                :value="
+                    times.lead_time_p90.value === null
+                        ? null
+                        : metricText(times.lead_time_p90, 'minutes')
+                "
+                :reason="times.lead_time_p90.reason"
+                hint="El 90 % de las solicitudes se resolvió en este tiempo o menos (percentil 90 por rango más cercano): muestra la cola larga que la media esconde."
+            />
+            <MetricCard
+                accent="grey"
+                label="Desv. estándar LT"
                 :icon="Sigma"
                 :value="
                     times.lead_time_stddev.value === null
@@ -70,6 +105,7 @@ const slaTone = computed(() => {
                 hint="Qué tanto se dispersan los tiempos respecto de su media: a mayor dispersión, menor consistencia."
             />
             <MetricCard
+                :accent="slaAccent"
                 label="SLA de cierres"
                 :icon="ShieldCheck"
                 :tone="slaTone"
@@ -82,14 +118,5 @@ const slaTone = computed(() => {
                 :hint="`Procesadas con Lead Time de hasta ${count(times.sla_minutes)} min ÷ procesadas con marcas válidas.`"
             />
         </div>
-        <p class="text-xs text-muted-foreground">
-            Calculado sobre {{ count(times.evaluable) }}
-            {{
-                times.evaluable === 1
-                    ? 'solicitud evaluable'
-                    : 'solicitudes evaluables'
-            }}
-            (con marcas de tiempo válidas).
-        </p>
     </div>
 </template>

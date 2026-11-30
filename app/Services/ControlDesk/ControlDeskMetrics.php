@@ -37,7 +37,7 @@ use Illuminate\Support\Facades\DB;
  * @phpstan-import-type MetricArray from Metric
  * @phpstan-import-type AnalystPlan from ControlDeskPlan
  *
- * @phpstan-type Tally array{processed: int, approved: int, rejected: int, cancelled: int, without: int, amount: float, lead_sum: float, lead_sq: float, lead_n: int, sla_ok: int, queue_sum: float, queue_n: int, active_sum: float, active_n: int, reprocessed: int, ids: list<int>, days: array<string, array{processed: int, approved: int, rejected: int, cancelled: int}>}
+ * @phpstan-type Tally array{processed: int, approved: int, rejected: int, cancelled: int, without: int, amount: float, lead_sum: float, lead_sq: float, lead_n: int, leads: list<float>, sla_ok: int, queue_sum: float, queue_n: int, active_sum: float, active_n: int, reprocessed: int, ids: list<int>, days: array<string, array{processed: int, approved: int, rejected: int, cancelled: int}>}
  */
 class ControlDeskMetrics
 {
@@ -258,7 +258,7 @@ class ControlDeskMetrics
     {
         $sla = $this->slaMinutes();
         $tally = ['processed' => 0, 'approved' => 0, 'rejected' => 0, 'cancelled' => 0, 'without' => 0, 'amount' => 0.0,
-            'lead_sum' => 0.0, 'lead_sq' => 0.0, 'lead_n' => 0, 'sla_ok' => 0, 'queue_sum' => 0.0, 'queue_n' => 0,
+            'lead_sum' => 0.0, 'lead_sq' => 0.0, 'lead_n' => 0, 'leads' => [], 'sla_ok' => 0, 'queue_sum' => 0.0, 'queue_n' => 0,
             'active_sum' => 0.0, 'active_n' => 0, 'reprocessed' => 0, 'ids' => [], 'days' => []];
 
         foreach ($rows as $row) {
@@ -293,6 +293,7 @@ class ControlDeskMetrics
                 $tally['lead_sum'] += $durations['lead'];
                 $tally['lead_sq'] += $durations['lead'] ** 2;
                 $tally['lead_n']++;
+                $tally['leads'][] = (float) $durations['lead'];
                 $tally['sla_ok'] += $durations['lead'] <= $sla ? 1 : 0;
             }
 
@@ -428,12 +429,39 @@ class ControlDeskMetrics
         return [
             'lead_time' => self::average($tally['lead_sum'], $n, $tally['processed']),
             'lead_time_stddev' => $variance !== null ? Metric::value(sqrt($variance)) : self::average(0, 0, $tally['processed']),
+            'lead_time_p90' => self::percentile($tally['leads'], 90, $tally['processed']),
             'active_attention' => self::average($tally['active_sum'], $tally['active_n'], $tally['processed']),
             'queue_time' => self::average($tally['queue_sum'], $tally['queue_n'], $tally['processed']),
             'sla_closures' => self::average($tally['sla_ok'] * 100, $n, $tally['processed']),
             'sla_minutes' => $this->slaMinutes(),
             'evaluable' => $n,
         ];
+    }
+
+    /**
+     * Percentile of the Lead Times by the nearest-rank method: the smallest
+     * observed value such that at least `percent` % of the values are lower
+     * or equal (rank ⌈p/100 × n⌉ of the sorted values), so it is always a
+     * real Lead Time. «No aplica» without processed requests, «No
+     * disponible» when none has valid stamps.
+     *
+     * @param  list<float>  $values
+     * @return MetricArray
+     */
+    public static function percentile(array $values, int|float $percent, int $processed): array
+    {
+        if ($processed === 0) {
+            return Metric::notApplicable();
+        }
+
+        if ($values === []) {
+            return Metric::notAvailable();
+        }
+
+        sort($values);
+        $rank = max(1, (int) ceil($percent / 100 * count($values)));
+
+        return Metric::value($values[min($rank, count($values)) - 1]);
     }
 
     /**

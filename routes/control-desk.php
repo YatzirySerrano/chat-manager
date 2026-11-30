@@ -16,6 +16,19 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('mesa-de-control/equipo', [ControlDeskController::class, 'team'])->name('control-desk.team');
     Route::get('mesa-de-control/mi-tablero', [ControlDeskController::class, 'mine'])->name('control-desk.mine');
     Route::get('mesa-de-control/analistas/{user}', [ControlDeskController::class, 'analyst'])->name('control-desk.analyst');
+    // One-page «Tableros» (the same HTML on screen, in PNG and in PDF) and the Pareto alone.
+    Route::get('mesa-de-control/equipo/tablero', [ControlDeskController::class, 'teamSheet'])->name('control-desk.sheet.team');
+    Route::get('mesa-de-control/equipo/tablero/descargar', [ControlDeskController::class, 'downloadTeamSheet'])
+        ->middleware('throttle:20,1')
+        ->name('control-desk.sheet.team.download');
+    Route::get('mesa-de-control/equipo/pareto', [ControlDeskController::class, 'paretoSheet'])->name('control-desk.sheet.pareto');
+    Route::get('mesa-de-control/equipo/pareto/descargar', [ControlDeskController::class, 'downloadParetoSheet'])
+        ->middleware('throttle:20,1')
+        ->name('control-desk.sheet.pareto.download');
+    Route::get('mesa-de-control/analistas/{user}/tablero', [ControlDeskController::class, 'analystSheet'])->name('control-desk.sheet.analyst');
+    Route::get('mesa-de-control/analistas/{user}/tablero/descargar', [ControlDeskController::class, 'downloadAnalystSheet'])
+        ->middleware('throttle:20,1')
+        ->name('control-desk.sheet.analyst.download');
     Route::get('mesa-de-control/detalle', [ControlDeskController::class, 'detail'])
         ->middleware('throttle:120,1')
         ->name('control-desk.detail');

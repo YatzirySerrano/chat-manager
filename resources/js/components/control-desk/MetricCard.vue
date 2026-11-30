@@ -4,12 +4,17 @@ import { ChevronRight } from '@lucide/vue';
 import { computed } from 'vue';
 import { NumberTicker } from '@/components/ui/number-ticker';
 import type { ControlDeskReason } from '@/types';
+import type { DeskAccent } from './accents';
+import { accentBorder, accentChip } from './accents';
 import { reasonHint, reasonLabel } from './format';
+import InfoTip from './InfoTip.vue';
 
 /**
- * A figure of the boards: label, value in the display face, an optional
- * secondary line and helper text. When `drill` is set the whole card is a
- * button that opens the requests behind the figure. A missing value shows
+ * A figure of the boards: icon chip and label, a big value, an optional
+ * small sublabel; the helper text lives in an «i» next to the label. With
+ * `accent` the card takes the thick colored left border of the official
+ * sheets. When `drill` is set the whole card opens the requests behind
+ * the figure (a stretched button, so the «i» stays its own control). A missing value shows
  * its reason («No aplica» / «No disponible»), never a fake zero.
  *
  * `count` animates an integer; any other value comes already formatted.
@@ -30,6 +35,7 @@ const props = withDefaults(
         hero?: boolean;
         drill?: boolean;
         drillLabel?: string;
+        accent?: DeskAccent;
     }>(),
     {
         value: undefined,
@@ -42,6 +48,7 @@ const props = withDefaults(
         hero: false,
         drill: false,
         drillLabel: undefined,
+        accent: undefined,
     },
 );
 
@@ -65,49 +72,61 @@ const toneClass = computed(
 </script>
 
 <template>
-    <component
-        :is="drill ? 'button' : 'div'"
-        :type="drill ? 'button' : undefined"
+    <div
         class="group/metric relative flex min-w-0 flex-col items-start gap-1 rounded-xl border bg-card text-left shadow-(--shadow-control)"
         :class="[
-            hero ? 'p-4 sm:p-5' : 'p-4',
+            hero ? 'p-4 sm:p-5' : 'p-3.5 sm:p-4',
+            accent && accentBorder(accent),
             drill &&
-                'cursor-pointer transition-[border-color,box-shadow] duration-(--duration-fast) outline-none hover:border-[color-mix(in_oklch,var(--primary)_40%,var(--border))] hover:shadow-hover focus-visible:ring-2 focus-visible:ring-ring',
+                'transition-[border-color,box-shadow] duration-(--duration-fast) hover:shadow-hover',
         ]"
-        :aria-label="
-            drill
-                ? `${label}: ${missing ? reasonLabel(reason) : (value ?? count)}. ${drillLabel ?? 'Ver las solicitudes'}`
-                : undefined
-        "
         data-control-metric
-        @click="drill ? emit('drill') : undefined"
     >
+        <button
+            v-if="drill"
+            type="button"
+            class="absolute inset-0 z-0 cursor-pointer rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            :aria-label="`${label}: ${missing ? reasonLabel(reason) : (value ?? count)}. ${drillLabel ?? 'Ver las solicitudes'}`"
+            data-metric-drill
+            @click="emit('drill')"
+        />
         <span
-            class="flex w-full min-w-0 items-start gap-1.5 text-[0.8125rem] font-medium text-muted-foreground"
+            class="pointer-events-none relative flex w-full min-w-0 items-center gap-2 text-[0.8125rem] font-semibold text-muted-foreground"
         >
+            <span
+                v-if="icon && accent"
+                class="inline-flex size-7 shrink-0 items-center justify-center rounded-lg"
+                :class="accentChip(accent)"
+                aria-hidden="true"
+            >
+                <component :is="icon" class="size-4" />
+            </span>
             <component
                 :is="icon"
-                v-if="icon"
-                class="mt-px size-3.5 shrink-0"
+                v-else-if="icon"
+                class="size-3.5 shrink-0"
                 :class="toneClass"
                 aria-hidden="true"
             />
-            <span class="min-w-0 flex-1 text-pretty">{{ label }}</span>
+            <span class="min-w-0 flex-1 truncate">{{ label }}</span>
+            <span v-if="hint" class="pointer-events-auto relative z-10">
+                <InfoTip :text="hint" :label="`Acerca de ${label}`" />
+            </span>
             <ChevronRight
                 v-if="drill"
-                class="size-3.5 shrink-0 opacity-0 transition-opacity duration-(--duration-fast) group-hover/metric:opacity-100 group-focus-visible/metric:opacity-100 pointer-coarse:opacity-60"
+                class="size-3.5 shrink-0 opacity-0 transition-opacity duration-(--duration-fast) group-focus-within/metric:opacity-100 group-hover/metric:opacity-100 pointer-coarse:opacity-60"
                 aria-hidden="true"
             />
         </span>
 
         <span
             v-if="!missing"
-            class="font-display font-semibold tracking-tight tabular-nums"
+            class="pointer-events-none relative font-display font-bold tracking-tight tabular-nums"
             :class="[
                 hero
                     ? 'text-[2.5rem] leading-[1.05] sm:text-5xl'
-                    : 'text-[1.625rem] leading-8',
-                tone !== 'default' && !hero ? toneClass : '',
+                    : 'text-[1.75rem] leading-9',
+                tone !== 'default' ? toneClass : '',
             ]"
             data-metric-value
         >
@@ -119,7 +138,7 @@ const toneClass = computed(
         </span>
         <span
             v-else
-            class="py-1 text-sm font-medium text-muted-foreground"
+            class="pointer-events-none relative py-1.5 text-sm font-medium text-muted-foreground"
             :title="reasonHint(reason)"
             data-metric-missing
         >
@@ -128,12 +147,11 @@ const toneClass = computed(
 
         <span
             v-if="sub"
-            class="text-xs font-medium text-pretty text-foreground/80 tabular-nums"
+            class="pointer-events-none relative text-xs font-medium text-pretty text-muted-foreground tabular-nums"
             >{{ sub }}</span
         >
-        <slot />
-        <span v-if="hint" class="text-xs text-pretty text-muted-foreground">{{
-            hint
-        }}</span>
-    </component>
+        <div v-if="$slots.default" class="relative w-full">
+            <slot />
+        </div>
+    </div>
 </template>

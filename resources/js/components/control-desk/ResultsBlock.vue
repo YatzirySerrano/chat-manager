@@ -12,7 +12,7 @@ import {
 } from '@lucide/vue';
 import type { ControlDeskResults } from '@/types';
 import { useDrill } from './drill';
-import { count, currency, currencyCents, decimal, metricText } from './format';
+import { count, currency, decimal, metricText } from './format';
 import MetricCard from './MetricCard.vue';
 import OutcomeShareBar from './OutcomeShareBar.vue';
 
@@ -29,40 +29,42 @@ const drill = useDrill();
 function pctSub(value: number | null): string {
     return value === null
         ? 'No aplica'
-        : `${metricText({ value, reason: null }, 'percent')} de las procesadas`;
+        : `${metricText({ value, reason: null }, 'percent')} del total`;
 }
 </script>
 
 <template>
     <div class="flex flex-col gap-3">
         <div
-            class="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3 xl:grid-cols-4 min-[108rem]:grid-cols-8"
+            class="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3 xl:grid-cols-4 min-[108rem]:grid-cols-7"
             data-results
         >
             <MetricCard
-                class="col-span-2"
-                hero
-                label="Solicitudes procesadas"
+                class="col-span-2 md:col-span-1"
+                accent="lime"
+                label="Procesadas"
                 :icon="FileStack"
                 :count="results.processed"
+                :sub="`${count(results.approved)} + ${count(results.rejected)} + ${count(results.cancelled)}`"
                 hint="Autorizadas + rechazadas + canceladas con trabajo de la analista. Cada solicitud cuenta una sola vez, en el periodo de su cierre."
                 :drill="drill !== null"
                 @drill="drill?.('processed', 'Solicitudes procesadas')"
             >
-                <span class="mt-2 w-full">
+                <span class="mt-1.5 block w-full">
                     <OutcomeShareBar :results="results" />
                 </span>
             </MetricCard>
             <MetricCard
+                accent="lime"
                 label="Autorizadas"
                 :icon="CircleCheck"
-                tone="success"
                 :count="results.approved"
                 :sub="pctSub(results.approved_pct.value)"
                 :drill="drill !== null"
                 @drill="drill?.('approved', 'Solicitudes autorizadas')"
             />
             <MetricCard
+                accent="red"
                 label="Rechazadas"
                 :icon="CircleX"
                 tone="destructive"
@@ -72,40 +74,51 @@ function pctSub(value: number | null): string {
                 @drill="drill?.('rejected', 'Solicitudes rechazadas')"
             />
             <MetricCard
+                accent="grey"
                 label="Canceladas"
                 :icon="Ban"
-                tone="warning"
                 :count="results.cancelled"
                 :sub="pctSub(results.cancelled_pct.value)"
                 :drill="drill !== null"
                 @drill="drill?.('cancelled', 'Solicitudes canceladas')"
             />
             <MetricCard
-                label="Monto autorizado"
+                accent="cyan"
+                label="Monto aut."
                 :icon="HandCoins"
                 :value="currency(results.authorized_amount)"
+                sub="Capital autorizado"
                 hint="Capital aprobado en las autorizadas del periodo."
             />
             <MetricCard
-                label="Ticket promedio"
+                accent="cyan"
+                label="Ticket prom."
                 :icon="ReceiptText"
                 :value="
                     results.average_ticket.value === null
                         ? null
-                        : currencyCents(results.average_ticket.value)
+                        : currency(results.average_ticket.value)
                 "
                 :reason="results.average_ticket.reason"
+                sub="Por autorización"
                 hint="Monto autorizado ÷ número de autorizadas."
             />
             <MetricCard
+                accent="amber"
                 label="Productividad"
                 :icon="Gauge"
+                tone="warning"
                 :value="
                     results.productivity.value === null
                         ? null
                         : `${decimal(results.productivity.value)} sol/h`
                 "
                 :reason="results.productivity.reason"
+                :sub="
+                    results.minutes_per_request.value === null
+                        ? undefined
+                        : `${decimal(results.minutes_per_request.value)} min/sol.`
+                "
                 hint="Procesadas ÷ horas netas trabajadas."
             />
         </div>

@@ -63,6 +63,8 @@ export type ControlDeskDayRow = {
 export type ControlDeskTimes = {
     lead_time: ControlDeskMetric;
     lead_time_stddev: ControlDeskMetric;
+    /** Percentile 90 of the Lead Time (nearest rank). */
+    lead_time_p90: ControlDeskMetric;
     active_attention: ControlDeskMetric;
     queue_time: ControlDeskMetric;
     sla_closures: ControlDeskMetric;

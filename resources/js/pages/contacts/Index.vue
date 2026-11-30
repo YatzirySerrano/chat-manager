@@ -6,6 +6,7 @@ import {
     Contact as ContactIcon,
     Ellipsis,
     Eye,
+    MessageCircle,
     MessageSquarePlus,
     MessagesSquare,
     Pencil,
@@ -85,6 +86,7 @@ import {
     restore as restoreContact,
     show,
 } from '@/routes/contacts';
+import { show as showConversation } from '@/routes/conversations';
 import { create as importCreate } from '@/routes/contacts/import';
 import { index as reviewsIndex } from '@/routes/contacts/reviews';
 import type {
@@ -424,6 +426,12 @@ function openStartChat(contact: Contact | null): void {
 
 function actionsFor(contact: Contact): RecordAction[] {
     return recordActions(
+        fullHistoryAnchor(contact) !== null && {
+            key: 'open-chat',
+            label: 'Abrir en Conversaciones',
+            icon: MessageCircle,
+            href: showConversation.url(fullHistoryAnchor(contact) as number),
+        },
         fullHistoryAnchor(contact) !== null && {
             key: 'full-history',
             label: 'Conversación completa',
@@ -908,6 +916,27 @@ function contactSubtitle(contact: Contact): string | null {
                             <span class="hidden sm:inline"
                                 >Conversación completa</span
                             >
+                        </Button>
+                        <Button
+                            v-if="fullHistoryAnchor(contact) !== null"
+                            as-child
+                            variant="outline"
+                            size="sm"
+                            class="h-8 rounded-full px-3 pointer-coarse:h-11"
+                        >
+                            <Link
+                                :href="
+                                    showConversation.url(
+                                        fullHistoryAnchor(contact) as number,
+                                    )
+                                "
+                                title="Abrir su conversación más reciente como chat. Si la atiende otra persona, solo puedes leerla."
+                                data-contact-row-open-chat
+                                @click.stop
+                            >
+                                <MessageCircle aria-hidden="true" />
+                                <span class="hidden sm:inline">Abrir chat</span>
+                            </Link>
                         </Button>
                         <RecordActions
                             :actions="actionsFor(contact)"

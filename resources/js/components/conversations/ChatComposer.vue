@@ -316,7 +316,7 @@ const replyBlock = computed<string | null>(() => {
 
     if (!canReply.value) {
         return conversation.assignee
-            ? `Solo ${conversation.assignee.name}, su responsable, puede responder.`
+            ? `La atiende ${conversation.assignee.name}: solo esa persona puede escribirle al cliente. Tú puedes leer el chat.`
             : 'No tienes permiso para responder aquí.';
     }
 

@@ -123,6 +123,58 @@ class ConversationAccess
     }
 
     /**
+     * Consultation reach: what the user may read when they need data from a
+     * request, without acting on it. Their read reach (canView()) plus, for
+     * whoever attends conversations, every conversation of their
+     * departments (pending, attended by a colleague, or closed), so an
+     * analyst can look up a request that another one has taken. It is only
+     * reading: it never grants an operation (ConversationPolicy follows
+     * canOperate()), never notifies, never lists the conversation in the
+     * inbox (restrictToVisible() is unchanged) and leaves the request with
+     * whoever attends it.
+     */
+    public function canConsult(User $user, Conversation $conversation): bool
+    {
+        if ($this->canView($user, $conversation)) {
+            return true;
+        }
+
+        if (! $user->holdsPermission(Permission::ViewConversations) || $conversation->isHistoryOnly() || $conversation->isMerged() || ! $this->attendsConversations($user)) {
+            return false;
+        }
+
+        return $user->dataScope() === DataScope::Global
+            || ($conversation->department_id !== null && $user->belongsToDepartment($conversation->department_id));
+    }
+
+    /**
+     * Query counterpart of canConsult(): the visible conversations plus,
+     * for whoever attends conversations, those of their departments.
+     *
+     * @param  Builder<Conversation>  $query
+     */
+    public function restrictToConsultable(Builder $query, User $user): void
+    {
+        if (! $user->holdsPermission(Permission::ViewConversations) || ! $this->attendsConversations($user)) {
+            $this->restrictToVisible($query, $user);
+
+            return;
+        }
+
+        $query->whereNull('conversations.history_only_at')->whereNull('conversations.merged_at');
+
+        if ($user->dataScope() === DataScope::Global) {
+            return;
+        }
+
+        $departmentIds = $user->departmentIds();
+
+        $query->where(fn (Builder $reach) => $reach
+            ->where(fn (Builder $visible) => $this->restrictToVisible($visible, $user))
+            ->when($departmentIds !== [], fn (Builder $own) => $own->orWhereIn('conversations.department_id', $departmentIds)));
+    }
+
+    /**
      * Operational reach: the conversations the user may act on (assign,
      * transfer, close, reopen, notes, tags, release). Supervision never
      * widens it: closed conversations require the history permission and,

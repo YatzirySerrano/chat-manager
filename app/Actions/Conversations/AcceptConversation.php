@@ -53,9 +53,15 @@ class AcceptConversation
         private QueueRules $queueRules,
     ) {}
 
-    public function handle(Conversation $conversation, User $actor, ?string $overrideReason = null): Conversation
+    /**
+     * @param  bool  $startedByActor  The actor just started this chat («Iniciar chat»): it
+     *                                is their own initiative, not a customer request waiting its
+     *                                turn, so the queue rules, the attention limit and the
+     *                                pending attention never send it to «Pendientes».
+     */
+    public function handle(Conversation $conversation, User $actor, ?string $overrideReason = null, bool $startedByActor = false): Conversation
     {
-        return DB::transaction(function () use ($conversation, $actor, $overrideReason): Conversation {
+        return DB::transaction(function () use ($conversation, $actor, $overrideReason, $startedByActor): Conversation {
             $conversation = $this->lifecycle->lock($conversation);
 
             if ($conversation->status === ConversationStatus::Open && $conversation->assigned_user_id === $actor->id) {
@@ -67,7 +73,7 @@ class AcceptConversation
             // lock order below is kept.
             $this->lifecycle->authorize($actor, 'accept', $conversation);
 
-            $violations = $this->queueRules->violations($conversation, lockingRead: true);
+            $violations = $startedByActor ? [] : $this->queueRules->violations($conversation, lockingRead: true);
 
             $department = $this->lifecycle->lockDepartment($conversation->department_id);
             $actor = $this->lifecycle->freshUser($actor->id);
@@ -79,15 +85,15 @@ class AcceptConversation
 
             // With the actor row locked, so an exception permission revoked
             // meanwhile is honored too.
-            $override = $this->queueRules->enforce($violations, $actor, $overrideReason);
+            $override = $startedByActor ? null : $this->queueRules->enforce($violations, $actor, $overrideReason);
 
-            $limit = $this->access->reachedLimit($actor, $department, lockingRead: true);
+            $limit = $startedByActor ? null : $this->access->reachedLimit($actor, $department, lockingRead: true);
 
             if ($limit !== null) {
                 throw new ConversationConflict(QueueRules::capacityMessage($limit));
             }
 
-            if ($this->pendingAttention->blocks($actor, lockingRead: true)) {
+            if (! $startedByActor && $this->pendingAttention->blocks($actor, lockingRead: true)) {
                 throw new ConversationConflict(PendingAttention::BLOCKED_MESSAGE);
             }
 

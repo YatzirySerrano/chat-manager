@@ -28,7 +28,7 @@ class ConversationFullHistoryController extends ConversationOperationController
 {
     public function index(Request $request, Conversation $conversation, ContactFullHistory $history, ChatAppearances $appearances): JsonResponse
     {
-        $this->ensureVisible($conversation);
+        $this->ensureConsultable($conversation);
 
         $validated = $request->validate([
             'before_conversation' => ['nullable', 'integer', 'min:1'],

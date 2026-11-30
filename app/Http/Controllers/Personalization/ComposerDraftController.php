@@ -45,7 +45,8 @@ class ComposerDraftController extends Controller
 
     private function read(Request $request, Conversation|TeamThread $chat): JsonResponse
     {
-        abort_unless(Gate::allows('view', $chat), 404);
+        // A conversation consulted read only still loads its (empty) personal drafts.
+        abort_unless(Gate::allows($chat instanceof Conversation ? 'consult' : 'view', $chat), 404);
 
         /** @var User $viewer */
         $viewer = $request->user();
@@ -55,7 +56,8 @@ class ComposerDraftController extends Controller
 
     private function write(Request $request, Conversation|TeamThread $chat): Response
     {
-        abort_unless(Gate::allows('view', $chat), 404);
+        // A conversation consulted read only still loads its (empty) personal drafts.
+        abort_unless(Gate::allows($chat instanceof Conversation ? 'consult' : 'view', $chat), 404);
 
         $validated = $request->validate([
             'mode' => ['required', 'string', Rule::in($this->drafts->modes($chat))],

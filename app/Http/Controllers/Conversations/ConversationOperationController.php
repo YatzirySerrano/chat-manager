@@ -29,6 +29,16 @@ abstract class ConversationOperationController extends Controller
     }
 
     /**
+     * Read-only endpoints (the chat, its timeline, attachments, «Conversación
+     * completa»): also for a colleague of the department who only consults it
+     * (ConversationPolicy::consult()).
+     */
+    protected function ensureConsultable(Conversation $conversation): void
+    {
+        abort_unless(Gate::allows('consult', $conversation), 404);
+    }
+
+    /**
      * Before the engine runs (and outside its lock), only permission and
      * reach are checked: a refusal is a real 403. Whether the state admits
      * the operation is decided by the engine under lock (409).

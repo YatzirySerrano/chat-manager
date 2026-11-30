@@ -212,3 +212,23 @@ test('the captured authorized amount is suggested without a reply that says so',
         ->getJson(route('conversations.outcome.suggestion', $this->conversation))
         ->assertNotFound();
 });
+
+test('completed without choosing a result, the authorization already sent is recorded', function () {
+    Message::factory()->create([
+        'conversation_id' => $this->conversation->id,
+        'direction' => MessageDirection::Outbound,
+        'status' => MessageStatus::Delivered,
+        'sender_user_id' => $this->agent->id,
+        'body' => "Se autoriza refinanciamiento de crédito \n\nProducto: I60\nCliente: YULIANA MIRIAM GONZALEZ GONZALEZ\nMonto autorizado: \$5,000.00\nDesembolso: \$2,779.08 \nCantidad a pagar: \$114.00",
+    ]);
+
+    completeRequest($this->conversation, $this->agent);
+
+    $conversation = $this->conversation->refresh();
+
+    expect($conversation->outcome)->toBe(ConversationOutcome::Approved)
+        ->and($conversation->outcome_amount)->toBe('5000.00')
+        ->and($conversation->outcome_by_user_id)->toBe($this->agent->id)
+        ->and(AuditLog::query()->where('action', AuditAction::ConversationOutcomeRecorded)->sole()->properties)
+        ->toMatchArray(['outcome' => 'approved', 'mode' => 'auto', 'on_completion' => true]);
+});

@@ -48,7 +48,7 @@ class MessageAttachmentController extends ConversationOperationController
 
     public function show(Request $request, Conversation $conversation, Message $message, MessageAttachment $attachment, MediaThumbnails $thumbnails): Response
     {
-        $this->ensureVisible($conversation);
+        $this->ensureConsultable($conversation);
 
         abort_unless($message->conversation_id === $conversation->id && $attachment->message_id === $message->id, 404);
         abort_if($attachment->path === null || $attachment->path === '', 404, 'El archivo todavía no está disponible.');

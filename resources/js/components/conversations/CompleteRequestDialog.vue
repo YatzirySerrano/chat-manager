@@ -94,7 +94,8 @@ const options = computed<RadioCardOption<Choice>[]>(() => [
     {
         value: 'none',
         label: 'Sin resultado',
-        description: 'Lo registras después',
+        description:
+            'Lo registras después; si ya enviaste «Se autoriza…» o «Rechazada», se toma de ese mensaje',
         icon: CircleSlash,
     },
 ]);

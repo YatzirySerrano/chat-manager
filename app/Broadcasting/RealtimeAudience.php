@@ -49,7 +49,8 @@ class RealtimeAudience
     {
         $conversation = Conversation::query()->find($conversationId);
 
-        return $conversation !== null && $this->access->canView($user, $conversation);
+        // Whoever consults it (read only) follows it live too; notifications keep canView().
+        return $conversation !== null && $this->access->canConsult($user, $conversation);
     }
 
     /**

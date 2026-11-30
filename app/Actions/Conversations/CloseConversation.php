@@ -12,6 +12,7 @@ use App\Notifications\ConversationCompletedNotification;
 use App\Notifications\NotificationRecipients;
 use App\Services\AuditLogger;
 use App\Services\Conversations\ConversationLifecycle;
+use App\Services\Conversations\RequestOutcomeSuggestions;
 use App\Services\Conversations\RequestResolutionCapture;
 use App\Services\PlatformSettings;
 use Illuminate\Support\Facades\DB;
@@ -32,6 +33,7 @@ class CloseConversation
         private PlatformSettings $settings,
         private AuditLogger $audit,
         private RequestResolutionCapture $resolution,
+        private RequestOutcomeSuggestions $suggestions,
     ) {}
 
     /**
@@ -42,8 +44,12 @@ class CloseConversation
      *
      * `$outcome` (optional, completion only): the result of the credit
      * request, «Crédito aprobado» with its authorized amount or «Rechazada».
-     * Without it the request is completed without a result, which can be
-     * recorded afterwards (RecordConversationOutcome). Any close resets the
+     * Without it, the result the team already sent is taken (their «Se
+     * autoriza …» with its «Monto autorizado», or «Solicitud rechazada»,
+     * RequestOutcomeSuggestions): a hurried click on «Sin resultado» never
+     * leaves an authorized credit out of the reports. With no such evidence
+     * the request is completed without a result, which can be recorded
+     * afterwards (RecordConversationOutcome). Any close resets the
      * previous result: a plain close has none, a completion has the new one.
      * The authorized amount is also kept as «Monto autorizado» in the
      * request data (RequestResolutionCapture), so both always agree.
@@ -60,6 +66,21 @@ class CloseConversation
             // Lock order step 2, before the event's foreign keys lock the user rows.
             $this->lifecycle->lockDepartment($conversation->department_id);
             $actor = $this->lifecycle->authorize($actor, 'close', $conversation, $expectedVersion);
+
+            // Completed without a result: the one the team already announced, if any.
+            $inferred = false;
+
+            if ($completed && $outcome === null) {
+                $suggestion = $this->suggestions->for($conversation);
+
+                if ($suggestion !== null) {
+                    $outcome = ConversationOutcome::from($suggestion['outcome']);
+                    $outcomeAmount = $outcome === ConversationOutcome::Approved && $suggestion['amount'] !== null
+                        ? number_format((float) $suggestion['amount'], 2, '.', '')
+                        : null;
+                    $inferred = true;
+                }
+            }
 
             $this->lifecycle->apply($conversation, ConversationStatus::Closed, [
                 'closed_at' => now(),
@@ -92,6 +113,8 @@ class CloseConversation
                     'outcome_label' => $outcome->label(),
                     'outcome_amount' => $outcomeAmount,
                     'on_completion' => true,
+                    // Taken from the reply already sent, not chosen in the dialog.
+                    ...($inferred ? ['mode' => 'auto'] : []),
                 ], $actor);
             }
 

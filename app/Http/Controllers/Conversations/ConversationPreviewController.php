@@ -46,7 +46,7 @@ class ConversationPreviewController extends ConversationOperationController
 {
     public function show(Request $request, Conversation $conversation, ConversationTimeline $timeline, ChatAppearances $appearances, QueueRules $queueRules): JsonResponse
     {
-        $this->ensureVisible($conversation);
+        $this->ensureConsultable($conversation);
 
         /** @var User $viewer */
         $viewer = $request->user();

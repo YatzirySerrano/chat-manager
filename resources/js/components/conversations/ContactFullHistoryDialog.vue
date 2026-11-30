@@ -2,15 +2,18 @@
 import { Link, router, useHttp } from '@inertiajs/vue3';
 import {
     ArrowUpDown,
+    Eye,
     ExternalLink,
     History,
     Loader2,
+    MessagesSquare,
     RefreshCw,
 } from '@lucide/vue';
 import { useIntersectionObserver } from '@vueuse/core';
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, provide, ref, watch } from 'vue';
 import ChatPreviewBubble from '@/components/chat-preview/ChatPreviewBubble.vue';
 import type { ChatPreviewItem } from '@/components/chat-preview/types';
+import MessageBubble from '@/components/conversations/MessageBubble.vue';
 import { dayLabel } from '@/components/conversations/messageFormat';
 import { toPreviewItem } from '@/components/conversations/previewItem';
 import RequestBoundaryDialog from '@/components/conversations/RequestBoundaryDialog.vue';
@@ -31,6 +34,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import {
     CUSTOM_BUBBLE_CLASSES,
+    CUSTOM_CHAT_COLORS,
     chatColorVariables,
 } from '@/lib/chatAppearance';
 import { formatDate, formatDateTime } from '@/lib/format';
@@ -40,6 +44,7 @@ import {
 } from '@/routes/conversations';
 import type {
     ChatColors,
+    ConversationMessage,
     FullHistoryPage,
     FullHistorySegment,
     RequestBoundaryResult,
@@ -67,9 +72,37 @@ const props = defineProps<{
 
 const open = defineModel<boolean>('open', { required: true });
 
-type Segment = Omit<FullHistorySegment, 'messages'> & {
+type Segment = FullHistorySegment & {
     items: ChatPreviewItem[];
 };
+
+/*
+ * Two ways to read it: «Vista previa» (compact bubbles, quick to scan) or
+ * «Como chat» (the messages as in the chat itself, wider, with their files
+ * and states). The choice is remembered on this device.
+ */
+type ReadMode = 'preview' | 'chat';
+const MODE_KEY = 'chat-manager:full-history-mode';
+
+function storedMode(): ReadMode {
+    try {
+        return window.localStorage.getItem(MODE_KEY) === 'chat'
+            ? 'chat'
+            : 'preview';
+    } catch {
+        return 'preview';
+    }
+}
+
+const mode = ref<ReadMode>(storedMode());
+
+watch(mode, (value) => {
+    try {
+        window.localStorage.setItem(MODE_KEY, value);
+    } catch {
+        // Private mode: the choice lasts while the page is open.
+    }
+});
 
 const http = useHttp<Record<string, never>, FullHistoryPage>({});
 const segments = ref<Segment[]>([]);
@@ -88,6 +121,7 @@ function toSegment(segment: FullHistorySegment): Segment {
         conversation: segment.conversation,
         starts: segment.starts,
         can_adjust_boundary: segment.can_adjust_boundary,
+        messages: segment.messages,
         items: segment.messages.map((message) =>
             toPreviewItem(message, name.value),
         ),
@@ -213,6 +247,8 @@ useIntersectionObserver(
 );
 
 const customColors = computed(() => Boolean(colors.value));
+/* «Como chat»: the bubbles take the viewer's colors, as in the chat. */
+provide(CUSTOM_CHAT_COLORS, customColors);
 const chatStyle = computed(() => chatColorVariables(colors.value));
 const onChatBackground = computed(() =>
     customColors.value
@@ -235,6 +271,35 @@ function days(
             last.items.push(item);
         } else {
             groups.push({ key: `${label}-${item.id}`, label, items: [item] });
+        }
+    }
+
+    return groups;
+}
+
+/** «Como chat»: the segment's messages grouped by day, as in the chat. */
+function messageDays(
+    segment: Segment,
+): { key: string; label: string; messages: ConversationMessage[] }[] {
+    const groups: {
+        key: string;
+        label: string;
+        messages: ConversationMessage[];
+    }[] = [];
+
+    for (const message of segment.messages) {
+        const at = message.sent_at ?? message.created_at;
+        const label = at ? dayLabel(at) : '';
+        const last = groups.at(-1);
+
+        if (last && last.label === label) {
+            last.messages.push(message);
+        } else {
+            groups.push({
+                key: `${label}-${message.id}`,
+                label,
+                messages: [message],
+            });
         }
     }
 
@@ -279,7 +344,13 @@ function onBoundaryAdjusted(result: RequestBoundaryResult): void {
 <template>
     <Dialog v-model:open="open">
         <DialogContent
-            class="flex h-[min(56rem,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden p-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:max-w-full max-sm:rounded-none sm:max-w-2xl lg:max-w-3xl"
+            class="flex h-[min(56rem,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden p-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:max-w-full max-sm:rounded-none"
+            :class="
+                mode === 'chat'
+                    ? 'sm:max-w-3xl lg:max-w-5xl'
+                    : 'sm:max-w-2xl lg:max-w-3xl'
+            "
+            :data-full-history-mode="mode"
             data-full-history
         >
             <DialogHeader class="border-b px-5 pt-5 pb-3 text-left">
@@ -296,6 +367,42 @@ function onBoundaryAdjusted(result: RequestBoundaryResult): void {
                     Todas las solicitudes de este contacto que puedes ver, en
                     orden de fecha. Solo lectura: no marca mensajes como leídos.
                 </DialogDescription>
+                <div
+                    class="mt-2 inline-flex w-fit rounded-full border bg-muted/60 p-0.5"
+                    role="group"
+                    aria-label="Cómo ver la conversación"
+                >
+                    <button
+                        type="button"
+                        class="inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-10"
+                        :class="
+                            mode === 'preview'
+                                ? 'bg-background text-foreground shadow-(--shadow-control)'
+                                : 'text-muted-foreground hover:text-foreground'
+                        "
+                        :aria-pressed="mode === 'preview'"
+                        data-full-history-mode-preview
+                        @click="mode = 'preview'"
+                    >
+                        <Eye class="size-3.5" aria-hidden="true" />
+                        Vista previa
+                    </button>
+                    <button
+                        type="button"
+                        class="inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-10"
+                        :class="
+                            mode === 'chat'
+                                ? 'bg-background text-foreground shadow-(--shadow-control)'
+                                : 'text-muted-foreground hover:text-foreground'
+                        "
+                        :aria-pressed="mode === 'chat'"
+                        data-full-history-mode-chat
+                        @click="mode = 'chat'"
+                    >
+                        <MessagesSquare class="size-3.5" aria-hidden="true" />
+                        Como chat
+                    </button>
+                </div>
             </DialogHeader>
 
             <div
@@ -517,6 +624,33 @@ function onBoundaryAdjusted(result: RequestBoundaryResult): void {
                         >
                             Sin mensajes en esta solicitud.
                         </p>
+                        <ol
+                            v-else-if="mode === 'chat'"
+                            class="grid grid-cols-[minmax(0,1fr)] gap-1"
+                            data-full-history-chat
+                        >
+                            <template
+                                v-for="day in messageDays(segment)"
+                                :key="day.key"
+                            >
+                                <li
+                                    v-if="day.label"
+                                    class="mx-auto my-1 w-fit rounded-full border bg-background/90 px-3 py-1 text-[0.6875rem] leading-none font-semibold text-muted-foreground shadow-(--shadow-control) backdrop-blur-sm"
+                                >
+                                    {{ day.label }}
+                                </li>
+                                <li
+                                    v-for="message in day.messages"
+                                    :key="message.id"
+                                    data-full-history-item
+                                >
+                                    <MessageBubble
+                                        :message="message"
+                                        :contact-name="name"
+                                    />
+                                </li>
+                            </template>
+                        </ol>
                         <ol v-else class="grid grid-cols-[minmax(0,1fr)] gap-2">
                             <template
                                 v-for="day in days(segment)"

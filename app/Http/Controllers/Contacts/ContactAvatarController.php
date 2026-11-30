@@ -50,7 +50,7 @@ class ContactAvatarController extends Controller
      */
     public function conversation(Request $request, Conversation $conversation): Response
     {
-        abort_unless(Gate::allows('view', $conversation), 404);
+        abort_unless(Gate::allows('consult', $conversation), 404);
 
         return $this->serve($request, $conversation->contact()->first());
     }
@@ -77,7 +77,7 @@ class ContactAvatarController extends Controller
      */
     public function refreshFromConversation(Request $request, Conversation $conversation, WhatsAppWebContactProfiles $profiles): RedirectResponse
     {
-        abort_unless(Gate::allows('view', $conversation), 404);
+        abort_unless(Gate::allows('consult', $conversation), 404);
 
         $conversation->loadMissing(['contact', 'channelConnection']);
 

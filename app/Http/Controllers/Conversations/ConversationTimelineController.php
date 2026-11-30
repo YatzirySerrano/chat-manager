@@ -20,7 +20,7 @@ class ConversationTimelineController extends ConversationOperationController
 {
     public function index(Request $request, Conversation $conversation, ConversationTimeline $timeline): JsonResponse
     {
-        $this->ensureVisible($conversation);
+        $this->ensureConsultable($conversation);
 
         $validated = $request->validate([
             'before' => ['nullable', 'integer', 'min:1'],

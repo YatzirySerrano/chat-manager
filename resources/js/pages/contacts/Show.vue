@@ -3,6 +3,7 @@ import { Head, Link } from '@inertiajs/vue3';
 import {
     CalendarClock,
     History,
+    MessageSquareText,
     Mail,
     MessagesSquare,
     Pencil,
@@ -12,7 +13,7 @@ import {
     UserPlus,
     UserRoundSearch,
 } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { computed, defineAsyncComponent, ref } from 'vue';
 import ClassifyOriginDialog from '@/components/contacts/ClassifyOriginDialog.vue';
 import ContactFormDialog from '@/components/contacts/ContactFormDialog.vue';
 import ContactNotesCard from '@/components/contacts/ContactNotesCard.vue';
@@ -44,6 +45,7 @@ import {
     save as saveContact,
     show,
 } from '@/routes/contacts';
+import { show as showConversation } from '@/routes/conversations';
 import '@/components/filters/filters.css';
 import type {
     ConnectionChannel,
@@ -83,6 +85,28 @@ const props = defineProps<{
         assignTags: boolean;
     };
 }>();
+
+/*
+ * «Conversación completa» from the contact: every message of the contact
+ * the viewer may consult, request by request, read only. It never takes
+ * the request: whoever attends it keeps it and is the one who writes.
+ * The dialog is authorized through the newest live conversation.
+ */
+const ContactFullHistoryDialog = defineAsyncComponent(
+    () => import('@/components/conversations/ContactFullHistoryDialog.vue'),
+);
+const fullHistoryAnchor = computed(
+    () =>
+        props.conversations.find((conversation) => !conversation.history_only)
+            ?.id ?? null,
+);
+const fullHistoryOpen = ref(false);
+const fullHistoryMounted = ref(false);
+
+function openFullHistory(): void {
+    fullHistoryMounted.value = true;
+    fullHistoryOpen.value = true;
+}
 
 defineOptions({
     layout: (pageProps: { contact: Contact }) => ({
@@ -497,6 +521,19 @@ const conversationTone: Record<ContactConversation['status'], string> = {
                     body-class="p-4 sm:p-5"
                 >
                     <template v-if="conversations.length > 0" #actions>
+                        <Button
+                            v-if="fullHistoryAnchor !== null"
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            class="h-8 rounded-full px-3 pointer-coarse:h-11"
+                            title="Todos los mensajes del contacto, solicitud por solicitud. Solo lectura: no toma la solicitud."
+                            data-contact-full-history
+                            @click="openFullHistory"
+                        >
+                            <MessageSquareText aria-hidden="true" />
+                            Ver conversación completa
+                        </Button>
                         <span
                             class="inline-flex items-center gap-1.5 rounded-full bg-primary-soft px-2.5 py-1 text-xs font-semibold text-primary-soft-foreground tabular-nums"
                         >
@@ -580,6 +617,22 @@ const conversationTone: Record<ContactConversation['status'], string> = {
                                             }}</span
                                         >
                                     </p>
+                                    <Link
+                                        v-if="!conversation.history_only"
+                                        :href="
+                                            showConversation.url(
+                                                conversation.id,
+                                            )
+                                        "
+                                        class="inline-flex items-center rounded-sm text-xs font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11"
+                                        :title="
+                                            conversation.status === 'closed'
+                                                ? 'Abrir la conversación'
+                                                : 'Solo lectura si la atiende otra persona: no toma la solicitud'
+                                        "
+                                        data-contact-open-conversation
+                                        >Ver conversación</Link
+                                    >
                                     <Link
                                         v-if="conversation.history_url"
                                         :href="conversation.history_url"
@@ -702,6 +755,13 @@ const conversationTone: Record<ContactConversation['status'], string> = {
             v-model:open="deletion.open"
             v-bind="deletion.dialog"
             @confirm="deletion.confirm"
+        />
+
+        <ContactFullHistoryDialog
+            v-if="fullHistoryMounted && fullHistoryAnchor !== null"
+            v-model:open="fullHistoryOpen"
+            :conversation-id="fullHistoryAnchor"
+            :contact-name="contact.name"
         />
     </div>
 </template>

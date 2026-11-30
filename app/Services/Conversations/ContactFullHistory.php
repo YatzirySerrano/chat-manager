@@ -119,7 +119,8 @@ class ContactFullHistory
     {
         $visible = fn (): Builder => Conversation::query()
             ->where('contact_id', $anchor->contact_id)
-            ->visibleTo($viewer);
+            // Read only: a colleague's requests of the department too (canConsult()).
+            ->consultableBy($viewer);
 
         $from = null;
 

@@ -32,7 +32,7 @@ class LinkPreviewController extends Controller
 {
     public function message(Conversation $conversation, Message $message, LinkPreviews $previews): JsonResponse
     {
-        abort_unless(Gate::allows('view', $conversation) && $message->conversation_id === $conversation->id, 404);
+        abort_unless(Gate::allows('consult', $conversation) && $message->conversation_id === $conversation->id, 404);
 
         return $this->answer($message->revoked_at === null ? $message->body : null, $previews);
     }

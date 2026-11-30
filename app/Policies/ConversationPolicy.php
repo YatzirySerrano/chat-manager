@@ -48,6 +48,17 @@ class ConversationPolicy
     }
 
     /**
+     * Read only, to look up a request («Conversación completa», «Solicitudes
+     * del contacto», the chat itself): what the actor sees plus, for whoever
+     * attends conversations, those of their departments that a colleague
+     * attends or that are closed. Never an operation.
+     */
+    public function consult(User $actor, Conversation $conversation): bool
+    {
+        return $this->access->canConsult($actor, $conversation);
+    }
+
+    /**
      * The operational timeline (assignments, transfers, closings): with the
      * history permission, or supervising (read-only) the viewer's reach.
      */

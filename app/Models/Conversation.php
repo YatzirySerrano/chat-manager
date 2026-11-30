@@ -326,6 +326,19 @@ class Conversation extends Model
     }
 
     /**
+     * Restrict the query to conversations the user may consult (read only):
+     * the visible ones plus, for whoever attends conversations, those of
+     * their departments (ConversationAccess::canConsult()).
+     *
+     * @param  Builder<Conversation>  $query
+     */
+    #[Scope]
+    protected function consultableBy(Builder $query, User $user): void
+    {
+        app(ConversationAccess::class)->restrictToConsultable($query, $user);
+    }
+
+    /**
      * Conversations attended on the platform (not imported history).
      *
      * @param  Builder<Conversation>  $query

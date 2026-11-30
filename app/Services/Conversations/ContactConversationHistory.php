@@ -31,7 +31,7 @@ class ContactConversationHistory
                 ->whereNull('not_request_at')
                 ->when($keepId !== null, fn (Builder $kept) => $kept->orWhere('id', $keepId)))
             ->where(fn (Builder $reach) => $reach
-                ->where(fn (Builder $visible) => $visible->visibleTo($viewer))
+                ->where(fn (Builder $visible) => $visible->consultableBy($viewer))
                 ->when($readsArchive, fn (Builder $archived) => $archived->orWhereNotNull('history_only_at')));
     }
 

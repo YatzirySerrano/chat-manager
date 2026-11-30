@@ -48,6 +48,24 @@ function previousRequest(object $test, User $assignee, string $createdAt, array 
 }
 
 /**
+ * A closed earlier request of the same contact in another department,
+ * attended there: outside the viewer's reach.
+ *
+ * @param  array<string, mixed>  $attributes
+ */
+function otherDepartmentRequest(object $test, string $createdAt, array $attributes = []): Conversation
+{
+    $department = Department::factory()->create();
+
+    return Conversation::factory()->inDepartment($department)->assignedTo(User::factory()->agent()->inDepartments($department)->create())->closed()->create([
+        'contact_id' => $test->conversation->contact_id,
+        'connection_id' => $test->conversation->connection_id,
+        'created_at' => CarbonImmutable::parse($createdAt, 'UTC'),
+        ...$attributes,
+    ]);
+}
+
+/**
  * @return list<array{key: string, label: string, value: string}>
  */
 function requestFieldsOf(string $client, ?string $type = null, ?string $product = null, ?string $amount = null): array
@@ -138,7 +156,9 @@ test('an outcome only counts once the request was completed', function () {
 
 test('previous requests only list what the viewer may see, and count only that', function () {
     $own = previousRequest($this, $this->agent, '2026-11-20 10:00:00');
-    previousRequest($this, $this->colleague, '2026-11-21 10:00:00', ['request_fields' => requestFieldsOf('CLIENTE AJENO')]);
+    // Another department's request: the analyst neither sees nor consults it
+    // (a colleague's of their own department is consulted, ConsultColleagueRequestTest).
+    otherDepartmentRequest($this, '2026-11-21 10:00:00', ['request_fields' => requestFieldsOf('CLIENTE AJENO')]);
 
     $this->actingAs($this->agent)
         ->get(route('conversations.index', ['c' => $this->conversation->id]))
@@ -280,7 +300,7 @@ test('a page that fills up right at a boundary continues with the previous conve
 test('the full history never lists conversations the viewer may not open', function () {
     $own = previousRequest($this, $this->agent, '2026-11-19 10:00:00');
     historyMessages($own, 1, '2026-11-19 10:00:00');
-    $colleagues = previousRequest($this, $this->colleague, '2026-11-20 10:00:00', ['request_fields' => requestFieldsOf('CLIENTE AJENO')]);
+    $colleagues = otherDepartmentRequest($this, '2026-11-20 10:00:00', ['request_fields' => requestFieldsOf('CLIENTE AJENO')]);
     historyMessages($colleagues, 2, '2026-11-20 10:00:00');
     $archived = previousRequest($this, $this->agent, '2026-11-21 10:00:00', ['origin' => ConversationOrigin::Whaticket, 'history_only_at' => now()]);
     historyMessages($archived, 2, '2026-11-21 10:00:00');

@@ -17,7 +17,7 @@ class ConversationReadController extends ConversationOperationController
 {
     public function store(Request $request, Conversation $conversation, MarkConversationRead $markRead): JsonResponse
     {
-        $this->ensureVisible($conversation);
+        $this->ensureConsultable($conversation);
 
         $validated = $request->validate([
             'message_id' => ['nullable', 'integer', 'min:1'],

@@ -34,9 +34,10 @@ use Throwable;
  *  1. the contact already has an unclosed conversation on that connection:
  *     the actor's own (or one waiting in a queue they may accept) is opened;
  *     one attended by somebody else is refused, naming who attends it;
- *  2. otherwise a new conversation starts in the chosen department and the
- *     actor accepts it when the queue rules allow it; if not, it waits in
- *     its queue like any other.
+ *  2. otherwise a new conversation starts in the chosen department, with
+ *     the actor: it is their own initiative, not a customer waiting their
+ *     turn, so the queue rules and the attention limit never leave it in
+ *     «Pendientes» (only lacking the permission to accept there does).
  *
  * A typed number that matches no contact registers a provisional contact
  * (as an unknown sender who wrote would be). Sending stays with the usual
@@ -154,7 +155,7 @@ class StartConversation
             throw ConversationConflict::anotherActive();
         }
 
-        return ['conversation' => $conversation, 'outcome' => $this->acceptOrQueue($conversation, $actor)];
+        return ['conversation' => $conversation, 'outcome' => $this->acceptOrQueue($conversation, $actor, startedByActor: true)];
     }
 
     /**
@@ -184,10 +185,10 @@ class StartConversation
     /**
      * @return 'created'|'queued'
      */
-    private function acceptOrQueue(Conversation $conversation, User $actor): string
+    private function acceptOrQueue(Conversation $conversation, User $actor, bool $startedByActor = false): string
     {
         try {
-            $this->accept->handle($conversation, $actor);
+            $this->accept->handle($conversation, $actor, startedByActor: $startedByActor);
 
             return 'created';
         } catch (AuthorizationException|ValidationException|ConversationConflict|HttpExceptionInterface) {

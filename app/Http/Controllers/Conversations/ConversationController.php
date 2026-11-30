@@ -197,7 +197,7 @@ class ConversationController extends Controller
             if (! $resolved) {
                 $resolved = true;
                 $candidate = isset($validated['c']) ? Conversation::query()->find((int) $validated['c']) : null;
-                $cached = $candidate !== null && $actor->can('view', $candidate) ? $candidate : null;
+                $cached = $candidate !== null && $actor->can('consult', $candidate) ? $candidate : null;
                 $cached?->load(['contact', 'channelConnection.webChatWidget', 'department', 'assignee', 'category:id,name,color,is_active', 'tags' => fn (BelongsToMany $query) => $query->orderBy('tags.name')]);
                 if ($cached !== null) {
                     // The stored WhatsApp profile picture (never fails the page).
@@ -397,7 +397,7 @@ class ConversationController extends Controller
             return redirect()->route('conversations.show', $conversation->merged_into_conversation_id);
         }
 
-        abort_unless(Gate::allows('view', $conversation), 404);
+        abort_unless(Gate::allows('consult', $conversation), 404);
 
         $query = self::rememberedQuery();
 

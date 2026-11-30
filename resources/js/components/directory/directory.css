@@ -160,6 +160,7 @@
 
         .dir-row:hover .dir-actions,
         .dir-row:focus-within .dir-actions,
+        .dir-actions[data-persistent],
         .dir-actions:has([data-state='open']) {
             opacity: 1;
         }

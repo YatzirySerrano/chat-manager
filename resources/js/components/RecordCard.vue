@@ -85,14 +85,14 @@ const props = defineProps<{
 
         <footer
             v-if="$slots.meta || $slots.actions"
-            class="mt-auto flex min-w-0 items-center justify-between gap-2 border-t pt-2"
+            class="mt-auto flex min-w-0 flex-wrap items-center justify-between gap-2 border-t pt-2"
         >
             <div
                 class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
             >
                 <slot name="meta" />
             </div>
-            <div v-if="$slots.actions" class="relative z-10 shrink-0">
+            <div v-if="$slots.actions" class="relative z-10 ml-auto shrink-0">
                 <slot name="actions" />
             </div>
         </footer>

@@ -408,7 +408,10 @@ class ConversationController extends Controller
 
         unset($query['space']);
 
-        return redirect()->route(self::inboxRouteOf($conversation), [...$query, 'c' => $conversation->id]);
+        // «Abrir chat» from Contactos: the chat opens with «Conversación completa» on top.
+        $fullHistory = $request->boolean('completa') ? ['completa' => 1] : [];
+
+        return redirect()->route(self::inboxRouteOf($conversation), [...$query, 'c' => $conversation->id, ...$fullHistory]);
     }
 
     /**

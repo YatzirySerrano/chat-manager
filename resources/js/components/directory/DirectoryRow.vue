@@ -24,6 +24,8 @@ const props = defineProps<{
     label?: string;
     muted?: boolean;
     highlighted?: boolean;
+    /** The actions stay visible instead of appearing on hover. */
+    persistentActions?: boolean;
     class?: HTMLAttributes['class'];
 }>();
 </script>
@@ -77,7 +79,11 @@ const props = defineProps<{
         >
             <slot name="aside" />
         </div>
-        <div v-if="$slots.actions" class="dir-actions shrink-0">
+        <div
+            v-if="$slots.actions"
+            class="dir-actions shrink-0"
+            :data-persistent="persistentActions ? '' : undefined"
+        >
             <slot name="actions" />
         </div>
     </li>

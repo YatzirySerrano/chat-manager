@@ -16,6 +16,7 @@ import {
 import {
     computed,
     defineAsyncComponent,
+    onMounted,
     onScopeDispose,
     provide,
     ref,
@@ -399,6 +400,23 @@ function openFullHistory(): void {
     fullHistoryMounted.value = true;
     fullHistoryOpen.value = true;
 }
+
+/*
+ * «Abrir chat» from Contactos (`?completa=1`): the chat opens with its
+ * «Conversación completa» already on top. The flag leaves the address
+ * right away, so a reload or «Atrás» does not open it again.
+ */
+onMounted(() => {
+    const url = new URL(window.location.href);
+
+    if (url.searchParams.get('completa') !== '1') {
+        return;
+    }
+
+    url.searchParams.delete('completa');
+    window.history.replaceState(window.history.state, '', url.toString());
+    openFullHistory();
+});
 
 /*
  * Phones: the header keeps the way back, the name (which opens the

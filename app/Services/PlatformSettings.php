@@ -24,7 +24,7 @@ use Illuminate\Support\Facades\Cache;
  *     queue: array{min_wait_minutes: int, chronological_order: bool},
  *     sla_alerts: array{agent_warning: bool, agent_breach: bool, supervisor_warning: bool, supervisor_breach: bool, reminder_minutes: int|null, reminder_limit: int},
  *     video_exports: array{root_folder: string},
- *     control_desk: array{farewell_enabled: bool, farewell_message: string},
+ *     control_desk: array{farewell_enabled: bool, farewell_message: string, department_ids: list<int>, sla_minutes: int, opening_minutes_per_day: int, opening_days: list<int>},
  *     time_alerts: array{queue_enabled: bool, queue_minutes: int, queue_steps: list<AlertStep>, attention_enabled: bool, attention_minutes: int, attention_steps: list<AlertStep>, completed_enabled: bool, completed_priority: string, completed_message: string|null},
  *     missing_info: array{intro: string, items: list<string>},
  * }
@@ -248,6 +248,13 @@ class PlatformSettings
             'control_desk' => [
                 'farewell_enabled' => false,
                 'farewell_message' => 'Listo {{nombre}}, tu solicitud quedó completa. Si necesitas algo más, escríbenos aquí. ¡Gracias!',
+                // Boards of Mesa de Control (docs/mesa-de-control.md): its departments
+                // (empty = all), the closing SLA over the lead time, and the opening
+                // hours behind the takt time (ISO weekdays, 1 = Monday).
+                'department_ids' => [],
+                'sla_minutes' => 60,
+                'opening_minutes_per_day' => 480,
+                'opening_days' => [1, 2, 3, 4, 5],
             ],
             // «Marcar que necesita información»: the catalog the agent picks
             // from and the first line of the message sent to the customer

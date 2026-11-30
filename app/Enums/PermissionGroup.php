@@ -18,6 +18,7 @@ enum PermissionGroup: string
     case QuickReplies = 'quick-replies';
     case TeamChat = 'team-chat';
     case Videos = 'videos';
+    case ControlDesk = 'control-desk';
     case Reports = 'reports';
     case Settings = 'settings';
     case Appearance = 'appearance';
@@ -46,6 +47,7 @@ enum PermissionGroup: string
             self::QuickReplies => 'Respuestas rápidas',
             self::TeamChat => 'Chat interno',
             self::Videos => 'Archivos en Synology',
+            self::ControlDesk => 'Mesa de Control',
             self::Reports => 'Reportes',
             self::Settings => 'Configuración',
             self::Appearance => 'Personalización',
@@ -79,6 +81,7 @@ enum PermissionGroup: string
             self::QuickReplies => 'Textos guardados para responder más rápido.',
             self::TeamChat => 'Mensajes entre las personas del equipo.',
             self::Videos => 'Copias de los archivos de los chats en las carpetas del NAS (Synology).',
+            self::ControlDesk => 'Tableros de productividad de las analistas, panel de Gerencia y su configuración.',
             self::Reports => 'Indicadores de la atención y descarga de información.',
             self::Settings => 'Reglas generales de funcionamiento de la plataforma.',
             self::Appearance => 'Colores y aspecto de la plataforma para todo el equipo.',
@@ -112,6 +115,7 @@ enum PermissionGroup: string
             self::QuickReplies => 'message-square-text',
             self::TeamChat => 'message-circle',
             self::Videos => 'hard-drive-download',
+            self::ControlDesk => 'chart-no-axes-combined',
             self::Reports => 'chart-no-axes-combined',
             self::Settings => 'settings',
             self::Appearance => 'palette',

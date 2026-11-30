@@ -25,6 +25,11 @@ Integración (`routes/api/integration.php`):
 | GET    | `/api/v1/conversations/{conversation}`          | `api.v1.conversations.show`           | `conversations:read` | `api-v1-read`  |
 | GET    | `/api/v1/conversations/{conversation}/messages` | `api.v1.conversations.messages.index` | `messages:read`      | `api-v1-read`  |
 | POST   | `/api/v1/conversations/{conversation}/messages` | `api.v1.conversations.messages.store` | `messages:send`      | `api-v1-write` |
+| GET    | `/api/v1/control-desk/team`                     | `api.v1.control-desk.team`            | `control-desk:read`  | `api-v1-read`  |
+| GET    | `/api/v1/control-desk/analysts/{analyst}`       | `api.v1.control-desk.analysts.show`   | `control-desk:read`  | `api-v1-read`  |
+| GET    | `/api/v1/control-desk/pareto`                   | `api.v1.control-desk.pareto`          | `control-desk:read`  | `api-v1-read`  |
+| GET    | `/api/v1/control-desk/requests`                 | `api.v1.control-desk.requests`        | `control-desk:read`  | `api-v1-read`  |
+| GET    | `/api/v1/control-desk/filters`                  | `api.v1.control-desk.filters`         | `control-desk:read`  | `api-v1-read`  |
 
 Visitante (`routes/api/widget.php`):
 
@@ -57,7 +62,7 @@ exportaciones (`SensitiveText`).
 | Campo          | Reglas                                                                                                                                                         |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Nombre         | Obligatorio, ≤ 100. Aparece como autor de los mensajes que envíe la integración                                                                                |
-| Capacidades    | Al menos una: `conversations:read`, `messages:read`, `messages:send`                                                                                           |
+| Capacidades    | Al menos una: `conversations:read`, `messages:read`, `messages:send`, `control-desk:read`                                                                                           |
 | Conexiones     | Obligatorio, 1–100 conexiones no eliminadas: la **allowlist**                                                                                                  |
 | Departamentos  | Opcional, ≤ 100 departamentos activos: si se indica, también acota                                                                                             |
 | IPs permitidas | Opcional, ≤ 50 IPs o rangos CIDR IPv4/IPv6 (una por línea o separadas por comas). Vacío = cualquier IP                                                         |
@@ -249,8 +254,83 @@ Respuesta del envío (201):
 }
 ```
 
-## 10. Pruebas
+## 10. Mesa de Control
 
-`tests/Feature/Api/ApiErrorFormatTest.php`, `ApiTokenModelTest.php`, `OpenApiDocumentTest.php` y
+Para el sistema de reportería (servidor a servidor). Mismas cifras que los tableros web, calculadas por
+`App\Services\ControlDesk\ControlDeskMetrics` con las definiciones, fórmulas y formas de
+[mesa-de-control.md](mesa-de-control.md) (secciones 1–7). Capacidad `control-desk:read` (se otorga al crear el token en
+Administración › Integraciones), límite `api-v1-read`, errores `{message, code}` (+ `errors` en 422) como el resto de la
+API. Los cuerpos siempre son `{data: …}`.
+
+**Alcance del token.** Cuentan las solicitudes (conversaciones en vivo, sin historial importado, absorbidas ni «No es
+solicitud» para las procesadas) de los departamentos de Mesa de Control (ajuste `control_desk.department_ids`; vacío =
+todos) **intersectados** con los `department_ids` del token si los tiene, y solo de las conexiones del token
+(`connection_ids`). Las cuentas protegidas (Superadministrador) nunca aparecen como analistas: su tablero responde 404.
+
+**Filtros** (todas las rutas salvo `/filters`), en la zona horaria de la plataforma:
+
+| Parámetro    | Valores                                                                                         |
+| ------------ | ----------------------------------------------------------------------------------------------- |
+| `period`     | `day` (por defecto), `week` (lunes–domingo), `month` (mes calendario) o `range`                 |
+| `date`       | `YYYY-MM-DD`, ancla de day/week/month (hoy por defecto)                                         |
+| `from`, `to` | `YYYY-MM-DD`, obligatorios con `range`; `to` incluido; 366 días como máximo (si no, 422)        |
+| `analyst`    | id de la analista responsable (quien cerró; si no, quien atiende)                               |
+| `department` | id de departamento                                                                              |
+| `branch`, `product`, `type` | valor exacto de los campos «Sucursal», «Producto» y «Tipo» de los datos de la solicitud |
+| `outcome`    | `approved`, `rejected` o `cancelled` (acota las procesadas; el flujo no se acota)              |
+
+| Ruta                               | `data`                                                                                         |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `/control-desk/team`               | `TeamBoard` sin `can`                                                                          |
+| `/control-desk/analysts/{analyst}` | `AnalystBoard` sin `can`                                                                       |
+| `/control-desk/pareto`             | `Pareto` de solicitudes procesadas por analista                                                |
+| `/control-desk/requests`           | `DetailRow[]` (`url` absoluta a la conversación en Chat Manager) + `meta`                     |
+| `/control-desk/filters`            | `{analysts, departments, branches, products, types, outcomes, periods, timezone}`              |
+
+`/control-desk/requests` acepta además `metric` (`processed` por defecto, `approved`, `rejected`, `cancelled`,
+`without_outcome`, `administrative`, `received`, `final_pending` o `day:YYYY-MM-DD`) y pagina como las conversaciones:
+`cursor` opaco (`meta.next_cursor` / `meta.prev_cursor`, id descendente) y `limit` de 1 a 100 (25 por defecto); un
+cursor manipulado o una `metric` desconocida responden 422 `validation_failed`.
+
+Toda cifra viene con precisión completa (el redondeo es de presentación). Un indicador nulo trae `reason`:
+`not_applicable` («No aplica», denominador cero) o `not_available` («No disponible», faltan datos); nunca un cero falso.
+
+```bash
+API=https://chat.example.com/api/v1
+TOKEN=cm_live_xxxxxxxx_yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy
+
+# Panel de Gerencia de la semana del 18 de noviembre
+curl -sS -G "$API/control-desk/team" -H "Authorization: Bearer $TOKEN" -d period=week -d date=2026-11-18
+
+# Tablero de una analista en el mes, solo sucursal Centro
+curl -sS -G "$API/control-desk/analysts/42" -H "Authorization: Bearer $TOKEN" \
+  -d period=month -d date=2026-11-01 --data-urlencode "branch=Centro"
+
+# Pareto de un rango
+curl -sS -G "$API/control-desk/pareto" -H "Authorization: Bearer $TOKEN" -d period=range -d from=2026-11-01 -d to=2026-11-30
+
+# Solicitudes canceladas de la semana, 100 por página; luego la siguiente página
+curl -sS -G "$API/control-desk/requests" -H "Authorization: Bearer $TOKEN" -d period=week -d metric=cancelled -d limit=100
+curl -sS -G "$API/control-desk/requests" -H "Authorization: Bearer $TOKEN" --data-urlencode "cursor=eyJjb252ZXJzYXRpb25zLmlkIjo..."
+
+# Opciones de los filtros
+curl -sS "$API/control-desk/filters" -H "Authorization: Bearer $TOKEN"
+```
+
+```json
+{
+    "data": {
+        "period": { "type": "week", "from": "2026-11-16", "to": "2026-11-22", "label": "16 nov 2026 – 22 nov 2026", "open": false, "generated_at": "2026-11-25T12:00:00-06:00", "timezone": "America/Mexico_City" },
+        "results": { "processed": 98, "approved": 61, "rejected": 27, "cancelled": 10, "approved_pct": { "value": 62.244897959183675, "reason": null }, "net_hours": { "value": 40, "reason": null }, "productivity": { "value": 2.45, "reason": null }, "…": "…" },
+        "goal": { "processed": 98, "goal": 99, "compliance": { "value": 98.98989898989899, "reason": null }, "gap": -1 },
+        "…": "…"
+    }
+}
+```
+
+## 11. Pruebas
+
+`tests/Feature/Api/ApiErrorFormatTest.php`, `ApiTokenModelTest.php`, `OpenApiDocumentTest.php`,
+`tests/Feature/ControlDesk/ControlDeskApiTest.php` (Mesa de Control) y
 `tests/Feature/Api/V1/*` (autenticación, conversaciones, límites, envío), además de `tests/Feature/WebChat/*` para la
 superficie del visitante. Comandos en [pruebas.md](pruebas.md#2-pest).

@@ -56,6 +56,8 @@ export type ConversationAbilities = {
     record_outcome?: boolean;
     /** May correct the resolution amounts (monto autorizado, desembolso, cantidad a pagar) of the completed request. */
     correct_resolution?: boolean;
+    /** «Registrar reproceso» (Mesa de Control) and its undo. */
+    record_reprocess?: boolean;
     /** May erase the chat for good (permanent-deletion.conversations, Superadministrador). */
     delete_permanently?: boolean;
 };
@@ -73,8 +75,22 @@ export type ConversationRequestField = {
     captured_at: string | null;
 };
 
-/** Credit result of a request: only an approval commissions. */
-export type ConversationOutcomeValue = 'approved' | 'rejected';
+/** Why a request was reworked («Registrar reproceso», Mesa de Control). */
+export type ReprocessCauseValue = 'analyst' | 'branch' | 'customer' | 'system';
+
+/** One rework registered on the request (open conversation only), newest first. */
+export type ConversationReprocessItem = {
+    id: number;
+    cause: ReprocessCauseValue;
+    cause_label: string;
+    note: string | null;
+    /** Null for a deleted (or protected) account. */
+    author: string | null;
+    created_at: string | null;
+};
+
+/** Credit result of a request: only an approval commissions; «Cancelada» was worked and withdrawn. */
+export type ConversationOutcomeValue = 'approved' | 'rejected' | 'cancelled';
 
 /** The result recorded on a completed request; `amount` is a decimal string («3000.00»). */
 export type ConversationOutcome = {
@@ -208,6 +224,10 @@ export type ConversationSummary = {
     can: ConversationAbilities;
     /** The viewer's own chat colors (open conversation only). */
     appearance?: ViewerChatAppearance;
+    /** Reworks registered on the request (open conversation only). */
+    reprocesses?: number;
+    /** The reworks themselves, to list and undo them (open conversation only). */
+    reprocess_items?: ConversationReprocessItem[];
 };
 
 /** Connection a conversation arrived through. */
@@ -606,6 +626,7 @@ export type RequestSummaryResult = {
         | 'not_request'
         | 'approved'
         | 'rejected'
+        | 'cancelled'
         | 'completed'
         | 'closed'
         | 'open';

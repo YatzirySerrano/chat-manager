@@ -85,6 +85,10 @@ enum Permission: string
 
     case SaveVideosToNas = 'videos.save-to-nas';
 
+    case ViewOwnControlDesk = 'control-desk.view-own';
+    case ViewTeamControlDesk = 'control-desk.view-team';
+    case ConfigureControlDesk = 'control-desk.configure';
+
     case ViewReports = 'reports.view';
     case ExportReports = 'reports.export';
 
@@ -185,6 +189,9 @@ enum Permission: string
             self::UseCrossDepartmentTeamChat => 'Iniciar chats internos con personas de otros departamentos',
             self::AttendControlDesk => 'Atender mesa de control',
             self::SaveVideosToNas => 'Guardar archivos en Synology',
+            self::ViewOwnControlDesk => 'Ver su tablero de Mesa de Control',
+            self::ViewTeamControlDesk => 'Ver el panel de Gerencia de Mesa de Control',
+            self::ConfigureControlDesk => 'Configurar metas, jornadas e incidencias de Mesa de Control',
             self::ViewReports => 'Ver reportes',
             self::ExportReports => 'Exportar información a Excel y PDF',
             self::ViewSettings => 'Ver configuración',
@@ -279,6 +286,9 @@ enum Permission: string
             self::UseCrossDepartmentTeamChat => 'Escribir por chat interno a personas de otros departamentos.',
             self::AttendControlDesk => 'Aceptar, responder y completar solicitudes de la mesa de control. Sin este permiso, el chat interno solo escribe a la mesa.',
             self::SaveVideosToNas => 'Copiar fotos, videos, PDF, documentos y audios de los chats a una carpeta de Synology y crear carpetas. El original no se mueve.',
+            self::ViewOwnControlDesk => 'Consultar su propio tablero de Mesa de Control: solicitudes procesadas, meta, tiempos y calidad, y escribir sus hallazgos.',
+            self::ViewTeamControlDesk => 'Consultar el panel de Gerencia y el tablero de cada analista de su alcance, y escribir hallazgos y planes de acción.',
+            self::ConfigureControlDesk => 'Definir las jornadas y metas de cada analista, registrar incidencias por día y ajustar el SLA y los departamentos de Mesa de Control.',
             self::ViewReports => 'Consultar los indicadores de atención de la información que le corresponde.',
             self::ExportReports => 'Descargar en Excel o PDF la información de las pantallas que puede consultar.',
             self::ViewSettings => 'Consultar la configuración general de la plataforma.',
@@ -383,6 +393,7 @@ enum Permission: string
             self::DeleteRoles,
             self::ViewSettings,
             self::UpdateSettings,
+            self::ConfigureControlDesk,
             self::ViewAppearance,
             self::UpdateAppearance,
             self::ViewConnections,

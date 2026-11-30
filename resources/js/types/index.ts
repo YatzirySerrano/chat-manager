@@ -19,3 +19,4 @@ export * from './service-rules';
 export * from './sla';
 export * from './whatsapp-web';
 export * from './chatbot';
+export * from './control-desk';

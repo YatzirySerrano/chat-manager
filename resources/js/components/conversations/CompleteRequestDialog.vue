@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useHttp } from '@inertiajs/vue3';
-import { BadgeCheck, CircleSlash, Sparkles, XCircle } from '@lucide/vue';
+import { Ban, BadgeCheck, CircleSlash, Sparkles, XCircle } from '@lucide/vue';
 import { computed, nextTick, ref, watch } from 'vue';
 import FormField from '@/components/FormField.vue';
 import { Button } from '@/components/ui/button';
@@ -26,11 +26,12 @@ import type {
 
 /**
  * The credit result of a request: «Crédito aprobado» with its «Monto
- * autorizado», «Rechazada», or none yet. Opened when completing the
+ * autorizado», «Rechazada», «Cancelada» (worked and withdrawn, no amount),
+ * or none yet. Opened when completing the
  * request (`complete`) and to correct it afterwards (`correct`).
  *
- * Completing is one click: three big buttons complete right away
- * («Crédito aprobado · $3,000», «Rechazada», «Sin resultado»). The amount
+ * Completing is one click: four big buttons complete right away
+ * («Crédito aprobado · $3,000», «Rechazada», «Cancelada», «Sin resultado»). The amount
  * comes from the «Monto autorizado» of the request data (typed in
  * «Resolución» or taken from the authorization sent) or from the
  * suggestion, and is shown on the button. The suggested result (the
@@ -90,6 +91,12 @@ const options = computed<RadioCardOption<Choice>[]>(() => [
         label: 'Rechazada',
         description: 'Se atendió, pero no se aprobó',
         icon: XCircle,
+    },
+    {
+        value: 'cancelled',
+        label: 'Cancelada',
+        description: 'Se trabajó y se canceló',
+        icon: Ban,
     },
     {
         value: 'none',
@@ -389,7 +396,9 @@ function submit(): void {
                                         ? 'text-success'
                                         : option.value === 'rejected'
                                           ? 'text-destructive'
-                                          : 'text-muted-foreground',
+                                          : option.value === 'cancelled'
+                                            ? 'text-warning'
+                                            : 'text-muted-foreground',
                                 ]"
                                 aria-hidden="true"
                             />

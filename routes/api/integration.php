@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\ControlDeskController;
 use App\Http\Controllers\Api\V1\ConversationController;
 use App\Http\Controllers\Api\V1\ConversationMessageController;
 use App\Http\Controllers\Api\V1\HealthController;
@@ -37,4 +38,15 @@ Route::middleware('api.token')->group(function (): void {
         ->whereNumber('conversation')
         ->middleware(['api.ability:messages:send', 'throttle:api-v1-write'])
         ->name('conversations.messages.store');
+
+    // Mesa de Control (docs/mesa-de-control.md): boards, Pareto, requests and filter options.
+    Route::middleware(['api.ability:control-desk:read', 'throttle:api-v1-read'])->group(function (): void {
+        Route::get('control-desk/team', [ControlDeskController::class, 'team'])->name('control-desk.team');
+        Route::get('control-desk/analysts/{analyst}', [ControlDeskController::class, 'analyst'])
+            ->whereNumber('analyst')
+            ->name('control-desk.analysts.show');
+        Route::get('control-desk/pareto', [ControlDeskController::class, 'pareto'])->name('control-desk.pareto');
+        Route::get('control-desk/requests', [ControlDeskController::class, 'requests'])->name('control-desk.requests');
+        Route::get('control-desk/filters', [ControlDeskController::class, 'filters'])->name('control-desk.filters');
+    });
 });

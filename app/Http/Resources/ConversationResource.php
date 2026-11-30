@@ -139,6 +139,8 @@ class ConversationResource extends JsonResource
             // Pending rows only: whether the viewer can take it now and, if not, why (QueueRules::acceptance()).
             'acceptance' => app(QueueRules::class)->acceptance($this->resource, $viewer, $viewer?->can('accept', $this->resource) ?? false),
             'messages_count' => $this->whenCounted('messages'),
+            // Reworks registered on the request (Mesa de Control); present where they were counted (the open conversation).
+            'reprocesses' => $this->whenCounted('reprocesses'),
             'tags' => $this->whenLoaded('tags', fn (): array => $this->tags->map(fn (Tag $tag): array => [
                 'id' => $tag->id,
                 'name' => $tag->name,
@@ -177,6 +179,8 @@ class ConversationResource extends JsonResource
                 'categorize' => $viewer->can('categorize', $this->resource),
                 // Record or correct the credit result of the completed request.
                 'record_outcome' => $viewer->can('recordOutcome', $this->resource),
+                // «Registrar reproceso» (Mesa de Control) and its undo.
+                'record_reprocess' => $viewer->can('recordReprocess', $this->resource),
                 // Correct the resolution amounts (a typo) of the completed request.
                 'correct_resolution' => $viewer->can('correctResolution', $this->resource),
                 // Irreversible, reserved to the root authority (permanent-deletion.conversations).

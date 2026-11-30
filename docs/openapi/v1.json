@@ -419,6 +419,708 @@
                 }
             }
         },
+        "/api/v1/control-desk/team": {
+            "get": {
+                "operationId": "api.v1.control-desk.team",
+                "tags": [
+                    "Integración"
+                ],
+                "summary": "Panel de Gerencia de Mesa de Control",
+                "description": "TeamBoard (sin can). Capacidad control-desk:read, throttle api-v1-read. Alcance: los departamentos de Mesa de Control (ajuste control_desk.department_ids; vacío = todos) intersectados con los department_ids del token si los tiene, y solo las conversaciones de sus conexiones.",
+                "security": [
+                    {
+                        "IntegrationToken": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "period",
+                        "in": "query",
+                        "description": "day (por defecto), week (lunes a domingo), month (mes calendario) o range.",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "day",
+                                "week",
+                                "month",
+                                "range"
+                            ],
+                            "default": "day"
+                        }
+                    },
+                    {
+                        "name": "date",
+                        "in": "query",
+                        "description": "Ancla de day/week/month (YYYY-MM-DD, zona horaria de la plataforma); hoy por defecto.",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "description": "Primer día de range (obligatorio con range).",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "description": "Último día de range, incluido; 366 días como máximo.",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "analyst",
+                        "in": "query",
+                        "description": "Id de la analista responsable (quien cerró; si no, quien atiende).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "department",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "branch",
+                        "in": "query",
+                        "description": "Campo «Sucursal» de los datos de la solicitud (valor exacto).",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 160
+                        }
+                    },
+                    {
+                        "name": "product",
+                        "in": "query",
+                        "description": "Campo «Producto».",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 160
+                        }
+                    },
+                    {
+                        "name": "type",
+                        "in": "query",
+                        "description": "Campo «Tipo».",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 160
+                        }
+                    },
+                    {
+                        "name": "outcome",
+                        "in": "query",
+                        "description": "Acota las procesadas; el flujo no se acota.",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "approved",
+                                "rejected",
+                                "cancelled"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ControlDeskTeamBoard"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationFailed"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                }
+            }
+        },
+        "/api/v1/control-desk/analysts/{analyst}": {
+            "get": {
+                "operationId": "api.v1.control-desk.analysts.show",
+                "tags": [
+                    "Integración"
+                ],
+                "summary": "Tablero individual de una analista",
+                "description": "AnalystBoard (sin can). Una cuenta protegida o inexistente responde 404. Capacidad control-desk:read, throttle api-v1-read. Alcance: los departamentos de Mesa de Control (ajuste control_desk.department_ids; vacío = todos) intersectados con los department_ids del token si los tiene, y solo las conversaciones de sus conexiones.",
+                "security": [
+                    {
+                        "IntegrationToken": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "analyst",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "period",
+                        "in": "query",
+                        "description": "day (por defecto), week (lunes a domingo), month (mes calendario) o range.",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "day",
+                                "week",
+                                "month",
+                                "range"
+                            ],
+                            "default": "day"
+                        }
+                    },
+                    {
+                        "name": "date",
+                        "in": "query",
+                        "description": "Ancla de day/week/month (YYYY-MM-DD, zona horaria de la plataforma); hoy por defecto.",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "description": "Primer día de range (obligatorio con range).",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "description": "Último día de range, incluido; 366 días como máximo.",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "analyst",
+                        "in": "query",
+                        "description": "Id de la analista responsable (quien cerró; si no, quien atiende).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "department",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "branch",
+                        "in": "query",
+                        "description": "Campo «Sucursal» de los datos de la solicitud (valor exacto).",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 160
+                        }
+                    },
+                    {
+                        "name": "product",
+                        "in": "query",
+                        "description": "Campo «Producto».",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 160
+                        }
+                    },
+                    {
+                        "name": "type",
+                        "in": "query",
+                        "description": "Campo «Tipo».",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 160
+                        }
+                    },
+                    {
+                        "name": "outcome",
+                        "in": "query",
+                        "description": "Acota las procesadas; el flujo no se acota.",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "approved",
+                                "rejected",
+                                "cancelled"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ControlDeskAnalystBoard"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationFailed"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                }
+            }
+        },
+        "/api/v1/control-desk/pareto": {
+            "get": {
+                "operationId": "api.v1.control-desk.pareto",
+                "tags": [
+                    "Integración"
+                ],
+                "summary": "Pareto de solicitudes procesadas por analista",
+                "description": "Mismo método que el panel de Gerencia. Capacidad control-desk:read, throttle api-v1-read. Alcance: los departamentos de Mesa de Control (ajuste control_desk.department_ids; vacío = todos) intersectados con los department_ids del token si los tiene, y solo las conversaciones de sus conexiones.",
+                "security": [
+                    {
+                        "IntegrationToken": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "period",
+                        "in": "query",
+                        "description": "day (por defecto), week (lunes a domingo), month (mes calendario) o range.",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "day",
+                                "week",
+                                "month",
+                                "range"
+                            ],
+                            "default": "day"
+                        }
+                    },
+                    {
+                        "name": "date",
+                        "in": "query",
+                        "description": "Ancla de day/week/month (YYYY-MM-DD, zona horaria de la plataforma); hoy por defecto.",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "description": "Primer día de range (obligatorio con range).",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "description": "Último día de range, incluido; 366 días como máximo.",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "analyst",
+                        "in": "query",
+                        "description": "Id de la analista responsable (quien cerró; si no, quien atiende).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "department",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "branch",
+                        "in": "query",
+                        "description": "Campo «Sucursal» de los datos de la solicitud (valor exacto).",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 160
+                        }
+                    },
+                    {
+                        "name": "product",
+                        "in": "query",
+                        "description": "Campo «Producto».",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 160
+                        }
+                    },
+                    {
+                        "name": "type",
+                        "in": "query",
+                        "description": "Campo «Tipo».",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 160
+                        }
+                    },
+                    {
+                        "name": "outcome",
+                        "in": "query",
+                        "description": "Acota las procesadas; el flujo no se acota.",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "approved",
+                                "rejected",
+                                "cancelled"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ControlDeskPareto"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationFailed"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                }
+            }
+        },
+        "/api/v1/control-desk/requests": {
+            "get": {
+                "operationId": "api.v1.control-desk.requests",
+                "tags": [
+                    "Integración"
+                ],
+                "summary": "Solicitudes detrás de una cifra",
+                "description": "DetailRow paginado con cursor opaco (id descendente). Capacidad control-desk:read, throttle api-v1-read. Alcance: los departamentos de Mesa de Control (ajuste control_desk.department_ids; vacío = todos) intersectados con los department_ids del token si los tiene, y solo las conversaciones de sus conexiones.",
+                "security": [
+                    {
+                        "IntegrationToken": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "metric",
+                        "in": "query",
+                        "description": "processed (por defecto), approved, rejected, cancelled, without_outcome, administrative, received, final_pending o day:YYYY-MM-DD.",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 20
+                        }
+                    },
+                    {
+                        "name": "cursor",
+                        "in": "query",
+                        "description": "meta.next_cursor o meta.prev_cursor de una respuesta anterior. Un cursor manipulado responde 422.",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 1024
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "description": "Tamaño de página (por defecto 25, máximo 100).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 25
+                        }
+                    },
+                    {
+                        "name": "period",
+                        "in": "query",
+                        "description": "day (por defecto), week (lunes a domingo), month (mes calendario) o range.",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "day",
+                                "week",
+                                "month",
+                                "range"
+                            ],
+                            "default": "day"
+                        }
+                    },
+                    {
+                        "name": "date",
+                        "in": "query",
+                        "description": "Ancla de day/week/month (YYYY-MM-DD, zona horaria de la plataforma); hoy por defecto.",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "description": "Primer día de range (obligatorio con range).",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "description": "Último día de range, incluido; 366 días como máximo.",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "analyst",
+                        "in": "query",
+                        "description": "Id de la analista responsable (quien cerró; si no, quien atiende).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "department",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "branch",
+                        "in": "query",
+                        "description": "Campo «Sucursal» de los datos de la solicitud (valor exacto).",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 160
+                        }
+                    },
+                    {
+                        "name": "product",
+                        "in": "query",
+                        "description": "Campo «Producto».",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 160
+                        }
+                    },
+                    {
+                        "name": "type",
+                        "in": "query",
+                        "description": "Campo «Tipo».",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 160
+                        }
+                    },
+                    {
+                        "name": "outcome",
+                        "in": "query",
+                        "description": "Acota las procesadas; el flujo no se acota.",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "approved",
+                                "rejected",
+                                "cancelled"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data",
+                                        "meta"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/ControlDeskRequest"
+                                            }
+                                        },
+                                        "meta": {
+                                            "$ref": "#/components/schemas/ListMeta"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationFailed"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                }
+            }
+        },
+        "/api/v1/control-desk/filters": {
+            "get": {
+                "operationId": "api.v1.control-desk.filters",
+                "tags": [
+                    "Integración"
+                ],
+                "summary": "Opciones de los filtros de Mesa de Control",
+                "description": "Analistas, departamentos, sucursales, productos, tipos y resultados que los filtros aceptan para este token. Capacidad control-desk:read, throttle api-v1-read. Alcance: los departamentos de Mesa de Control (ajuste control_desk.department_ids; vacío = todos) intersectados con los department_ids del token si los tiene, y solo las conversaciones de sus conexiones.",
+                "security": [
+                    {
+                        "IntegrationToken": []
+                    }
+                ],
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ControlDeskFilterOptions"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationFailed"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                }
+            }
+        },
         "/api/v1/widget/{publicKey}/sessions": {
             "post": {
                 "operationId": "api.v1.widget.sessions.store",
@@ -1093,9 +1795,989 @@
                     }
                 }
             },
+            "ControlDeskMetric": {
+                "type": "object",
+                "description": "Cifra con precisión completa (el redondeo es solo de presentación). Un valor nulo siempre trae su motivo; nunca es un cero falso.",
+                "required": [
+                    "value",
+                    "reason"
+                ],
+                "properties": {
+                    "value": {
+                        "type": [
+                            "number",
+                            "null"
+                        ]
+                    },
+                    "reason": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "enum": [
+                            "not_applicable",
+                            "not_available",
+                            null
+                        ],
+                        "description": "not_applicable («No aplica»: denominador cero) o not_available («No disponible»: faltan datos). Null cuando hay valor."
+                    }
+                }
+            },
+            "ControlDeskPeriod": {
+                "type": "object",
+                "required": [
+                    "type",
+                    "from",
+                    "to",
+                    "label",
+                    "open",
+                    "generated_at",
+                    "timezone"
+                ],
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "day",
+                            "week",
+                            "month",
+                            "range"
+                        ]
+                    },
+                    "from": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "to": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "Último día incluido."
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "open": {
+                        "type": "boolean",
+                        "description": "El periodo no ha terminado: metas, horas y flujo son el avance al momento."
+                    },
+                    "generated_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "timezone": {
+                        "type": "string"
+                    }
+                }
+            },
+            "ControlDeskResults": {
+                "type": "object",
+                "required": [
+                    "processed",
+                    "approved",
+                    "rejected",
+                    "cancelled",
+                    "approved_pct",
+                    "rejected_pct",
+                    "cancelled_pct",
+                    "without_outcome",
+                    "administrative",
+                    "authorized_amount",
+                    "average_ticket",
+                    "net_hours",
+                    "productivity",
+                    "minutes_per_request"
+                ],
+                "properties": {
+                    "processed": {
+                        "type": "integer"
+                    },
+                    "approved": {
+                        "type": "integer"
+                    },
+                    "rejected": {
+                        "type": "integer"
+                    },
+                    "cancelled": {
+                        "type": "integer"
+                    },
+                    "approved_pct": {
+                        "$ref": "#/components/schemas/ControlDeskMetric"
+                    },
+                    "rejected_pct": {
+                        "$ref": "#/components/schemas/ControlDeskMetric"
+                    },
+                    "cancelled_pct": {
+                        "$ref": "#/components/schemas/ControlDeskMetric"
+                    },
+                    "without_outcome": {
+                        "type": "integer"
+                    },
+                    "administrative": {
+                        "type": "integer"
+                    },
+                    "authorized_amount": {
+                        "type": "number"
+                    },
+                    "average_ticket": {
+                        "$ref": "#/components/schemas/ControlDeskMetric"
+                    },
+                    "net_hours": {
+                        "$ref": "#/components/schemas/ControlDeskMetric"
+                    },
+                    "productivity": {
+                        "$ref": "#/components/schemas/ControlDeskMetric"
+                    },
+                    "minutes_per_request": {
+                        "$ref": "#/components/schemas/ControlDeskMetric"
+                    }
+                }
+            },
+            "ControlDeskGoal": {
+                "type": "object",
+                "required": [
+                    "processed",
+                    "goal",
+                    "compliance",
+                    "gap"
+                ],
+                "properties": {
+                    "processed": {
+                        "type": "integer"
+                    },
+                    "goal": {
+                        "type": "integer"
+                    },
+                    "compliance": {
+                        "$ref": "#/components/schemas/ControlDeskMetric"
+                    },
+                    "gap": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    }
+                }
+            },
+            "ControlDeskDayRow": {
+                "type": "object",
+                "required": [
+                    "date",
+                    "label",
+                    "worked",
+                    "processed",
+                    "goal",
+                    "compliance",
+                    "approved",
+                    "rejected",
+                    "cancelled"
+                ],
+                "properties": {
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "worked": {
+                        "type": "boolean"
+                    },
+                    "processed": {
+                        "type": "integer"
+                    },
+                    "goal": {
+                        "type": "integer"
+                    },
+                    "compliance": {
+                        "$ref": "#/components/schemas/ControlDeskMetric"
+                    },
+                    "approved": {
+                        "type": "integer"
+                    },
+                    "rejected": {
+                        "type": "integer"
+                    },
+                    "cancelled": {
+                        "type": "integer"
+                    }
+                }
+            },
+            "ControlDeskTimes": {
+                "type": "object",
+                "description": "Tiempos en minutos.",
+                "required": [
+                    "lead_time",
+                    "lead_time_stddev",
+                    "active_attention",
+                    "queue_time",
+                    "sla_closures",
+                    "sla_minutes",
+                    "evaluable"
+                ],
+                "properties": {
+                    "lead_time": {
+                        "$ref": "#/components/schemas/ControlDeskMetric"
+                    },
+                    "lead_time_stddev": {
+                        "$ref": "#/components/schemas/ControlDeskMetric"
+                    },
+                    "active_attention": {
+                        "$ref": "#/components/schemas/ControlDeskMetric"
+                    },
+                    "queue_time": {
+                        "$ref": "#/components/schemas/ControlDeskMetric"
+                    },
+                    "sla_closures": {
+                        "$ref": "#/components/schemas/ControlDeskMetric"
+                    },
+                    "sla_minutes": {
+                        "type": "integer"
+                    },
+                    "evaluable": {
+                        "type": "integer"
+                    }
+                }
+            },
+            "ControlDeskQuality": {
+                "type": "object",
+                "required": [
+                    "fpy",
+                    "reprocess_pct",
+                    "reprocess_by_cause"
+                ],
+                "properties": {
+                    "fpy": {
+                        "$ref": "#/components/schemas/ControlDeskMetric"
+                    },
+                    "reprocess_pct": {
+                        "$ref": "#/components/schemas/ControlDeskMetric"
+                    },
+                    "reprocess_by_cause": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": [
+                                "cause",
+                                "label",
+                                "count"
+                            ],
+                            "properties": {
+                                "cause": {
+                                    "type": "string",
+                                    "enum": [
+                                        "analyst",
+                                        "branch",
+                                        "customer",
+                                        "system"
+                                    ]
+                                },
+                                "label": {
+                                    "type": "string"
+                                },
+                                "count": {
+                                    "type": "integer"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "ControlDeskFlow": {
+                "type": "object",
+                "required": [
+                    "initial",
+                    "received",
+                    "processed",
+                    "without_outcome",
+                    "administrative",
+                    "final_pending",
+                    "unreconciled",
+                    "out_of_sla_pending"
+                ],
+                "properties": {
+                    "initial": {
+                        "type": "integer"
+                    },
+                    "received": {
+                        "type": "integer"
+                    },
+                    "processed": {
+                        "type": "integer"
+                    },
+                    "without_outcome": {
+                        "type": "integer"
+                    },
+                    "administrative": {
+                        "type": "integer"
+                    },
+                    "final_pending": {
+                        "type": "integer"
+                    },
+                    "unreconciled": {
+                        "type": "integer",
+                        "description": "Diferencia por conciliar: iniciales + recibidas − procesadas − sin resultado − administrativas − pendientes finales."
+                    },
+                    "out_of_sla_pending": {
+                        "type": "integer"
+                    }
+                }
+            },
+            "ControlDeskFinding": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "finding",
+                    "action",
+                    "responsible",
+                    "due_date",
+                    "author",
+                    "updated_at",
+                    "period_type",
+                    "period_start",
+                    "period_end"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "finding": {
+                        "type": "string"
+                    },
+                    "action": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "responsible": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "due_date": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date"
+                    },
+                    "author": {
+                        "type": "string"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "period_type": {
+                        "type": "string"
+                    },
+                    "period_start": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "period_end": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                }
+            },
+            "ControlDeskAnalystRow": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "name",
+                    "processed",
+                    "goal",
+                    "compliance",
+                    "gap",
+                    "productivity",
+                    "sla_closures",
+                    "fpy",
+                    "net_hours",
+                    "meets_goal"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "description": "0 en la fila del equipo."
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "processed": {
+                        "type": "integer"
+                    },
+                    "goal": {
+                        "type": "integer"
+                    },
+                    "compliance": {
+                        "$ref": "#/components/schemas/ControlDeskMetric"
+                    },
+                    "gap": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "productivity": {
+                        "$ref": "#/components/schemas/ControlDeskMetric"
+                    },
+                    "sla_closures": {
+                        "$ref": "#/components/schemas/ControlDeskMetric"
+                    },
+                    "fpy": {
+                        "$ref": "#/components/schemas/ControlDeskMetric"
+                    },
+                    "net_hours": {
+                        "$ref": "#/components/schemas/ControlDeskMetric"
+                    },
+                    "meets_goal": {
+                        "type": [
+                            "boolean",
+                            "null"
+                        ]
+                    }
+                }
+            },
+            "ControlDeskParetoItem": {
+                "type": "object",
+                "required": [
+                    "key",
+                    "label",
+                    "value",
+                    "share",
+                    "cumulative",
+                    "in_group",
+                    "position"
+                ],
+                "properties": {
+                    "key": {
+                        "type": "string"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "value": {
+                        "type": "number"
+                    },
+                    "share": {
+                        "type": "number"
+                    },
+                    "cumulative": {
+                        "type": "number"
+                    },
+                    "in_group": {
+                        "type": "boolean"
+                    },
+                    "position": {
+                        "type": "integer"
+                    }
+                }
+            },
+            "ControlDeskPareto": {
+                "type": "object",
+                "description": "Pareto de solicitudes procesadas por analista: positivos de mayor a menor (empates por key), corte en el primer acumulado ≥ 80 % con precisión completa.",
+                "required": [
+                    "no_base",
+                    "total",
+                    "items",
+                    "cut_position",
+                    "group",
+                    "rest",
+                    "reading",
+                    "losses",
+                    "reconciliation"
+                ],
+                "properties": {
+                    "no_base": {
+                        "type": "boolean",
+                        "description": "Total positivo cero: «Sin base para calcular la concentración»."
+                    },
+                    "total": {
+                        "type": "number"
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ControlDeskParetoItem"
+                        }
+                    },
+                    "cut_position": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "group": {
+                        "type": "object",
+                        "required": [
+                            "count",
+                            "categories_pct",
+                            "value",
+                            "value_pct"
+                        ],
+                        "properties": {
+                            "count": {
+                                "type": "integer"
+                            },
+                            "categories_pct": {
+                                "type": "number"
+                            },
+                            "value": {
+                                "type": "number"
+                            },
+                            "value_pct": {
+                                "type": "number"
+                            }
+                        }
+                    },
+                    "rest": {
+                        "type": "object",
+                        "required": [
+                            "count",
+                            "categories_pct",
+                            "value",
+                            "value_pct"
+                        ],
+                        "properties": {
+                            "count": {
+                                "type": "integer"
+                            },
+                            "categories_pct": {
+                                "type": "number"
+                            },
+                            "value": {
+                                "type": "number"
+                            },
+                            "value_pct": {
+                                "type": "number"
+                            }
+                        }
+                    },
+                    "reading": {
+                        "type": "string"
+                    },
+                    "losses": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ControlDeskParetoItem"
+                        }
+                    },
+                    "reconciliation": {
+                        "type": "object",
+                        "required": [
+                            "positive",
+                            "negative",
+                            "net",
+                            "zero_count"
+                        ],
+                        "properties": {
+                            "positive": {
+                                "type": "number"
+                            },
+                            "negative": {
+                                "type": "number"
+                            },
+                            "net": {
+                                "type": "number"
+                            },
+                            "zero_count": {
+                                "type": "integer"
+                            }
+                        }
+                    }
+                }
+            },
+            "ControlDeskTeamBoard": {
+                "type": "object",
+                "required": [
+                    "period",
+                    "results",
+                    "goal",
+                    "capacity",
+                    "analysts",
+                    "team_row",
+                    "pareto",
+                    "days",
+                    "times",
+                    "quality",
+                    "flow",
+                    "findings"
+                ],
+                "properties": {
+                    "period": {
+                        "$ref": "#/components/schemas/ControlDeskPeriod"
+                    },
+                    "results": {
+                        "$ref": "#/components/schemas/ControlDeskResults"
+                    },
+                    "goal": {
+                        "$ref": "#/components/schemas/ControlDeskGoal"
+                    },
+                    "capacity": {
+                        "type": "object",
+                        "required": [
+                            "analysts_in_goal",
+                            "analysts_evaluable",
+                            "demand",
+                            "available_hours",
+                            "takt_minutes"
+                        ],
+                        "properties": {
+                            "analysts_in_goal": {
+                                "type": "integer"
+                            },
+                            "analysts_evaluable": {
+                                "type": "integer"
+                            },
+                            "demand": {
+                                "type": "integer"
+                            },
+                            "available_hours": {
+                                "$ref": "#/components/schemas/ControlDeskMetric"
+                            },
+                            "takt_minutes": {
+                                "$ref": "#/components/schemas/ControlDeskMetric"
+                            }
+                        }
+                    },
+                    "analysts": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ControlDeskAnalystRow"
+                        }
+                    },
+                    "team_row": {
+                        "$ref": "#/components/schemas/ControlDeskAnalystRow"
+                    },
+                    "pareto": {
+                        "$ref": "#/components/schemas/ControlDeskPareto"
+                    },
+                    "days": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ControlDeskDayRow"
+                        }
+                    },
+                    "times": {
+                        "$ref": "#/components/schemas/ControlDeskTimes"
+                    },
+                    "quality": {
+                        "$ref": "#/components/schemas/ControlDeskQuality"
+                    },
+                    "flow": {
+                        "$ref": "#/components/schemas/ControlDeskFlow"
+                    },
+                    "findings": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ControlDeskFinding"
+                        }
+                    }
+                }
+            },
+            "ControlDeskAnalystBoard": {
+                "type": "object",
+                "required": [
+                    "analyst",
+                    "period",
+                    "results",
+                    "goal",
+                    "days",
+                    "times",
+                    "quality",
+                    "flow",
+                    "findings"
+                ],
+                "properties": {
+                    "analyst": {
+                        "type": "object",
+                        "required": [
+                            "id",
+                            "name"
+                        ],
+                        "properties": {
+                            "id": {
+                                "type": "integer"
+                            },
+                            "name": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "period": {
+                        "$ref": "#/components/schemas/ControlDeskPeriod"
+                    },
+                    "results": {
+                        "$ref": "#/components/schemas/ControlDeskResults"
+                    },
+                    "goal": {
+                        "$ref": "#/components/schemas/ControlDeskGoal"
+                    },
+                    "days": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ControlDeskDayRow"
+                        }
+                    },
+                    "times": {
+                        "$ref": "#/components/schemas/ControlDeskTimes"
+                    },
+                    "quality": {
+                        "$ref": "#/components/schemas/ControlDeskQuality"
+                    },
+                    "flow": {
+                        "$ref": "#/components/schemas/ControlDeskFlow"
+                    },
+                    "findings": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ControlDeskFinding"
+                        }
+                    }
+                }
+            },
+            "ControlDeskRequest": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "folio",
+                    "client",
+                    "branch",
+                    "product",
+                    "type",
+                    "analyst",
+                    "status",
+                    "outcome",
+                    "outcome_label",
+                    "amount",
+                    "received_at",
+                    "taken_at",
+                    "resolved_at",
+                    "lead_minutes",
+                    "queue_minutes",
+                    "active_minutes",
+                    "reprocesses",
+                    "url"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "folio": {
+                        "type": "string"
+                    },
+                    "client": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "branch": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "product": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "type": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "analyst": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "status": {
+                        "type": "string",
+                        "description": "Estado en español («Cerrada», «En atención»…)."
+                    },
+                    "outcome": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "enum": [
+                            "approved",
+                            "rejected",
+                            "cancelled",
+                            null
+                        ]
+                    },
+                    "outcome_label": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "amount": {
+                        "type": [
+                            "number",
+                            "null"
+                        ],
+                        "description": "Monto autorizado, solo de las aprobadas."
+                    },
+                    "received_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "taken_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    },
+                    "resolved_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    },
+                    "lead_minutes": {
+                        "type": [
+                            "number",
+                            "null"
+                        ]
+                    },
+                    "queue_minutes": {
+                        "type": [
+                            "number",
+                            "null"
+                        ]
+                    },
+                    "active_minutes": {
+                        "type": [
+                            "number",
+                            "null"
+                        ]
+                    },
+                    "reprocesses": {
+                        "type": "integer"
+                    },
+                    "url": {
+                        "type": "string",
+                        "format": "uri",
+                        "description": "Enlace absoluto a la conversación en Chat Manager."
+                    }
+                }
+            },
+            "ControlDeskFilterOptions": {
+                "type": "object",
+                "required": [
+                    "analysts",
+                    "departments",
+                    "branches",
+                    "products",
+                    "types",
+                    "outcomes",
+                    "periods",
+                    "timezone"
+                ],
+                "properties": {
+                    "analysts": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": [
+                                "id",
+                                "name"
+                            ],
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "departments": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": [
+                                "id",
+                                "name"
+                            ],
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "branches": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "products": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "types": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "outcomes": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": [
+                                "value",
+                                "label"
+                            ],
+                            "properties": {
+                                "value": {
+                                    "type": "string"
+                                },
+                                "label": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "periods": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "enum": [
+                                "day",
+                                "week",
+                                "month",
+                                "range"
+                            ]
+                        }
+                    },
+                    "timezone": {
+                        "type": "string"
+                    }
+                }
+            },
             "Ability": {
                 "type": "string",
-                "enum": ["conversations:read", "messages:read", "messages:send"]
+                "enum": ["conversations:read", "messages:read", "messages:send", "control-desk:read"]
             },
             "Channel": {
                 "type": "string",

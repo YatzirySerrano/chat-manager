@@ -79,7 +79,10 @@ export type PermissionName =
     | 'attention.alert'
     | 'categories.manage'
     | 'conversations.confirm-ready'
-    | 'conversations.override-queue-rules';
+    | 'conversations.override-queue-rules'
+    | 'control-desk.view-own'
+    | 'control-desk.view-team'
+    | 'control-desk.configure';
 
 export function usePermissions() {
     const page = usePage();

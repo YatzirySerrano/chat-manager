@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
 import {
+    Ban,
     BadgeCheck,
     Check,
     CircleSlash,
@@ -214,6 +215,13 @@ function save(
                 class="inline-flex items-center gap-1 font-medium text-destructive"
             >
                 <XCircle class="size-3.5 shrink-0" aria-hidden="true" />
+                {{ outcome.label }}
+            </span>
+            <span
+                v-else-if="outcome?.value === 'cancelled'"
+                class="inline-flex items-center gap-1 font-medium text-warning-soft-foreground"
+            >
+                <Ban class="size-3.5 shrink-0" aria-hidden="true" />
                 {{ outcome.label }}
             </span>
             <span

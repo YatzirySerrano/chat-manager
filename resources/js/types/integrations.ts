@@ -4,7 +4,8 @@ import type { ConnectionChannel } from './connections';
 export type ApiAbilityValue =
     | 'conversations:read'
     | 'messages:read'
-    | 'messages:send';
+    | 'messages:send'
+    | 'control-desk:read';
 
 export type ApiTokenStatus = 'active' | 'expired' | 'revoked';
 

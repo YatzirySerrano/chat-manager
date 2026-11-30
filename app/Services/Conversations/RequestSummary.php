@@ -20,7 +20,7 @@ use App\Support\RequestFields\RequestFieldCatalog;
  *
  * The result is one of: `not_request` («No es solicitud», when the column
  * exists and is set), `approved` (with the authorized amount), `rejected`,
- * `completed`, `closed` or `open` (still in attention: its status label, or
+ * `cancelled`, `completed`, `closed` or `open` (still in attention: its status label, or
  * «Esperando información» while the request needs information).
  * The credit result only counts once the request was completed, as in the
  * conversation's own resource. Needs `department` and `assignee` loaded.
@@ -79,6 +79,11 @@ class RequestSummary
             $conversation->completed_at !== null && $conversation->outcome === ConversationOutcome::Rejected => [
                 'value' => 'rejected',
                 'label' => ConversationOutcome::Rejected->label(),
+                'amount' => null,
+            ],
+            $conversation->completed_at !== null && $conversation->outcome === ConversationOutcome::Cancelled => [
+                'value' => 'cancelled',
+                'label' => ConversationOutcome::Cancelled->label(),
                 'amount' => null,
             ],
             $conversation->completed_at !== null => ['value' => 'completed', 'label' => 'Completada', 'amount' => null],

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+    Ban,
     BadgeCheck,
     Building2,
     CircleSlash,
@@ -84,6 +85,12 @@ const series = computed<LineSeries[]>(() => [
         color: chartTokens.secondary,
     },
     {
+        key: 'cancelled',
+        name: 'Canceladas',
+        values: props.outcomes.trend.points.map((point) => point.cancelled),
+        color: chartTokens.categorical[3],
+    },
+    {
         key: 'without',
         name: 'Sin resultado',
         values: props.outcomes.trend.points.map((point) => point.without),
@@ -113,6 +120,7 @@ const trendColumns: ChartTableColumn[] = [
     { key: 'completed', label: 'Completadas', align: 'right' },
     { key: 'approved', label: 'Créditos aprobados', align: 'right' },
     { key: 'rejected', label: 'Rechazadas', align: 'right' },
+    { key: 'cancelled', label: 'Canceladas', align: 'right' },
     { key: 'without', label: 'Sin resultado', align: 'right' },
     {
         key: 'amount',
@@ -160,10 +168,10 @@ const tables = computed<Table[]>(() => [
 <template>
     <StatusNote data-outcomes-note>
         Una solicitud completada se atendió; su resultado dice si el crédito se
-        aprobó (lo único que comisiona) o se rechazó. Cada solicitud cuenta en
-        la fecha en que se registró su resultado, o en la que se completó si aún
-        no tiene. Las que se completan sin resultado pueden registrarlo después
-        desde el detalle de la conversación.
+        aprobó (lo único que comisiona), se rechazó o se canceló. Cada solicitud
+        cuenta en la fecha en que se registró su resultado, o en la que se
+        completó si aún no tiene. Las que se completan sin resultado pueden
+        registrarlo después desde el detalle de la conversación.
     </StatusNote>
 
     <section aria-labelledby="outcomes-heading" class="flex flex-col gap-3">
@@ -202,6 +210,15 @@ const tables = computed<Table[]>(() => [
                 plain
                 hint="Atendidas, pero el crédito no se aprobó"
                 data-kpi="rejected"
+            />
+            <KpiCard
+                label="Canceladas"
+                :icon="Ban"
+                tone="warning"
+                :value="count(totals.cancelled)"
+                plain
+                hint="Se trabajaron, pero el cliente o la sucursal las cancelaron"
+                data-kpi="cancelled"
             />
             <KpiCard
                 label="Sin resultado"
@@ -297,7 +314,7 @@ const tables = computed<Table[]>(() => [
             Sin solicitudes completadas en este periodo
         </p>
         <div v-else class="overflow-x-auto">
-            <table class="w-full min-w-[44rem] text-sm">
+            <table class="w-full min-w-[48rem] text-sm">
                 <caption class="sr-only">
                     {{
                         table.title
@@ -327,6 +344,12 @@ const tables = computed<Table[]>(() => [
                             class="px-3 py-2.5 text-right font-medium"
                         >
                             Rechazadas
+                        </th>
+                        <th
+                            scope="col"
+                            class="px-3 py-2.5 text-right font-medium"
+                        >
+                            Canceladas
                         </th>
                         <th
                             scope="col"
@@ -377,6 +400,9 @@ const tables = computed<Table[]>(() => [
                         </td>
                         <td class="px-3 py-2.5 text-right">
                             {{ count(row.rejected) }}
+                        </td>
+                        <td class="px-3 py-2.5 text-right">
+                            {{ count(row.cancelled) }}
                         </td>
                         <td
                             class="px-3 py-2.5 text-right text-muted-foreground"

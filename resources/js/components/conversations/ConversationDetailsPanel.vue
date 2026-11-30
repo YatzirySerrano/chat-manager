@@ -29,6 +29,7 @@ import CustomerWindowIndicator from '@/components/conversations/CustomerWindowIn
 import CategoryBadge from '@/components/categories/CategoryBadge.vue';
 import ReadinessBadge from '@/components/conversations/ReadinessBadge.vue';
 import RequestOutcomeCard from '@/components/conversations/RequestOutcomeCard.vue';
+import RequestReprocessCard from '@/components/conversations/RequestReprocessCard.vue';
 import DepartmentTag from '@/components/DepartmentTag.vue';
 import ExportMenu from '@/components/ExportMenu.vue';
 import TagPicker from '@/components/tags/TagPicker.vue';
@@ -634,6 +635,8 @@ function safeUrl(url: string | null): string | null {
                 </div>
                 <!-- Credit result of the completed request (record or correct it). -->
                 <RequestOutcomeCard :conversation="conversation" />
+                <!-- «Registrar reproceso» (Mesa de Control): reworks with their cause. -->
+                <RequestReprocessCard :conversation="conversation" />
                 <div
                     v-if="
                         conversation.readiness &&

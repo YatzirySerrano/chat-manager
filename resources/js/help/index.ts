@@ -28,6 +28,7 @@ const loaders = {
     usuarios: () => import('./usuarios'),
     roles: () => import('./roles'),
     reportes: () => import('./reportes'),
+    'mesa-de-control': () => import('./mesa-de-control'),
     auditoria: () => import('./auditoria'),
     configuracion: () => import('./configuracion'),
     'chat-interno': () => import('./chat-interno'),

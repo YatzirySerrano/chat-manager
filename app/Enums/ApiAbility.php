@@ -10,6 +10,8 @@ enum ApiAbility: string
     case ConversationsRead = 'conversations:read';
     case MessagesRead = 'messages:read';
     case MessagesSend = 'messages:send';
+    /** Boards, Pareto and requests of Mesa de Control (docs/mesa-de-control.md). */
+    case ControlDeskRead = 'control-desk:read';
 
     public function label(): string
     {
@@ -17,6 +19,7 @@ enum ApiAbility: string
             self::ConversationsRead => 'Consultar conversaciones',
             self::MessagesRead => 'Consultar mensajes',
             self::MessagesSend => 'Enviar mensajes',
+            self::ControlDeskRead => 'Consultar Mesa de Control',
         };
     }
 

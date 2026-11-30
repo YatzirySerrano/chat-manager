@@ -2,6 +2,7 @@
 
 namespace App\Reports;
 
+use App\Enums\ExportFormat;
 use App\Enums\Permission;
 use App\Models\User;
 use Carbon\CarbonInterface;
@@ -124,6 +125,16 @@ abstract class ReportDefinition
     }
 
     /**
+     * Rows of the export in one format, for its limits and to decide whether
+     * it is generated now or queued. A report whose PDF is a document of its
+     * own (pdfDocument()) and not the table of rows answers 1 for the PDF.
+     */
+    public function countFor(ReportContext $context, ExportFormat $format): int
+    {
+        return $this->count($context);
+    }
+
+    /**
      * @return list<Column>
      */
     abstract public function columns(): array;
@@ -185,6 +196,27 @@ abstract class ReportDefinition
     public function pdfOptions(): PdfOptions
     {
         return new PdfOptions;
+    }
+
+    /**
+     * A complete document of its own for the PDF (a Blade view and its data)
+     * instead of the generic layout of metrics, charts and table. The view
+     * receives `$context` too and should extend `reports.layout`-like
+     * markup with inline styles only (nothing may load from the network).
+     *
+     * @return array{view: view-string, data: array<string, mixed>}|null
+     */
+    public function pdfDocument(ReportContext $context): ?array
+    {
+        return null;
+    }
+
+    /**
+     * Paper size of the PDF as Chrome names it ("A4", "Letter").
+     */
+    public function pdfPaperFormat(): string
+    {
+        return 'A4';
     }
 
     /**

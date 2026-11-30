@@ -303,11 +303,13 @@ class ConversationController extends Controller
             'selectedId' => fn (): ?int => $selection()?->id,
             'selectionMissing' => fn (): bool => isset($validated['c']) && $selection() === null,
             'conversation' => fn (): ?array => ($selected = $selection()) === null ? null : [
-                ...ConversationResource::make($selected)->resolve($request),
+                ...ConversationResource::make($selected->loadCount('reprocesses'))->resolve($request),
                 // The viewer's own chat colors only (PERSONALIZATION); never another user's.
                 'appearance' => app(ChatAppearances::class)->forViewer($actor, $selected),
                 // «Esperando información del cliente»: what the customer was asked for (open conversation only).
                 'awaiting_info_missing' => Features::phaseTwo() ? ResumeAwaitingInformation::missing($selected) : [],
+                // «Registrar reproceso» (Mesa de Control): the reworks registered, newest first, to list and undo them.
+                'reprocess_items' => ConversationReprocessController::items($selected, $actor),
             ],
             'window' => fn (): ?array => ($selected = $selection()) === null ? null : $window->for($selected)->toArray(),
             'timeline' => fn (): ?array => ($selected = $selection()) === null ? null : $timeline->page($selected, $request),

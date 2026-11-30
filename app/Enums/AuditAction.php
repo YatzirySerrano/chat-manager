@@ -154,6 +154,15 @@ enum AuditAction: string
     case ChatbotRuleUpdated = 'chatbot.rule_updated';
     case ChatbotRuleDeleted = 'chatbot.rule_deleted';
     case AiSettingsUpdated = 'ai.settings_updated';
+    case ConversationReprocessRecorded = 'conversation.reprocess_recorded';
+    case ConversationReprocessRemoved = 'conversation.reprocess_removed';
+    case ControlDeskFindingCreated = 'control_desk.finding_created';
+    case ControlDeskFindingUpdated = 'control_desk.finding_updated';
+    case ControlDeskFindingDeleted = 'control_desk.finding_deleted';
+    case ControlDeskScheduleUpdated = 'control_desk.schedule_updated';
+    case ControlDeskOverrideSaved = 'control_desk.override_saved';
+    case ControlDeskOverrideDeleted = 'control_desk.override_deleted';
+    case ControlDeskSettingsUpdated = 'control_desk.settings_updated';
 
     /**
      * Human readable description of the action.
@@ -303,6 +312,15 @@ enum AuditAction: string
             self::ChatbotRuleUpdated => 'Palabra clave del chatbot actualizada',
             self::ChatbotRuleDeleted => 'Palabra clave del chatbot eliminada',
             self::AiSettingsUpdated => 'Inteligencia artificial actualizada',
+            self::ConversationReprocessRecorded => 'Reproceso de la solicitud registrado',
+            self::ConversationReprocessRemoved => 'Reproceso de la solicitud eliminado',
+            self::ControlDeskFindingCreated => 'Hallazgo de Mesa de Control registrado',
+            self::ControlDeskFindingUpdated => 'Hallazgo de Mesa de Control actualizado',
+            self::ControlDeskFindingDeleted => 'Hallazgo de Mesa de Control eliminado',
+            self::ControlDeskScheduleUpdated => 'Jornada y metas de una analista actualizadas',
+            self::ControlDeskOverrideSaved => 'Incidencia de Mesa de Control registrada',
+            self::ControlDeskOverrideDeleted => 'Incidencia de Mesa de Control eliminada',
+            self::ControlDeskSettingsUpdated => 'Ajustes de Mesa de Control actualizados',
         };
     }
 
@@ -336,7 +354,8 @@ enum AuditAction: string
             self::HistoryImportRequested, self::HistoryImportDiscarded,
             self::DepartmentServiceRulesUpdated, self::ConversationCategoryRulesUpdated,
             self::ConversationReadinessReverted, self::ConversationQueueRulesOverridden,
-            self::ConnectionConversationsMoved, self::ConversationBoundaryAdjusted => 'warning',
+            self::ConnectionConversationsMoved, self::ConversationBoundaryAdjusted,
+            self::ConversationReprocessRecorded, self::ControlDeskSettingsUpdated, self::ControlDeskScheduleUpdated => 'warning',
             self::UserCreated, self::UserActivated, self::DepartmentCreated, self::DepartmentMemberAdded,
             self::RoleCreated, self::ConnectionCreated, self::ConnectionActivated,
             self::ConnectionCredentialsVerified, self::ConnectionNumberRegistered, self::ConnectionWebLinked, self::ContactCreated, self::ContactRestored, self::TagCreated,

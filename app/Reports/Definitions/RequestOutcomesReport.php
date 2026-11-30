@@ -154,6 +154,7 @@ class RequestOutcomesReport extends ReportDefinition
             new Metric('Solicitudes completadas', $totals['completed'], 'Atendidas y cerradas como «Solicitud completada»'),
             new Metric('Créditos aprobados', $totals['approved'], 'Lo único que comisiona'),
             new Metric('Rechazadas', $totals['rejected'], 'Atendidas, pero el crédito no se aprobó'),
+            new Metric('Canceladas', $totals['cancelled'], 'Completadas, pero el cliente o la sucursal la cancelaron'),
             new Metric('Sin resultado', $totals['without'], 'Completadas sin registrar si se aprobaron'),
             new Metric(
                 'Tasa de aprobación',
@@ -241,6 +242,7 @@ class RequestOutcomesReport extends ReportDefinition
             new Column('completed', 'Completadas', ColumnType::Number, width: 11, total: ColumnTotal::Sum),
             new Column('approved', 'Créditos aprobados', ColumnType::Number, width: 11, total: ColumnTotal::Sum),
             new Column('rejected', 'Rechazadas', ColumnType::Number, width: 11, total: ColumnTotal::Sum),
+            new Column('cancelled', 'Canceladas', ColumnType::Number, width: 11, total: ColumnTotal::Sum),
             new Column('without', 'Sin resultado', ColumnType::Number, width: 11, total: ColumnTotal::Sum),
             new Column('approval_rate', 'Tasa de aprobación', ColumnType::Percent, width: 11),
             new Column('amount', 'Monto autorizado', ColumnType::Currency, width: 15, total: ColumnTotal::Sum),
@@ -259,6 +261,7 @@ class RequestOutcomesReport extends ReportDefinition
             'completed' => (int) $row['completed'],
             'approved' => (int) $row['approved'],
             'rejected' => (int) $row['rejected'],
+            'cancelled' => (int) ($row['cancelled'] ?? 0),
             'without' => (int) $row['without'],
             'approval_rate' => $row['approval_rate'] === null ? null : (float) $row['approval_rate'] / 100,
             'amount' => (float) $row['amount'],

@@ -14,6 +14,7 @@ use App\Http\Controllers\Conversations\ConversationPermanentDeletionController;
 use App\Http\Controllers\Conversations\ConversationPreviewController;
 use App\Http\Controllers\Conversations\ConversationReadController;
 use App\Http\Controllers\Conversations\ConversationReadinessController;
+use App\Http\Controllers\Conversations\ConversationReprocessController;
 use App\Http\Controllers\Conversations\ConversationRequestFieldController;
 use App\Http\Controllers\Conversations\ConversationStartController;
 use App\Http\Controllers\Conversations\ConversationStatusController;
@@ -99,6 +100,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('conversations/{conversation}/outcome', [ConversationOutcomeController::class, 'update'])
         ->middleware('throttle:60,1')
         ->name('conversations.outcome.update');
+    // «Registrar reproceso» (Mesa de Control): a rework of the request with its cause, and its undo.
+    Route::post('conversations/{conversation}/reprocesses', [ConversationReprocessController::class, 'store'])
+        ->middleware('throttle:60,1')
+        ->name('conversations.reprocesses.store');
+    Route::delete('conversations/{conversation}/reprocesses/{reprocess}', [ConversationReprocessController::class, 'destroy'])
+        ->middleware('throttle:60,1')
+        ->name('conversations.reprocesses.destroy');
     // «Datos de la solicitud»: suggestions read from one message, and the fields kept.
     Route::get('conversations/{conversation}/messages/{message}/request-fields', [ConversationRequestFieldController::class, 'parse'])
         ->middleware('throttle:120,1')

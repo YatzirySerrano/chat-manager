@@ -30,20 +30,22 @@ export function requestFacts(summary: RequestSummary): string[] {
     );
 }
 
-/** «Crédito aprobado $3,000», «Rechazada», «Completada», «Cerrada», «No es solicitud»... */
+/** «Crédito aprobado $3,000», «Rechazada», «Cancelada», «Completada», «Cerrada», «No es solicitud»... */
 export function resultLabel(result: RequestSummaryResult): string {
     return result.value === 'approved' && result.amount !== null
         ? `${result.label} ${formatMoney(result.amount)}`
         : result.label;
 }
 
-/** Text and border tones of the pill: green approved, red rejected, neutral otherwise. */
+/** Text and border tones of the pill: green approved, red rejected, amber cancelled, neutral otherwise. */
 export function resultClasses(result: RequestSummaryResult): string {
     switch (result.value) {
         case 'approved':
             return 'border-success/40 bg-success-soft text-success-soft-foreground';
         case 'rejected':
             return 'border-destructive/40 bg-destructive-soft text-destructive-soft-foreground';
+        case 'cancelled':
+            return 'border-warning/40 bg-warning-soft text-warning-soft-foreground';
         case 'open':
             return 'border-info/40 bg-info-soft text-info-soft-foreground';
         default:

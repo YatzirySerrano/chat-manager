@@ -5,6 +5,8 @@ use App\Reports\Definitions\AnalyticsReport;
 use App\Reports\Definitions\AuditReport;
 use App\Reports\Definitions\ConnectionsReport;
 use App\Reports\Definitions\ContactsReport;
+use App\Reports\Definitions\ControlDeskAnalystReport;
+use App\Reports\Definitions\ControlDeskTeamReport;
 use App\Reports\Definitions\ConversationDossierReport;
 use App\Reports\Definitions\ConversationsReport;
 use App\Reports\Definitions\DashboardReport;
@@ -51,6 +53,8 @@ return [
         'request-outcomes' => RequestOutcomesReport::class,
         'desk-requests' => DeskRequestsReport::class,
         'desk-request-dossier' => DeskRequestDossierReport::class,
+        'control-desk-analyst' => ControlDeskAnalystReport::class,
+        'control-desk-team' => ControlDeskTeamReport::class,
     ],
 
     /*

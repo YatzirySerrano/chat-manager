@@ -143,7 +143,7 @@ class ReportExporter
      */
     public function export(ReportDefinition $definition, ReportContext $context, ExportFormat $format): BinaryFileResponse|DataTransfer
     {
-        $rows = $definition->count($context);
+        $rows = $definition->countFor($context, $format);
         $this->ensureWithinLimit($rows, $format, $this->maxRows($definition, $format));
 
         if ($rows > $format->syncThreshold()) {

@@ -162,6 +162,25 @@ class ConversationPolicy
     }
 
     /**
+     * «Registrar reproceso» (Mesa de Control): a rework of the request with
+     * its cause, and its undo. Whoever completed or attends it (while they
+     * can still see it) or manages it (assigning or supervising it within the
+     * operational reach). Never on imported history nor on a request absorbed
+     * by the one next to it.
+     */
+    public function recordReprocess(User $actor, Conversation $conversation): bool
+    {
+        if ($conversation->isImported() || $conversation->isMerged() || ! $this->view($actor, $conversation)) {
+            return false;
+        }
+
+        return ($conversation->closed_by_user_id !== null && $conversation->closed_by_user_id === $actor->id)
+            || ($conversation->assigned_user_id !== null && $conversation->assigned_user_id === $actor->id)
+            || (($actor->holdsPermission(Permission::AssignConversations) || $actor->holdsPermission(Permission::SuperviseConversations))
+                && $this->operates($actor, $conversation));
+    }
+
+    /**
      * Correcting the resolution amounts («Monto autorizado», «Desembolso»,
      * «Cantidad a pagar») of a request already completed, a typo included:
      * whoever may record its result (recordOutcome), even when the closed

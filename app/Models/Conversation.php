@@ -262,6 +262,16 @@ class Conversation extends Model
     }
 
     /**
+     * Reworks of the request («Registrar reproceso», Mesa de Control).
+     *
+     * @return HasMany<RequestReprocess, $this>
+     */
+    public function reprocesses(): HasMany
+    {
+        return $this->hasMany(RequestReprocess::class);
+    }
+
+    /**
      * The request category, kept as history even when logically deleted.
      *
      * @return BelongsTo<ConversationCategory, $this>

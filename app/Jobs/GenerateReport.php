@@ -82,7 +82,7 @@ class GenerateReport implements ShouldBeUnique, ShouldQueue
         $path = $exporter->temporaryPath($transfer->format);
 
         try {
-            $exporter->ensureWithinLimit($definition->count($context), $transfer->format, $exporter->maxRows($definition, $transfer->format));
+            $exporter->ensureWithinLimit($definition->countFor($context, $transfer->format), $transfer->format, $exporter->maxRows($definition, $transfer->format));
             $rows = $exporter->render($definition, $context, $transfer->format, $path);
 
             $disk = Storage::disk($transfer->disk ?? (string) config('exports.disk'));

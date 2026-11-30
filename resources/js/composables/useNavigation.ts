@@ -4,6 +4,7 @@ import {
     Bot,
     Building2,
     ChartNoAxesCombined,
+    ClipboardCheck,
     ContactRound,
     FileText,
     HardDriveDownload,
@@ -55,6 +56,7 @@ import { index as departmentsIndex } from '@/routes/departments';
 import { index as integrationTokensIndex } from '@/routes/integrations/tokens';
 import { index as quickRepliesIndex } from '@/routes/quick-replies';
 import { index as reportsIndex } from '@/routes/reports';
+import { index as controlDeskIndex } from '@/routes/control-desk';
 import { index as tagsIndex } from '@/routes/tags';
 import { index as categoriesIndex } from '@/routes/categories';
 import { index as teamChatIndex } from '@/routes/team-chat';
@@ -95,6 +97,19 @@ export function useNavigation() {
                 description: 'Indicadores, tiempos y tendencias',
                 href: reportsIndex(),
                 icon: ChartNoAxesCombined,
+            });
+        }
+
+        // «Mesa de control»: the management panel for supervisors, the own
+        // board for analysts (the index route picks which one).
+        if (canAny('control-desk.view-team', 'control-desk.view-own')) {
+            general.push({
+                title: 'Mesa de control',
+                description: can('control-desk.view-team')
+                    ? 'Metas, tiempos y calidad del equipo'
+                    : 'Tu producción, metas y tiempos',
+                href: controlDeskIndex(),
+                icon: ClipboardCheck,
             });
         }
 

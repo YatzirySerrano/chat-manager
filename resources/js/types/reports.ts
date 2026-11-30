@@ -313,6 +313,8 @@ export type RequestOutcomeFigures = {
     /** «Crédito aprobado»: the only result that commissions. */
     approved: number;
     rejected: number;
+    /** «Cancelada»: worked and withdrawn (it has a result, never «sin resultado»). */
+    cancelled: number;
     /** Completed without a recorded result. */
     without: number;
     /** Approved over the requests with a result, in percent (null without any). */

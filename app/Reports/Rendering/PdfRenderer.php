@@ -16,7 +16,8 @@ use Spatie\Browsershot\Browsershot;
 use Throwable;
 
 /**
- * Renders a report definition as an A4 PDF: Blade builds a self-contained
+ * Renders a report definition as a PDF (A4 unless the definition asks
+ * for another paper size): Blade builds a self-contained
  * HTML document (inline CSS and SVG, no remote resources) and headless
  * Chrome prints it through Browsershot.
  *
@@ -100,7 +101,7 @@ class PdfRenderer implements ReportRenderer
             ->setNodeBinary((string) $config['node_binary'])
             ->setNpmBinary((string) $config['npm_binary'])
             ->setNodeModulePath((string) $config['node_modules_path'])
-            ->format('A4')
+            ->format($definition->pdfPaperFormat())
             ->landscape($definition->orientation() === Orientation::Landscape)
             ->margins(14, 12, 16, 12)
             ->showBackground()
@@ -173,6 +174,21 @@ class PdfRenderer implements ReportRenderer
      */
     private function document(ReportDefinition $definition, ReportContext $context, int $maxRows): array
     {
+        $custom = $definition->pdfDocument($context);
+
+        if ($custom !== null) {
+            $html = $this->view->make($custom['view'], [
+                ...$custom['data'],
+                'definition' => $definition,
+                'context' => $context,
+                'title' => $definition->title(),
+                'generatedAt' => $context->generatedAt->setTimezone($context->timezone)->format('d/m/Y H:i'),
+                'logo' => null,
+            ])->render();
+
+            return ['html' => $html, 'rows' => 1];
+        }
+
         $options = $definition->pdfOptions();
         $formatter = new ValueFormatter($context->timezone);
         $columns = $definition->columns();

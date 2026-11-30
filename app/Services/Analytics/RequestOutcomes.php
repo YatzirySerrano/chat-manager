@@ -15,7 +15,8 @@ use Illuminate\Support\Facades\DB;
  * «Resultados de solicitudes»: what became of the requests completed in the
  * period. «Solicitud completada» means the request was attended; its credit
  * result says whether it was approved (the only result that commissions,
- * with its authorized amount) or rejected, or nobody recorded one yet.
+ * with its authorized amount), rejected or cancelled, or nobody recorded
+ * one yet. A cancelled request has a result: it is never «sin resultado».
  *
  * Cohort: live conversations (never imported history) still completed
  * (`completed_at`; a reopened one is no longer completed) whose result date
@@ -37,11 +38,11 @@ use Illuminate\Support\Facades\DB;
  * Amounts are pesos with two decimals; the average authorized amount only
  * counts approvals that have an amount.
  *
- * @phpstan-type Figures array{completed: int, approved: int, rejected: int, without: int, approval_rate: float|null, amount: float, with_amount: int, average_amount: float|null}
- * @phpstan-type PersonRow array{id: int|null, name: string, completed: int, approved: int, rejected: int, without: int, approval_rate: float|null, amount: float, with_amount: int, average_amount: float|null}
- * @phpstan-type SourcedPersonRow array{id: int|null, name: string, completed: int, approved: int, rejected: int, without: int, approval_rate: float|null, amount: float, with_amount: int, average_amount: float|null, source_id: int|null}
- * @phpstan-type DepartmentRow array{id: int|null, name: string, completed: int, approved: int, rejected: int, without: int, approval_rate: float|null, amount: float, with_amount: int, average_amount: float|null}
- * @phpstan-type TrendPoint array{key: string, label: string, completed: int, approved: int, rejected: int, without: int, approval_rate: float|null, amount: float, with_amount: int, average_amount: float|null}
+ * @phpstan-type Figures array{completed: int, approved: int, rejected: int, cancelled: int, without: int, approval_rate: float|null, amount: float, with_amount: int, average_amount: float|null}
+ * @phpstan-type PersonRow array{id: int|null, name: string, completed: int, approved: int, rejected: int, cancelled: int, without: int, approval_rate: float|null, amount: float, with_amount: int, average_amount: float|null}
+ * @phpstan-type SourcedPersonRow array{id: int|null, name: string, completed: int, approved: int, rejected: int, cancelled: int, without: int, approval_rate: float|null, amount: float, with_amount: int, average_amount: float|null, source_id: int|null}
+ * @phpstan-type DepartmentRow array{id: int|null, name: string, completed: int, approved: int, rejected: int, cancelled: int, without: int, approval_rate: float|null, amount: float, with_amount: int, average_amount: float|null}
+ * @phpstan-type TrendPoint array{key: string, label: string, completed: int, approved: int, rejected: int, cancelled: int, without: int, approval_rate: float|null, amount: float, with_amount: int, average_amount: float|null}
  * @phpstan-type Outcomes array{totals: Figures, by_agent: list<PersonRow>, by_department: list<DepartmentRow>, trend: array{granularity: 'day'|'week'|'month', points: list<TrendPoint>}}
  */
 class RequestOutcomes
@@ -218,11 +219,13 @@ class RequestOutcomes
     {
         $approved = ConversationOutcome::Approved->value;
         $rejected = ConversationOutcome::Rejected->value;
+        $cancelled = ConversationOutcome::Cancelled->value;
 
         return $query
             ->selectRaw('COUNT(*) AS completed')
             ->selectRaw('SUM(CASE WHEN conversations.outcome = ? THEN 1 ELSE 0 END) AS approved', [$approved])
             ->selectRaw('SUM(CASE WHEN conversations.outcome = ? THEN 1 ELSE 0 END) AS rejected', [$rejected])
+            ->selectRaw('SUM(CASE WHEN conversations.outcome = ? THEN 1 ELSE 0 END) AS cancelled', [$cancelled])
             ->selectRaw('SUM(CASE WHEN conversations.outcome = ? THEN COALESCE(conversations.outcome_amount, 0) ELSE 0 END) AS amount', [$approved])
             ->selectRaw('SUM(CASE WHEN conversations.outcome = ? AND conversations.outcome_amount IS NOT NULL THEN 1 ELSE 0 END) AS with_amount', [$approved]);
     }
@@ -235,6 +238,7 @@ class RequestOutcomes
         $completed = (int) ($row->completed ?? 0);
         $approved = (int) ($row->approved ?? 0);
         $rejected = (int) ($row->rejected ?? 0);
+        $cancelled = (int) ($row->cancelled ?? 0);
         $amount = round((float) ($row->amount ?? 0), 2);
         $withAmount = (int) ($row->with_amount ?? 0);
 
@@ -242,7 +246,8 @@ class RequestOutcomes
             'completed' => $completed,
             'approved' => $approved,
             'rejected' => $rejected,
-            'without' => max(0, $completed - $approved - $rejected),
+            'cancelled' => $cancelled,
+            'without' => max(0, $completed - $approved - $rejected - $cancelled),
             // Over the requests with a result: those without one are not counted against it.
             'approval_rate' => $approved + $rejected > 0 ? round($approved / ($approved + $rejected) * 100, 1) : null,
             'amount' => $amount,

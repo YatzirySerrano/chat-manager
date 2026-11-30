@@ -78,8 +78,20 @@ class ContactController extends Controller
             ->paginate(15)
             ->withQueryString();
 
+        // «Conversación completa» from the list: the newest conversation of each
+        // contact on the page that the viewer may consult (read only), in one query.
+        $fullHistoryAnchors = Conversation::query()
+            ->whereIn('contact_id', collect($contacts->items())->pluck('id')->all())
+            ->consultableBy($actor)
+            ->groupBy('contact_id')
+            ->selectRaw('contact_id, MAX(conversations.id) AS anchor_id')
+            ->pluck('anchor_id', 'contact_id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+
         return Inertia::render('contacts/Index', [
             'contacts' => ContactResource::collection($contacts),
+            'fullHistoryAnchors' => (object) $fullHistoryAnchors,
             'filters' => [
                 'search' => $search,
                 'record' => $record->value,

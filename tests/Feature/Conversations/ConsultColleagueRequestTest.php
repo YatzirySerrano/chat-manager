@@ -107,3 +107,12 @@ test('a chat the analyst starts is theirs even when the queue rules would keep i
     expect($started->status)->toBe(ConversationStatus::Open)
         ->and($started->assigned_user_id)->toBe($this->colleague->id);
 });
+
+test('the contacts list offers «Conversación completa» through the newest conversation the viewer may consult', function () {
+    $admin = User::factory()->administrator()->create();
+
+    $this->actingAs($admin)
+        ->get(route('contacts.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('fullHistoryAnchors.'.$this->contact->id, $this->attended->id));
+});

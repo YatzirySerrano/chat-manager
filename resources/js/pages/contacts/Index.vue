@@ -7,6 +7,7 @@ import {
     Ellipsis,
     Eye,
     MessageSquarePlus,
+    MessagesSquare,
     Pencil,
     Plus,
     ShieldQuestion,
@@ -15,7 +16,13 @@ import {
     UserRoundSearch,
 } from '@lucide/vue';
 import { useMediaQuery, watchDebounced } from '@vueuse/core';
-import { computed, onUnmounted, reactive, ref } from 'vue';
+import {
+    computed,
+    defineAsyncComponent,
+    onUnmounted,
+    reactive,
+    ref,
+} from 'vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import ContactFormDialog from '@/components/contacts/ContactFormDialog.vue';
 import ContactOriginBadge from '@/components/contacts/ContactOriginBadge.vue';
@@ -114,7 +121,35 @@ const props = defineProps<{
     departments: ContactDepartmentOption[];
     canExport?: boolean;
     openReviews: number | null;
+    /** «Conversación completa»: contact id → the conversation that opens it (read only). */
+    fullHistoryAnchors?: Record<string, number>;
 }>();
+
+/*
+ * «Conversación completa» straight from the list: every message of the
+ * contact the viewer may consult, read only, without opening the contact
+ * nor taking the request.
+ */
+const ContactFullHistoryDialog = defineAsyncComponent(
+    () => import('@/components/conversations/ContactFullHistoryDialog.vue'),
+);
+const fullHistory = ref<{ conversationId: number; name: string } | null>(null);
+const fullHistoryOpen = ref(false);
+
+function fullHistoryAnchor(contact: Contact): number | null {
+    return props.fullHistoryAnchors?.[String(contact.id)] ?? null;
+}
+
+function openFullHistory(contact: Contact): void {
+    const anchor = fullHistoryAnchor(contact);
+
+    if (anchor === null) {
+        return;
+    }
+
+    fullHistory.value = { conversationId: anchor, name: contact.name };
+    fullHistoryOpen.value = true;
+}
 
 /**
  * The directory lists saved contacts; people who wrote in and nobody saved
@@ -389,6 +424,12 @@ function openStartChat(contact: Contact | null): void {
 
 function actionsFor(contact: Contact): RecordAction[] {
     return recordActions(
+        fullHistoryAnchor(contact) !== null && {
+            key: 'full-history',
+            label: 'Conversación completa',
+            icon: MessagesSquare,
+            onSelect: () => openFullHistory(contact),
+        },
         contact.can?.view && {
             key: 'view',
             label: 'Ver',
@@ -853,6 +894,21 @@ function contactSubtitle(contact: Contact): string | null {
                         </span>
                     </template>
                     <template #actions>
+                        <Button
+                            v-if="fullHistoryAnchor(contact) !== null"
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            class="h-8 rounded-full px-3 pointer-coarse:h-11"
+                            title="Ver todos los mensajes del contacto, solicitud por solicitud. Solo lectura: no toma la solicitud."
+                            data-contact-row-full-history
+                            @click.stop.prevent="openFullHistory(contact)"
+                        >
+                            <MessagesSquare aria-hidden="true" />
+                            <span class="hidden sm:inline"
+                                >Conversación completa</span
+                            >
+                        </Button>
                         <RecordActions
                             :actions="actionsFor(contact)"
                             :record="contact.name"
@@ -994,6 +1050,13 @@ function contactSubtitle(contact: Contact): string | null {
             v-if="canStartChat"
             v-model:open="startChatOpen"
             :contact="startChatContact"
+        />
+        <ContactFullHistoryDialog
+            v-if="fullHistory"
+            :key="fullHistory.conversationId"
+            v-model:open="fullHistoryOpen"
+            :conversation-id="fullHistory.conversationId"
+            :contact-name="fullHistory.name"
         />
     </div>
 </template>

@@ -6,20 +6,13 @@ import type {
     ControlDeskResults,
 } from '@/types';
 import { useDrill } from './drill';
-import {
-    complianceTone,
-    count,
-    longDay,
-    percent,
-    reasonLabel,
-    toneText,
-} from './format';
+import { count, longDay, percentFixed, reasonLabel, shortDay } from './format';
 
 /**
  * «Detalle diario»: one row per day (processed, goal, compliance and the
- * three outcomes) and the totals of the period, which match the cards
- * above. Every number with requests behind it opens them (drill-down).
- * On phones the table scrolls inside its card; the day column stays put.
+ * three outcomes) and the totals of the period. Every number with requests
+ * behind it opens them (drill-down). On phones the table scrolls inside
+ * its card; the day column stays put.
  */
 const props = defineProps<{
     days: ControlDeskDayRow[];
@@ -50,46 +43,77 @@ function openDay(
     );
 }
 
+function complianceClass(value: number | null): string {
+    if (value === null) {
+        return 'font-medium text-muted-foreground';
+    }
+
+    return value >= 100 ? 'text-desk-lime-ink' : 'text-desk-red-ink';
+}
+
+function complianceText(day: {
+    compliance: ControlDeskGoal['compliance'];
+}): string {
+    return day.compliance.value === null
+        ? reasonLabel(day.compliance.reason)
+        : percentFixed(
+              day.compliance.value,
+              day.compliance.value % 1 === 0 ? 0 : 2,
+          );
+}
+
 const cellButton =
-    'rounded-sm tabular-nums underline decoration-border decoration-dotted underline-offset-4 outline-none hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:no-underline';
+    'rounded-sm px-0.5 tabular-nums underline decoration-transparent decoration-dotted underline-offset-4 outline-none hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:no-underline';
+
+const outcomes = ['approved', 'rejected', 'cancelled'] as const;
 </script>
 
 <template>
-    <div class="overflow-x-auto" data-daily-table>
-        <table class="w-full min-w-[40rem] text-sm">
+    <div class="overflow-x-auto px-3 sm:px-4" data-daily-table>
+        <table
+            class="w-full min-w-[30rem] border-separate border-spacing-0 text-sm"
+        >
             <caption class="sr-only">
                 Detalle diario de solicitudes procesadas, meta y resultados
             </caption>
             <thead>
-                <tr
-                    class="border-b bg-surface-sunken/60 text-xs text-muted-foreground"
-                >
+                <tr class="text-xs font-bold text-desk-head-ink">
                     <th
                         scope="col"
-                        class="sticky left-0 bg-surface-sunken px-4 py-2.5 text-left font-medium sm:px-5"
+                        class="sticky left-0 z-[1] rounded-l-lg bg-desk-head px-3 py-2 text-left"
                     >
                         Día
                     </th>
-                    <th scope="col" class="px-3 py-2.5 text-right font-medium">
-                        Procesadas
+                    <th scope="col" class="bg-desk-head px-2.5 py-2 text-right">
+                        <abbr title="Procesadas" class="no-underline"
+                            >Proc.</abbr
+                        >
                     </th>
-                    <th scope="col" class="px-3 py-2.5 text-right font-medium">
+                    <th scope="col" class="bg-desk-head px-2.5 py-2 text-right">
                         Meta
                     </th>
-                    <th scope="col" class="px-3 py-2.5 text-right font-medium">
-                        Cumplimiento
+                    <th scope="col" class="bg-desk-head px-2.5 py-2 text-right">
+                        <abbr title="Cumplimiento" class="no-underline"
+                            >Cumpl.</abbr
+                        >
                     </th>
-                    <th scope="col" class="px-3 py-2.5 text-right font-medium">
-                        Autorizadas
+                    <th scope="col" class="bg-desk-head px-2.5 py-2 text-right">
+                        <abbr title="Autorizadas" class="no-underline"
+                            >Aut.</abbr
+                        >
                     </th>
-                    <th scope="col" class="px-3 py-2.5 text-right font-medium">
-                        Rechazadas
+                    <th scope="col" class="bg-desk-head px-2.5 py-2 text-right">
+                        <abbr title="Rechazadas" class="no-underline"
+                            >Rech.</abbr
+                        >
                     </th>
                     <th
                         scope="col"
-                        class="px-3 py-2.5 pr-4 text-right font-medium sm:pr-5"
+                        class="rounded-r-lg bg-desk-head px-2.5 py-2 pr-3 text-right"
                     >
-                        Canceladas
+                        <abbr title="Canceladas" class="no-underline"
+                            >Canc.</abbr
+                        >
                     </th>
                 </tr>
             </thead>
@@ -97,93 +121,72 @@ const cellButton =
                 <tr
                     v-for="day in rows"
                     :key="day.date"
-                    class="row-accent border-b last:border-b-0"
+                    class="even:[&>*]:bg-surface-sunken hover:[&>*]:bg-muted"
                     data-day-row
                 >
                     <th
                         scope="row"
-                        class="sticky left-0 bg-card px-4 py-2 text-left font-medium first-letter:uppercase sm:px-5"
+                        class="sticky left-0 z-[1] rounded-l-md bg-card px-3 py-1.5 text-left font-medium whitespace-nowrap"
+                        :title="longDay(day.date)"
                     >
-                        {{ longDay(day.date) }}
+                        {{ shortDay(day.date) }}
                     </th>
-                    <td class="px-3 py-2 text-right">
+                    <td class="bg-card px-2.5 py-1.5 text-right">
                         <button
                             type="button"
                             :class="cellButton"
                             :disabled="day.processed === 0 || !drill"
+                            :aria-label="`${count(day.processed)} procesadas el ${longDay(day.date)}`"
                             @click="openDay(day)"
                         >
                             {{ count(day.processed) }}
                         </button>
                     </td>
                     <td
-                        class="px-3 py-2 text-right text-muted-foreground tabular-nums"
+                        class="bg-card px-2.5 py-1.5 text-right text-muted-foreground tabular-nums"
                     >
                         {{ day.goal > 0 ? count(day.goal) : '—' }}
                     </td>
                     <td
-                        class="px-3 py-2 text-right font-semibold tabular-nums"
-                        :class="toneText[complianceTone(day.compliance.value)]"
+                        class="bg-card px-2.5 py-1.5 text-right font-bold tabular-nums"
+                        :class="complianceClass(day.compliance.value)"
                     >
-                        {{
-                            day.compliance.value === null
-                                ? reasonLabel(day.compliance.reason)
-                                : percent(day.compliance.value)
-                        }}
+                        {{ complianceText(day) }}
                     </td>
-                    <td class="px-3 py-2 text-right tabular-nums">
+                    <td
+                        v-for="outcome in outcomes"
+                        :key="outcome"
+                        class="bg-card px-2.5 py-1.5 text-right last:rounded-r-md last:pr-3"
+                    >
                         <button
                             type="button"
                             :class="cellButton"
-                            :disabled="day.approved === 0 || !drill"
-                            @click="openDay(day, 'approved')"
+                            :disabled="day[outcome] === 0 || !drill"
+                            :aria-label="`${count(day[outcome])} ${outcomeTitle[outcome].toLowerCase()} el ${longDay(day.date)}`"
+                            @click="openDay(day, outcome)"
                         >
-                            {{ count(day.approved) }}
-                        </button>
-                    </td>
-                    <td class="px-3 py-2 text-right tabular-nums">
-                        <button
-                            type="button"
-                            :class="cellButton"
-                            :disabled="day.rejected === 0 || !drill"
-                            @click="openDay(day, 'rejected')"
-                        >
-                            {{ count(day.rejected) }}
-                        </button>
-                    </td>
-                    <td class="px-3 py-2 pr-4 text-right tabular-nums sm:pr-5">
-                        <button
-                            type="button"
-                            :class="cellButton"
-                            :disabled="day.cancelled === 0 || !drill"
-                            @click="openDay(day, 'cancelled')"
-                        >
-                            {{ count(day.cancelled) }}
+                            {{ count(day[outcome]) }}
                         </button>
                     </td>
                 </tr>
                 <tr v-if="rows.length === 0">
                     <td
                         colspan="7"
-                        class="px-5 py-6 text-sm text-muted-foreground"
+                        class="px-3 py-5 text-sm text-muted-foreground"
                     >
-                        Sin días laborados ni solicitudes procesadas en este
-                        periodo.
+                        Sin días laborados en este periodo.
                     </td>
                 </tr>
             </tbody>
             <tfoot>
-                <tr
-                    class="border-t-2 bg-surface-sunken/60 font-semibold"
-                    data-day-total
-                >
+                <tr class="font-bold" data-day-total>
                     <th
                         scope="row"
-                        class="sticky left-0 bg-surface-sunken px-4 py-2.5 text-left sm:px-5"
+                        class="sticky left-0 z-[1] rounded-l-lg bg-desk-total px-3 py-2 text-left"
                     >
-                        Total del periodo
+                        TOTAL
                     </th>
-                    <td class="px-3 py-2.5 text-right">
+                    <td class="bg-desk-total px-2.5 py-2 text-right">
                         <button
                             type="button"
                             :class="cellButton"
@@ -195,53 +198,34 @@ const cellButton =
                             {{ count(results.processed) }}
                         </button>
                     </td>
-                    <td class="px-3 py-2.5 text-right tabular-nums">
+                    <td
+                        class="bg-desk-total px-2.5 py-2 text-right tabular-nums"
+                    >
                         {{ goal.goal > 0 ? count(goal.goal) : '—' }}
                     </td>
                     <td
-                        class="px-3 py-2.5 text-right tabular-nums"
-                        :class="toneText[complianceTone(goal.compliance.value)]"
+                        class="bg-desk-total px-2.5 py-2 text-right tabular-nums"
+                        :class="complianceClass(goal.compliance.value)"
                     >
-                        {{
-                            goal.compliance.value === null
-                                ? reasonLabel(goal.compliance.reason)
-                                : percent(goal.compliance.value)
-                        }}
+                        {{ complianceText(goal) }}
                     </td>
-                    <td class="px-3 py-2.5 text-right">
+                    <td
+                        v-for="outcome in outcomes"
+                        :key="outcome"
+                        class="bg-desk-total px-2.5 py-2 text-right last:rounded-r-lg last:pr-3"
+                    >
                         <button
                             type="button"
                             :class="cellButton"
-                            :disabled="results.approved === 0 || !drill"
+                            :disabled="results[outcome] === 0 || !drill"
                             @click="
-                                drill?.('approved', 'Solicitudes autorizadas')
+                                drill?.(
+                                    outcome,
+                                    `Solicitudes ${outcomeTitle[outcome].toLowerCase()}`,
+                                )
                             "
                         >
-                            {{ count(results.approved) }}
-                        </button>
-                    </td>
-                    <td class="px-3 py-2.5 text-right">
-                        <button
-                            type="button"
-                            :class="cellButton"
-                            :disabled="results.rejected === 0 || !drill"
-                            @click="
-                                drill?.('rejected', 'Solicitudes rechazadas')
-                            "
-                        >
-                            {{ count(results.rejected) }}
-                        </button>
-                    </td>
-                    <td class="px-3 py-2.5 pr-4 text-right sm:pr-5">
-                        <button
-                            type="button"
-                            :class="cellButton"
-                            :disabled="results.cancelled === 0 || !drill"
-                            @click="
-                                drill?.('cancelled', 'Solicitudes canceladas')
-                            "
-                        >
-                            {{ count(results.cancelled) }}
+                            {{ count(results[outcome]) }}
                         </button>
                     </td>
                 </tr>

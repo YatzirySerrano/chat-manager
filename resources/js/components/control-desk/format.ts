@@ -50,6 +50,32 @@ export function percent(value: number): string {
     return `${upToTwo.format(value)} %`;
 }
 
+/** «99.0%»: a fixed number of decimals, no space (compact cells and bars). */
+export function percentFixed(value: number, digits = 1): string {
+    return `${new Intl.NumberFormat('es-MX', {
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+    }).format(value)}%`;
+}
+
+/** «Lun 24» from a local YYYY-MM-DD date. */
+export function shortDay(iso: string): string {
+    const [year, month, day] = iso.split('-').map(Number);
+
+    if (!year || !month || !day) {
+        return iso;
+    }
+
+    const weekday = new Intl.DateTimeFormat('es-MX', {
+        weekday: 'short',
+        timeZone: 'UTC',
+    })
+        .format(new Date(Date.UTC(year, month - 1, day)))
+        .replace('.', '');
+
+    return `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)} ${day}`;
+}
+
 /** «$719,200» (whole pesos unless there are cents). */
 export function currency(value: number): string {
     return Number.isInteger(value)
@@ -66,8 +92,9 @@ export function decimal(value: number): string {
     return twoDecimals.format(value);
 }
 
+/** «32 min», «24.49 min», «11.2 min». */
 export function minutes(value: number): string {
-    return `${twoDecimals.format(value)} min`;
+    return `${upToTwo.format(value)} min`;
 }
 
 export function hours(value: number): string {

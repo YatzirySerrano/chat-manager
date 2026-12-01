@@ -2,7 +2,7 @@
 import { router, useForm } from '@inertiajs/vue3';
 import {
     CalendarClock,
-    ClipboardList,
+    NotebookPen,
     Pencil,
     Plus,
     Trash2,
@@ -19,6 +19,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { formatDateTime } from '@/lib/format';
 import { destroy, store, update } from '@/routes/control-desk/findings';
 import type { ControlDeskFinding } from '@/types';
+import DeskCard from './DeskCard.vue';
 import { shortDate } from './format';
 
 /**
@@ -122,90 +123,59 @@ function confirmDelete(): void {
 </script>
 
 <template>
-    <div class="flex flex-col gap-3" data-findings>
-        <div
+    <DeskCard
+        title="Hallazgos y plan de acción"
+        :icon="NotebookPen"
+        hint="Lo encontrado en el periodo, la acción correctiva o de mejora, quién la atiende y la fecha compromiso. Aparecen en el tablero descargable."
+        data-findings
+    >
+        <template v-if="canEdit" #actions>
+            <Button size="sm" variant="outline" @click="startCreate">
+                <Plus class="size-4" aria-hidden="true" />
+                Agregar
+            </Button>
+        </template>
+
+        <p
             v-if="findings.length === 0"
-            class="flex flex-col items-start gap-3 rounded-xl border border-dashed bg-card/60 px-4 py-5 sm:flex-row sm:items-center sm:px-5"
+            class="rounded-lg border border-dashed px-3 py-3 text-sm text-muted-foreground"
         >
-            <span
-                class="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary-soft-foreground"
+            Sin hallazgos en este periodo.
+        </p>
+
+        <div v-else class="flex flex-col">
+            <div
+                class="hidden grid-cols-[minmax(0,1.1fr)_minmax(0,1.1fr)_minmax(0,0.8fr)_4.5rem] gap-4 border-b pb-2 text-[0.6875rem] font-bold tracking-[0.05em] text-muted-foreground uppercase lg:grid"
                 aria-hidden="true"
             >
-                <ClipboardList class="size-5" />
-            </span>
-            <div class="min-w-0 flex-1 space-y-0.5">
-                <p class="text-sm font-medium">
-                    Sin hallazgos registrados en este periodo
-                </p>
-                <p class="text-xs text-pretty text-muted-foreground">
-                    {{
-                        canEdit
-                            ? 'Registra lo que encontraste, la acción a seguir, quién la atiende y para cuándo.'
-                            : 'Aquí aparecerán los hallazgos y el plan de acción que registre la Gerencia.'
-                    }}
-                </p>
+                <span>Hallazgo</span>
+                <span>Plan de acción</span>
+                <span>Responsable / fecha</span>
+                <span />
             </div>
-            <Button v-if="canEdit" size="sm" @click="startCreate">
-                <Plus class="size-4" aria-hidden="true" />
-                Agregar hallazgo
-            </Button>
-        </div>
-
-        <template v-else>
-            <ul class="grid gap-2 lg:grid-cols-2">
+            <ul class="flex flex-col">
                 <li
                     v-for="item in findings"
                     :key="item.id"
-                    class="flex min-w-0 flex-col gap-2.5 rounded-xl border bg-card p-4 shadow-(--shadow-control)"
+                    class="grid gap-x-4 gap-y-1.5 border-b border-dashed py-3 last:border-b-0 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1.1fr)_minmax(0,0.8fr)_4.5rem] lg:items-start"
                     data-finding
                 >
-                    <div class="flex items-start gap-2">
-                        <p
-                            class="min-w-0 flex-1 text-sm font-medium text-pretty break-words whitespace-pre-line"
-                        >
-                            {{ item.finding }}
-                        </p>
-                        <div
-                            v-if="canEdit"
-                            class="-mt-1 -mr-1 flex shrink-0 gap-0.5"
-                        >
-                            <Button
-                                variant="ghost"
-                                size="icon"
-                                class="size-8 pointer-coarse:size-10"
-                                :aria-label="`Editar el hallazgo «${item.finding.slice(0, 40)}»`"
-                                @click="startEdit(item)"
-                            >
-                                <Pencil class="size-4" aria-hidden="true" />
-                            </Button>
-                            <Button
-                                variant="ghost"
-                                size="icon"
-                                class="size-8 text-muted-foreground hover:text-destructive pointer-coarse:size-10"
-                                :aria-label="`Eliminar el hallazgo «${item.finding.slice(0, 40)}»`"
-                                @click="removing = item"
-                            >
-                                <Trash2 class="size-4" aria-hidden="true" />
-                            </Button>
-                        </div>
-                    </div>
-                    <div
-                        v-if="item.action"
-                        class="rounded-lg bg-surface-sunken/70 px-3 py-2"
+                    <p
+                        class="text-sm font-medium text-pretty break-words whitespace-pre-line"
                     >
-                        <p
-                            class="text-[0.6875rem] font-medium text-muted-foreground"
-                        >
-                            Acción
-                        </p>
-                        <p
-                            class="text-sm text-pretty break-words whitespace-pre-line"
-                        >
-                            {{ item.action }}
-                        </p>
-                    </div>
+                        {{ item.finding }}
+                    </p>
+                    <p
+                        class="text-sm text-pretty break-words whitespace-pre-line"
+                        :class="!item.action && 'text-muted-foreground'"
+                    >
+                        <span
+                            class="font-semibold text-muted-foreground lg:hidden"
+                            >Acción: </span
+                        >{{ item.action ?? 'Sin acción definida' }}
+                    </p>
                     <div
-                        class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground"
+                        class="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground lg:flex-col"
                     >
                         <span class="inline-flex items-center gap-1.5">
                             <UserRound class="size-3.5" aria-hidden="true" />
@@ -221,28 +191,46 @@ function confirmDelete(): void {
                             {{
                                 item.due_date
                                     ? shortDate(item.due_date)
-                                    : 'Sin fecha compromiso'
+                                    : 'Sin fecha'
                             }}
                         </span>
-                        <span class="ml-auto">
-                            {{ item.author }} ·
-                            {{
+                        <span
+                            class="text-[0.6875rem]"
+                            :title="
                                 formatDateTime(item.updated_at, {
                                     dateStyle: 'medium',
                                     timeStyle: 'short',
                                 })
-                            }}
-                        </span>
+                            "
+                            >{{ item.author }}</span
+                        >
+                    </div>
+                    <div
+                        v-if="canEdit"
+                        class="flex gap-0.5 max-lg:-mt-1 lg:-mt-1.5 lg:justify-end"
+                    >
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            class="size-8 pointer-coarse:size-10"
+                            :aria-label="`Editar el hallazgo «${item.finding.slice(0, 40)}»`"
+                            @click="startEdit(item)"
+                        >
+                            <Pencil class="size-4" aria-hidden="true" />
+                        </Button>
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            class="size-8 text-muted-foreground hover:text-destructive pointer-coarse:size-10"
+                            :aria-label="`Eliminar el hallazgo «${item.finding.slice(0, 40)}»`"
+                            @click="removing = item"
+                        >
+                            <Trash2 class="size-4" aria-hidden="true" />
+                        </Button>
                     </div>
                 </li>
             </ul>
-            <div v-if="canEdit">
-                <Button variant="outline" size="sm" @click="startCreate">
-                    <Plus class="size-4" aria-hidden="true" />
-                    Agregar hallazgo
-                </Button>
-            </div>
-        </template>
+        </div>
 
         <FormDialog
             v-model:open="open"
@@ -316,5 +304,5 @@ function confirmDelete(): void {
             :processing="deleting"
             @confirm="confirmDelete"
         />
-    </div>
+    </DeskCard>
 </template>

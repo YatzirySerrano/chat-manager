@@ -201,8 +201,8 @@ test('branch, product and type filters read the request data', function () {
 
     expect($page['board']['results']['processed'])->toBe(2)
         ->and($page['filters']['branch'])->toBe('Norte')
-        ->and($page['filterOptions']['branches'])->toBe(['Centro', 'Norte'])
-        ->and($page['filterOptions']['products'])->toBe(['Grupal'])
+        ->and($page['filterOptions']['branches'])->toBe(['CENTRO', 'NORTE'])
+        ->and($page['filterOptions']['products'])->toBe(['GRUPAL'])
         ->and($page['canSeeTeam'])->toBeFalse();
 
     $detail = $this->actingAs($analyst)->getJson(route('control-desk.detail', [...$this->week, 'branch' => 'Centro', 'metric' => 'approved']))->assertOk();
@@ -210,4 +210,28 @@ test('branch, product and type filters read the request data', function () {
     expect($detail->json('meta.total'))->toBe(3)
         ->and($detail->json('data.0.branch'))->toBe('Centro')
         ->and($detail->json('data.0.amount'))->toEqual(1000);
+});
+
+test('filter options group the spellings typed by field managers, drop the noise, and filter by every spelling', function () {
+    $analyst = User::factory()->agent()->create();
+    $fields = fn (string $product, string $branch = 'Centro'): string => json_encode([
+        ['key' => 'sucursal', 'label' => 'Sucursal', 'value' => $branch],
+        ['key' => 'producto', 'label' => 'Producto', 'value' => $product],
+    ]);
+    ControlDeskFixtures::completed($analyst, ['approved' => 3], weekMoments(1), ['request_fields' => $fields('Grupal')]);
+    ControlDeskFixtures::completed($analyst, ['approved' => 1], weekMoments(1), ['request_fields' => $fields('GRUPAL.')]);
+    ControlDeskFixtures::completed($analyst, ['rejected' => 1], weekMoments(1), ['request_fields' => $fields(' grúpal ', 'o0')]);
+    ControlDeskFixtures::completed($analyst, ['rejected' => 2], weekMoments(1), ['request_fields' => $fields('Individual', '30!')]);
+    ControlDeskFixtures::completed($analyst, ['cancelled' => 1], weekMoments(1), ['request_fields' => $fields('0', 'sl2')]);
+
+    $page = $this->actingAs($analyst)->get(route('control-desk.mine', [...$this->week, 'product' => 'GRUPAL']))->viewData('page')['props'];
+
+    expect($page['filterOptions']['products'])->toBe(['GRUPAL', 'INDIVIDUAL'])
+        ->and($page['filterOptions']['branches'])->toBe(['CENTRO'])
+        ->and($page['board']['results']['processed'])->toBe(5);
+
+    // A raw spelling from an older link still filters, by every spelling of its option.
+    $legacy = $this->actingAs($analyst)->get(route('control-desk.mine', [...$this->week, 'product' => 'grupal.']))->viewData('page')['props'];
+
+    expect($legacy['board']['results']['processed'])->toBe(5);
 });

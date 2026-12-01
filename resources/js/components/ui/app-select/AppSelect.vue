@@ -265,9 +265,14 @@ const itemClass =
         >
           <div class="flex items-center gap-2 border-b px-3">
             <Search class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <!-- The box only searches: it never shows the internal key of the selection («o0»), nor browser autofill. -->
             <ComboboxInput
               v-model="search"
+              :display-value="() => ''"
               :placeholder="searchPlaceholder"
+              autocomplete="off"
+              autocorrect="off"
+              spellcheck="false"
               auto-focus
               class="h-10 w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
             />

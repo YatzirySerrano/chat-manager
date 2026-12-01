@@ -104,7 +104,7 @@ test('the analyst workbook holds the detail rows of the board and a summary of f
     $sheet = $workbook->getSheetByName('Mesa de Control · Tablero indiv') ?? $workbook->getSheet(1);
     $rows = $sheet->toArray();
     $header = collect($rows)->search(fn (array $row): bool => $row[0] === 'Folio');
-    $data = array_values(array_filter(array_slice($rows, $header + 1), fn (array $row): bool => is_numeric($row[0])));
+    $data = array_values(array_filter(array_slice($rows, $header + 1), fn (array $row): bool => is_numeric(str_replace(',', '', (string) $row[0]))));
 
     expect($workbook->getSheetNames()[0])->toBe('Resumen')
         ->and($rows[$header])->toBe(['Folio', 'Cliente', 'Sucursal', 'Producto', 'Tipo', 'Analista', 'Estado', 'Resultado', 'Monto autorizado', 'Recepción', 'Toma', 'Resolución', 'Lead Time (min)', 'Tiempo en cola (min)', 'Atención activa (min)', 'Reprocesos'])
@@ -129,7 +129,7 @@ test('the team workbook only holds the requests within the reach of the manageme
     $response = $this->actingAs($this->manager)->post(route('exports.generate', ['control-desk-team', 'xlsx']), $this->week)->assertOk();
 
     $rows = controlDeskWorkbook($response->baseResponse)->getSheet(1)->toArray();
-    $data = array_values(array_filter($rows, fn (array $row): bool => is_numeric($row[0])));
+    $data = array_values(array_filter($rows, fn (array $row): bool => is_numeric(str_replace(',', '', (string) $row[0]))));
 
     expect($data)->toHaveCount(4)
         ->and(collect($data)->pluck(5)->unique()->values()->all())->toBe(['Ana Analista']);

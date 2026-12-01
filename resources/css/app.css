@@ -1671,6 +1671,12 @@
     --color-desk-grey: var(--desk-grey);
     --color-desk-grey-soft: var(--desk-grey-soft);
     --color-desk-grey-ink: var(--desk-grey-ink);
+    --color-desk-ring: var(--desk-ring);
+    --color-desk-track: var(--desk-track);
+    --color-desk-head: var(--desk-head);
+    --color-desk-head-ink: var(--desk-head-ink);
+    --color-desk-total: var(--desk-total);
+    --color-desk-line: var(--desk-line);
 }
 
 :root {
@@ -1689,6 +1695,13 @@
     --desk-grey: #4a5056;
     --desk-grey-soft: #e8eaec;
     --desk-grey-ink: #4a5056;
+    /* Ring of the progress card, bar tracks, table header and total row, Pareto line. */
+    --desk-ring: #2f6b32;
+    --desk-track: #e6e9eb;
+    --desk-head: #a3dc5c;
+    --desk-head-ink: #13280f;
+    --desk-total: #eef7e4;
+    --desk-line: #1f6170;
 }
 
 .dark {
@@ -1707,4 +1720,10 @@
     --desk-grey: #9aa1a8;
     --desk-grey-soft: color-mix(in oklch, #9aa1a8 18%, transparent);
     --desk-grey-ink: #c8cdd2;
+    --desk-ring: #7cc95a;
+    --desk-track: color-mix(in oklch, #9aa1a8 22%, transparent);
+    --desk-head: color-mix(in oklch, #8fd147 24%, transparent);
+    --desk-head-ink: #c9eea0;
+    --desk-total: color-mix(in oklch, #8fd147 12%, transparent);
+    --desk-line: #7fd3e3;
 }

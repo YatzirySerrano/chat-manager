@@ -11,7 +11,7 @@ import type { ChartTooltipRow } from './types';
  * right axis (0–100 %), a dashed 80 % reference, and a dashed vertical
  * line at the cut category (the first one whose cumulative share reaches
  * 80 %) with its marker and percentage. The group up to the cut is painted
- * green over a light band; the rest, blue.
+ * lime over a light band; the rest, cyan (the palette of the official sheets).
  *
  * The values come computed from the server (share and cumulative with full
  * precision); the chart only draws them. With many categories it keeps a
@@ -41,8 +41,10 @@ const props = withDefaults(
         format?: (value: number) => string;
         /** Reference line of the cut (80 by default). */
         threshold?: number;
+        /** Height of the plot area in px (labels aside). */
+        plotHeight?: number;
     }>(),
-    { format: undefined, threshold: 80 },
+    { format: undefined, threshold: 80, plotHeight: 250 },
 );
 
 const root = useTemplateRef<HTMLElement>('root');
@@ -95,7 +97,9 @@ const labelSpace = computed(() =>
     rotate.value ? Math.min(110, longestLabel.value * 6.4 * 0.7 + 24) : 30,
 );
 
-const plotHeight = computed(() => (compact.value ? 210 : 250));
+const plotHeight = computed(() =>
+    compact.value ? Math.min(210, props.plotHeight) : props.plotHeight,
+);
 const height = computed(
     () => pad.value.top + plotHeight.value + labelSpace.value,
 );
@@ -106,8 +110,9 @@ const step = computed(() => {
     const raw = top / 4;
     const magnitude = 10 ** Math.floor(Math.log10(raw));
     const nice =
-        [1, 1.5, 2, 2.5, 5, 10].find((factor) => factor * magnitude >= raw) ??
-        10;
+        [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find(
+            (factor) => factor * magnitude >= raw,
+        ) ?? 10;
 
     return nice * magnitude;
 });
@@ -482,7 +487,11 @@ const announcement = computed(() =>
                     class="pointer-events-none"
                 />
                 <text
-                    v-if="items.length > 1 && cutIndex !== items.length - 1"
+                    v-if="
+                        items.length > 1 &&
+                        cutIndex !== items.length - 1 &&
+                        items[items.length - 1]!.cumulative < 99.995
+                    "
                     :x="cx(items.length - 1)"
                     :y="yRight(items[items.length - 1]!.cumulative) + 18"
                     text-anchor="middle"
@@ -564,30 +573,18 @@ const announcement = computed(() =>
 
 <style scoped>
 .pareto {
-    --pareto-group: color-mix(
-        in oklch,
-        var(--success) 62%,
-        oklch(0.88 0.2 128)
-    );
-    --pareto-group-edge: color-mix(
-        in oklch,
-        var(--pareto-group) 70%,
-        var(--foreground)
-    );
-    --pareto-band: color-mix(in oklch, var(--success) 9%, transparent);
-    --pareto-rest: color-mix(in oklch, var(--info) 45%, oklch(0.86 0.09 215));
-    --pareto-rest-edge: color-mix(
-        in oklch,
-        var(--pareto-rest) 75%,
-        var(--foreground)
-    );
-    --pareto-line: color-mix(in oklch, var(--info) 55%, oklch(0.42 0.08 215));
-    --pareto-cut: var(--destructive);
+    /* The palette of the official sheets: lime group, cyan rest, teal line. */
+    --pareto-group: var(--desk-lime);
+    --pareto-group-edge: color-mix(in oklch, var(--desk-lime) 80%, black);
+    --pareto-band: color-mix(in oklch, var(--desk-lime) 10%, transparent);
+    --pareto-rest: var(--desk-cyan);
+    --pareto-rest-edge: color-mix(in oklch, var(--desk-cyan) 80%, black);
+    --pareto-line: var(--desk-line);
+    --pareto-cut: var(--desk-red);
 }
 
 :global(.dark) .pareto {
-    --pareto-line: color-mix(in oklch, var(--info) 75%, oklch(0.8 0.08 200));
-    --pareto-band: color-mix(in oklch, var(--success) 14%, transparent);
+    --pareto-band: color-mix(in oklch, var(--desk-lime) 12%, transparent);
 }
 
 .pareto-bar {

@@ -46,6 +46,7 @@ class ControlDeskMetrics
         private ControlDeskPlan $plan,
         private RequestStamps $stamps,
         private ControlDeskFindings $findings,
+        private ControlDeskFieldValues $fieldValues,
     ) {}
 
     public function slaMinutes(): int
@@ -197,13 +198,43 @@ class ControlDeskMetrics
             $query->whereRaw(ControlDeskReach::ANALYST_SQL.' = ?', [$filters->analyst]);
         }
 
+        // An option stands for every spelling the field managers typed of it («Grupal», «GRUPAL.»…).
         foreach (['sucursal' => $filters->branch, 'producto' => $filters->product, 'tipo' => $filters->type] as $key => $value) {
             if ($value !== null) {
-                $query->whereRaw("JSON_CONTAINS(conversations.request_fields, JSON_OBJECT('key', ?, 'value', ?))", [$key, $value]);
+                $variants = $this->fieldValues->variants($reach, $key, $value, $this->fieldValuesBase($reach));
+
+                $query->where(function (Builder $query) use ($key, $variants): void {
+                    foreach ($variants as $variant) {
+                        // The JSON as Laravel stores it (\u escapes, which MariaDB compares literally) and as built by the server.
+                        $query->orWhereRaw('JSON_CONTAINS(conversations.request_fields, ?)', [(string) json_encode(['key' => $key, 'value' => $variant])])
+                            ->orWhereRaw("JSON_CONTAINS(conversations.request_fields, JSON_OBJECT('key', ?, 'value', ?))", [$key, $variant]);
+                    }
+                });
             }
         }
 
         return $query;
+    }
+
+    /**
+     * The branches, products and types offered as filters within the reach.
+     *
+     * @return array{branches: list<string>, products: list<string>, types: list<string>}
+     */
+    public function fieldOptions(ControlDeskReach $reach): array
+    {
+        return $this->fieldValues->options($reach, $this->fieldValuesBase($reach));
+    }
+
+    /**
+     * Requests of Mesa de Control within the reach, with no other filter:
+     * where the filter options and their spellings are read from.
+     *
+     * @return \Closure(): Builder
+     */
+    private function fieldValuesBase(ControlDeskReach $reach): \Closure
+    {
+        return fn (): Builder => $this->constrain(DB::table('conversations'), $reach, new ControlDeskFilters(ControlDeskPeriod::resolve('day', null, null, null, 'UTC')));
     }
 
     /**

@@ -64,7 +64,10 @@ class BoardSheet
                 'month' => 'AVANCE MENSUAL',
                 default => 'AVANCE DEL PERIODO',
             },
-            'signatures' => ['Analista de Mesa de Control', 'Gerente de Mesa de Control'],
+            'signatures' => [
+                ['role' => 'Analista de Mesa de Control', 'name' => (string) $board['analyst']['name']],
+                ['role' => 'Gerente de Mesa de Control', 'name' => null],
+            ],
         ])->render();
     }
 
@@ -85,7 +88,10 @@ class BoardSheet
             'paretoChart' => SheetCharts::pareto((array) $board['pareto'], 663, 196),
             'barScale' => max(120.0, ...array_map(fn (array $row): float => (float) (SheetFormat::value($row['compliance']) ?? 0), $analysts ?: [['compliance' => null]])),
             'progressTitle' => 'AVANCE DEL EQUIPO',
-            'signatures' => ['Gerente de Mesa de Control', 'Dirección Comercial / General'],
+            'signatures' => [
+                ['role' => 'Gerente de Mesa de Control', 'name' => null],
+                ['role' => 'Dirección Comercial / General', 'name' => null],
+            ],
         ])->render();
     }
 

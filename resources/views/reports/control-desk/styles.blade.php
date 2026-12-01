@@ -131,8 +131,8 @@
     table.findings td.blank { height: 20pt; }
 
     /* Signatures */
-    .signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 48pt; margin: 30pt 30pt 6pt; break-inside: avoid; }
-    .signature { text-align: center; padding-top: 34pt; }
+    .signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 48pt; margin: 18pt 30pt 6pt; break-inside: avoid; page-break-inside: avoid; }
+    .signature { text-align: center; padding-top: 54pt; }
     .signature .line { border-top: 1pt solid #121921; padding-top: 4pt; }
     .signature .role { font-size: 8.5pt; font-weight: 700; }
     .signature .name { font-size: 8pt; color: #616A75; min-height: 10pt; }

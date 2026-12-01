@@ -4,15 +4,14 @@ import { computed, ref, useTemplateRef } from 'vue';
 import ChartTooltip from '@/components/charts/ChartTooltip.vue';
 import type { ChartTooltipRow } from '@/components/charts/types';
 import type { ControlDeskDayRow } from '@/types';
-import { complianceTone, count, longDay, percent, toneColor } from './format';
+import { count, longDay, percent, percentFixed, shortDay } from './format';
 
 /**
- * Processed against the goal for each worked day: a bar per day colored by
- * its compliance (green ≥ 100 %, amber 90–99.9 %, red < 90 %), the goal as
- * a light column behind it with a mark at its height, and the compliance
- * under each day. Bars are buttons: they open the requests of that day.
- * With many days the chart keeps a readable width and scrolls inside its
- * card.
+ * Processed against the goal for each worked day, as in the official
+ * sheet: two bars per day (processed lime, goal cyan) with their values on
+ * top, the day under them and a compliance pill (lime from 100 %, red
+ * below). Each day is a button that opens its requests. With many days the
+ * chart keeps a readable width and scrolls inside its card.
  */
 const props = defineProps<{ days: ControlDeskDayRow[] }>();
 
@@ -21,9 +20,9 @@ const emit = defineEmits<{ select: [day: ControlDeskDayRow] }>();
 const root = useTemplateRef<HTMLElement>('root');
 const { width: measured } = useElementSize(root);
 
-const slot = 46;
-const height = 236;
-const pad = { top: 22, right: 8, bottom: 44, left: 34 };
+const slot = 56;
+const height = 250;
+const pad = { top: 24, right: 6, bottom: 58, left: 30 };
 
 const width = computed(() =>
     Math.max(
@@ -31,26 +30,28 @@ const width = computed(() =>
         pad.left + pad.right + props.days.length * slot,
     ),
 );
-const plotWidth = computed(() => width.value - pad.left - pad.right);
 const plotHeight = height - pad.top - pad.bottom;
-const band = computed(() => plotWidth.value / Math.max(1, props.days.length));
-const barWidth = computed(() => Math.min(34, band.value * 0.56));
+const band = computed(
+    () => (width.value - pad.left - pad.right) / Math.max(1, props.days.length),
+);
+const barWidth = computed(() => Math.min(34, (band.value - 18) / 2));
 
 const top = computed(() => {
     const largest = Math.max(
         1,
         ...props.days.flatMap((day) => [day.processed, day.goal]),
     );
-    const raw = largest / 4;
+    const raw = largest / 2;
     const magnitude = 10 ** Math.floor(Math.log10(Math.max(1, raw)));
     const step =
-        ([1, 2, 5, 10].find((factor) => factor * magnitude >= raw) ?? 10) *
-        magnitude;
+        ([1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find(
+            (factor) => factor * magnitude >= raw,
+        ) ?? 10) * magnitude;
 
-    return Math.max(4, step * 4);
+    return Math.max(2, step * 2);
 });
 
-const ticks = computed(() => [0, 1, 2, 3, 4].map((i) => (top.value / 4) * i));
+const ticks = computed(() => [0, 1, 2].map((i) => (top.value / 2) * i));
 
 function y(value: number): number {
     return pad.top + plotHeight - (value / top.value) * plotHeight;
@@ -60,42 +61,45 @@ function center(index: number): number {
     return pad.left + band.value * index + band.value / 2;
 }
 
-const bars = computed(() =>
+const groups = computed(() =>
     props.days.map((day, index) => {
-        const tone = complianceTone(day.compliance.value);
+        const value = day.compliance.value;
 
         return {
             day,
             index,
-            x: center(index) - barWidth.value / 2,
             cx: center(index),
-            y: y(day.processed),
-            height: Math.max(
-                day.processed > 0 ? 2 : 0,
-                y(0) - y(day.processed),
-            ),
+            processedX: center(index) - barWidth.value - 2,
+            goalX: center(index) + 2,
+            processedY: y(day.processed),
             goalY: y(day.goal),
-            color: toneColor[tone],
-            tone,
+            good: value !== null && value >= 100,
+            pill:
+                value === null
+                    ? '—'
+                    : percentFixed(value, value % 1 === 0 ? 0 : 1),
+            missing: value === null,
         };
     }),
 );
+
+const pillWidth = computed(() => Math.min(band.value - 8, 64));
 
 const active = ref<number | null>(null);
 const anchor = ref({ x: 0, y: 0 });
 
 function show(index: number): void {
     active.value = index;
-    const bar = bars.value[index];
+    const group = groups.value[index];
     const scroller = root.value;
 
-    if (!bar || !scroller) {
+    if (!group || !scroller) {
         return;
     }
 
     anchor.value = {
-        x: bar.cx - scroller.scrollLeft,
-        y: Math.min(bar.y, bar.goalY) - 8,
+        x: group.cx - scroller.scrollLeft,
+        y: Math.min(group.processedY, group.goalY) - 8,
     };
 }
 
@@ -103,37 +107,37 @@ onClickOutside(root, () => (active.value = null));
 
 const readout = computed<{ title: string; rows: ChartTooltipRow[] } | null>(
     () => {
-        const bar = active.value === null ? null : bars.value[active.value];
+        const group = active.value === null ? null : groups.value[active.value];
 
-        if (!bar) {
+        if (!group) {
             return null;
         }
 
         return {
-            title: longDay(bar.day.date),
+            title: longDay(group.day.date),
             rows: [
                 {
                     key: 'processed',
                     name: 'procesadas',
-                    value: count(bar.day.processed),
-                    color: bar.color,
+                    value: count(group.day.processed),
+                    color: 'var(--desk-lime)',
                     shape: 'square',
                 },
                 {
                     key: 'goal',
                     name: 'meta',
-                    value: count(bar.day.goal),
-                    color: 'var(--muted-foreground)',
-                    shape: 'dashed',
+                    value: count(group.day.goal),
+                    color: 'var(--desk-cyan)',
+                    shape: 'square',
                 },
                 {
                     key: 'compliance',
                     name: 'cumplimiento',
                     value:
-                        bar.day.compliance.value === null
+                        group.day.compliance.value === null
                             ? 'No aplica'
-                            : percent(bar.day.compliance.value),
-                    color: bar.color,
+                            : percent(group.day.compliance.value),
+                    color: group.good ? 'var(--desk-lime)' : 'var(--desk-red)',
                     shape: 'line',
                 },
             ],
@@ -165,7 +169,6 @@ function dayLabel(day: ControlDeskDayRow): string {
                             :y1="y(tick)"
                             :y2="y(tick)"
                             stroke="var(--chart-grid)"
-                            :stroke-dasharray="tick === 0 ? undefined : '3 4'"
                         />
                         <text
                             :x="pad.left - 8"
@@ -180,101 +183,115 @@ function dayLabel(day: ControlDeskDayRow): string {
                 </g>
 
                 <g
-                    v-for="bar in bars"
-                    :key="bar.day.date"
+                    v-for="group in groups"
+                    :key="group.day.date"
                     role="button"
                     tabindex="0"
                     class="cursor-pointer outline-none [&:focus-visible>rect.hit]:stroke-ring"
-                    :aria-label="dayLabel(bar.day)"
-                    @pointerenter="show(bar.index)"
+                    :aria-label="dayLabel(group.day)"
+                    @pointerenter="show(group.index)"
                     @pointerleave="active = null"
-                    @focus="show(bar.index)"
+                    @focus="show(group.index)"
                     @blur="active = null"
-                    @click="emit('select', bar.day)"
-                    @keydown.enter.prevent="emit('select', bar.day)"
-                    @keydown.space.prevent="emit('select', bar.day)"
+                    @click="emit('select', group.day)"
+                    @keydown.enter.prevent="emit('select', group.day)"
+                    @keydown.space.prevent="emit('select', group.day)"
                 >
                     <rect
                         class="hit"
-                        :x="bar.cx - band / 2 + 2"
-                        :y="pad.top - 16"
+                        :x="group.cx - band / 2 + 2"
+                        :y="pad.top - 20"
                         :width="Math.max(0, band - 4)"
-                        :height="plotHeight + 16 + 40"
-                        rx="6"
+                        :height="plotHeight + 20 + pad.bottom - 4"
+                        rx="8"
                         :fill="
-                            active === bar.index
+                            active === group.index
                                 ? 'color-mix(in oklch, var(--muted) 70%, transparent)'
                                 : 'transparent'
                         "
                         stroke="transparent"
                         stroke-width="2"
                     />
-                    <!-- Goal: light column with a mark at its height. -->
                     <rect
-                        v-if="bar.day.goal > 0"
-                        :x="bar.x - 3"
-                        :y="bar.goalY"
-                        :width="barWidth + 6"
-                        :height="Math.max(0, y(0) - bar.goalY)"
-                        rx="4"
-                        fill="color-mix(in oklch, var(--muted-foreground) 10%, transparent)"
-                    />
-                    <rect
-                        v-if="bar.height > 0"
+                        v-if="group.day.processed > 0"
                         class="day-bar"
-                        :style="{ '--i': Math.min(bar.index, 14) }"
-                        :x="bar.x"
-                        :y="bar.y"
+                        :style="{ '--i': Math.min(group.index, 14) }"
+                        :x="group.processedX"
+                        :y="group.processedY"
                         :width="barWidth"
-                        :height="bar.height"
-                        rx="4"
-                        :fill="bar.color"
+                        :height="Math.max(2, y(0) - group.processedY)"
+                        rx="3"
+                        fill="var(--desk-lime)"
                     />
-                    <line
-                        v-if="bar.day.goal > 0"
-                        :x1="bar.x - 6"
-                        :x2="bar.x + barWidth + 6"
-                        :y1="bar.goalY"
-                        :y2="bar.goalY"
-                        stroke="var(--foreground)"
-                        stroke-width="2"
-                        stroke-dasharray="4 3"
-                        stroke-linecap="round"
+                    <rect
+                        v-if="group.day.goal > 0"
+                        class="day-bar"
+                        :style="{ '--i': Math.min(group.index, 14) }"
+                        :x="group.goalX"
+                        :y="group.goalY"
+                        :width="barWidth"
+                        :height="Math.max(2, y(0) - group.goalY)"
+                        rx="3"
+                        fill="var(--desk-cyan)"
                     />
                     <text
-                        :x="bar.cx"
-                        :y="Math.min(bar.y, bar.goalY) - 6"
+                        :x="group.processedX + barWidth / 2"
+                        :y="group.processedY - 6"
                         text-anchor="middle"
-                        class="fill-foreground text-[11px] font-semibold tabular-nums"
+                        class="fill-foreground text-[12px] font-bold tabular-nums"
                         aria-hidden="true"
                     >
-                        {{ count(bar.day.processed) }}
+                        {{ count(group.day.processed) }}
                     </text>
                     <text
-                        :x="bar.cx"
-                        :y="y(0) + 16"
+                        v-if="group.day.goal > 0"
+                        :x="group.goalX + barWidth / 2"
+                        :y="group.goalY - 6"
                         text-anchor="middle"
-                        class="fill-muted-foreground text-[11px]"
+                        class="fill-foreground text-[12px] font-bold tabular-nums"
                         aria-hidden="true"
                     >
-                        {{ bar.day.label }}
+                        {{ count(group.day.goal) }}
                     </text>
                     <text
-                        :x="bar.cx"
-                        :y="y(0) + 32"
+                        :x="group.cx"
+                        :y="y(0) + 17"
                         text-anchor="middle"
-                        class="text-[11px] font-semibold tabular-nums"
-                        :fill="bar.color"
+                        class="fill-foreground text-[12px] font-semibold"
                         aria-hidden="true"
                     >
-                        {{
-                            bar.day.compliance.value === null
-                                ? '—'
-                                : percent(bar.day.compliance.value).replace(
-                                      ' %',
-                                      '%',
-                                  )
-                        }}
+                        {{ shortDay(group.day.date) }}
+                    </text>
+                    <rect
+                        :x="group.cx - pillWidth / 2"
+                        :y="y(0) + 27"
+                        :width="pillWidth"
+                        height="22"
+                        rx="11"
+                        :fill="
+                            group.missing
+                                ? 'var(--desk-grey-soft)'
+                                : group.good
+                                  ? 'var(--desk-lime-soft)'
+                                  : 'var(--desk-red-soft)'
+                        "
+                        aria-hidden="true"
+                    />
+                    <text
+                        :x="group.cx"
+                        :y="y(0) + 42"
+                        text-anchor="middle"
+                        class="text-[11.5px] font-bold tabular-nums"
+                        :fill="
+                            group.missing
+                                ? 'var(--desk-grey-ink)'
+                                : group.good
+                                  ? 'var(--desk-lime-ink)'
+                                  : 'var(--desk-red-ink)'
+                        "
+                        aria-hidden="true"
+                    >
+                        {{ group.pill }}
                     </text>
                 </g>
             </svg>

@@ -152,8 +152,13 @@
     .commit { position: absolute; left: 24px; right: 24px; bottom: 18px; }
     .commit .label { font-size: 13.5px; font-weight: 700; color: #3D4349; }
     .commit .line { margin-top: 4px; border-bottom: 1.5px solid #8A9096; min-height: 20px; font-size: 14px; padding-bottom: 2px; }
-    .sign { margin: 0 6px; text-align: center; }
-    .sign .line { border-top: 1.5px solid #6D747A; margin-top: 26px; padding-top: 6px; font-size: 14.5px; font-weight: 700; color: #3D4349; letter-spacing: 0.3px; }
+    /* Two signatures side by side: blank writing space above a ruled line, the role (and name) centered under it. */
+    .signs { position: absolute; left: 22px; right: 22px; bottom: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
+    .sign { text-align: center; min-width: 0; }
+    .sign .space { height: 70px; }
+    .sign .line { border-top: 1.5px solid #6D747A; }
+    .sign .role { padding-top: 5px; font-size: 12.5px; font-weight: 700; color: #3D4349; letter-spacing: 0.2px; line-height: 1.25; }
+    .sign .name { margin-top: 1px; font-size: 12px; color: #6D747A; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     /* Pareto */
     .pareto-legend { display: flex; gap: 22px; align-items: center; color: #3D4349; margin: 4px 0 2px 14px; }

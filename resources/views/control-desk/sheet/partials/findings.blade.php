@@ -28,8 +28,18 @@
     </div>
     <div class="card">
         @include('control-desk.sheet.partials.card-title', ['icon' => 'check', 'tone' => 'green', 'text' => 'FIRMAS DE SEGUIMIENTO'])
-        @foreach ($signatures as $signature)
-            <div class="sign"><div class="line" @if ($loop->first) style="margin-top: 22px" @endif>{{ $signature }}</div></div>
-        @endforeach
+        @php $hasNames = collect($signatures)->contains(fn (array $signature): bool => filled($signature['name'])); @endphp
+        <div class="signs">
+            @foreach ($signatures as $signature)
+                <div class="sign">
+                    <div class="space"></div>
+                    <div class="line"></div>
+                    <div class="role">{{ $signature['role'] }}</div>
+                    @if ($hasNames)
+                        <div class="name">{{ $signature['name'] ?? 'Nombre y firma' }}</div>
+                    @endif
+                </div>
+            @endforeach
+        </div>
     </div>
 </section>

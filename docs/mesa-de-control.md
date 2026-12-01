@@ -114,6 +114,12 @@ Entrada: lista de `{key, label, value}`. Salida:
   `from`/`to` para `range` (máximo 366 días). Zona horaria de la plataforma.
 - `analyst` (user id), `department`, `branch` (campo `sucursal` de la
   solicitud), `product` (`producto`), `type` (`tipo`), `outcome`.
+- Opciones de sucursal, producto y tipo: se leen de las solicitudes del último
+  año y se agrupan por una clave normalizada (espacios colapsados, sin acentos,
+  mayúsculas, sin puntuación al inicio o al final); se descarta el ruido (menos
+  de tres letras: «0», «30!», «sl2»). La etiqueta es la escritura más frecuente,
+  en mayúsculas, y filtrar por ella abarca todas las escrituras de la misma
+  clave (`ControlDeskFieldValues`).
 
 ## 6. Permisos
 

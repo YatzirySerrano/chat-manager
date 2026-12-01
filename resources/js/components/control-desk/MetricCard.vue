@@ -60,6 +60,19 @@ const missing = computed(
         (props.value === undefined || props.value === null),
 );
 
+/** Long figures («$4,868,600») shrink with the card so they never overflow it. */
+const sizeClass = computed(() => {
+    if (props.hero) {
+        return 'text-[2.5rem] leading-[1.05] sm:text-5xl';
+    }
+
+    const length = (props.value ?? String(props.count ?? '')).length;
+
+    return length >= 9
+        ? 'text-[min(1.875rem,max(1.125rem,15.5cqi))] leading-tight'
+        : 'text-[min(2.25rem,max(1.5rem,23cqi))] leading-tight';
+});
+
 const toneClass = computed(
     () =>
         ({
@@ -73,9 +86,9 @@ const toneClass = computed(
 
 <template>
     <div
-        class="group/metric relative flex min-w-0 flex-col items-start gap-1 rounded-xl border bg-card text-left shadow-(--shadow-control)"
+        class="group/metric @container relative flex h-full min-w-0 flex-col items-start gap-1.5 rounded-2xl border bg-card text-left shadow-(--shadow-control)"
         :class="[
-            hero ? 'p-4 sm:p-5' : 'p-3.5 sm:p-4',
+            hero ? 'p-4 sm:p-5' : 'px-3 py-3 sm:py-3.5 2xl:px-4',
             accent && accentBorder(accent),
             drill &&
                 'transition-[border-color,box-shadow] duration-(--duration-fast) hover:shadow-hover',
@@ -85,21 +98,21 @@ const toneClass = computed(
         <button
             v-if="drill"
             type="button"
-            class="absolute inset-0 z-0 cursor-pointer rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            class="absolute inset-0 z-0 cursor-pointer rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
             :aria-label="`${label}: ${missing ? reasonLabel(reason) : (value ?? count)}. ${drillLabel ?? 'Ver las solicitudes'}`"
             data-metric-drill
             @click="emit('drill')"
         />
         <span
-            class="pointer-events-none relative flex w-full min-w-0 items-center gap-2 text-[0.8125rem] font-semibold text-muted-foreground"
+            class="pointer-events-none relative flex w-full min-w-0 items-center gap-1.5 text-[0.625rem] font-bold tracking-[0.04em] text-muted-foreground uppercase @[10rem]:gap-2 @[10rem]:text-[0.6875rem]"
         >
             <span
                 v-if="icon && accent"
-                class="inline-flex size-7 shrink-0 items-center justify-center rounded-lg"
+                class="inline-flex size-[1.375rem] shrink-0 items-center justify-center rounded-md @[10rem]:size-7 @[10rem]:rounded-lg"
                 :class="accentChip(accent)"
                 aria-hidden="true"
             >
-                <component :is="icon" class="size-4" />
+                <component :is="icon" class="size-3.5 @[10rem]:size-4" />
             </span>
             <component
                 :is="icon"
@@ -108,10 +121,9 @@ const toneClass = computed(
                 :class="toneClass"
                 aria-hidden="true"
             />
-            <span class="min-w-0 flex-1 truncate">{{ label }}</span>
-            <span v-if="hint" class="pointer-events-auto relative z-10">
-                <InfoTip :text="hint" :label="`Acerca de ${label}`" />
-            </span>
+            <span class="min-w-0 flex-1 truncate" :title="label">{{
+                label
+            }}</span>
             <ChevronRight
                 v-if="drill"
                 class="size-3.5 shrink-0 opacity-0 transition-opacity duration-(--duration-fast) group-focus-within/metric:opacity-100 group-hover/metric:opacity-100 pointer-coarse:opacity-60"
@@ -121,13 +133,8 @@ const toneClass = computed(
 
         <span
             v-if="!missing"
-            class="pointer-events-none relative font-display font-bold tracking-tight tabular-nums"
-            :class="[
-                hero
-                    ? 'text-[2.5rem] leading-[1.05] sm:text-5xl'
-                    : 'text-[1.75rem] leading-9',
-                tone !== 'default' ? toneClass : '',
-            ]"
+            class="pointer-events-none relative max-w-full font-display font-bold tracking-tight whitespace-nowrap tabular-nums"
+            :class="[sizeClass, tone !== 'default' ? toneClass : '']"
             data-metric-value
         >
             <NumberTicker
@@ -146,10 +153,14 @@ const toneClass = computed(
         </span>
 
         <span
-            v-if="sub"
-            class="pointer-events-none relative text-xs font-medium text-pretty text-muted-foreground tabular-nums"
-            >{{ sub }}</span
+            v-if="sub || hint"
+            class="pointer-events-none relative flex w-full min-w-0 items-center gap-1 text-xs font-medium text-muted-foreground tabular-nums"
         >
+            <span class="min-w-0 truncate">{{ sub }}</span>
+            <span v-if="hint" class="pointer-events-auto relative z-10">
+                <InfoTip :text="hint" :label="`Acerca de ${label}`" />
+            </span>
+        </span>
         <div v-if="$slots.default" class="relative w-full">
             <slot />
         </div>

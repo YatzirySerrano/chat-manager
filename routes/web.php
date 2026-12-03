@@ -44,6 +44,7 @@ require __DIR__.'/personalization.php';
 require __DIR__.'/attention.php';
 require __DIR__.'/video-exports.php';
 require __DIR__.'/control-desk.php';
+require __DIR__.'/volante-credits.php';
 
 // Provider webhooks: public and outside the "web" group (no session, cookies or CSRF).
 Route::withoutMiddleware('web')->group(__DIR__.'/webhooks.php');

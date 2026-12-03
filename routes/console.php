@@ -26,6 +26,11 @@ Schedule::command('history-import:prune')->dailyAt('04:50')->withoutOverlapping(
 // Reconciles the report metrics of recent conversations (covers refreshes lost by a worker outage).
 Schedule::command('analytics:rebuild --days=2')->dailyAt('03:30')->withoutOverlapping();
 
+// Weekly «Créditos autorizados de asesores volante»: generates last week's
+// branded sheet (PDF and PNG) every Monday morning, ready to download and
+// forward. The screen also serves any week on demand.
+Schedule::command('reports:volante-weekly')->weeklyOn(1, '07:30')->withoutOverlapping();
+
 // Old notifications (read after 7 days, unread after 30, at most 200 per user;
 // config/notifications.php) and expired deduplication receipts. Hourly, so
 // the table never piles up between runs.

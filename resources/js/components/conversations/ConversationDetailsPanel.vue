@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Link, router } from '@inertiajs/vue3';
+import { Link, router } from "@inertiajs/vue3";
 import {
     CircleHelp,
     Copy,
@@ -14,58 +14,59 @@ import {
     UserPlus,
     UserRound,
     X,
-} from '@lucide/vue';
-import { computed, defineAsyncComponent, ref, watch } from 'vue';
-import { toast } from 'vue-sonner';
-import ChannelIcon from '@/components/connections/ChannelIcon.vue';
-import RenameContactDialog from '@/components/contacts/RenameContactDialog.vue';
-import SaveContactDialog from '@/components/contacts/SaveContactDialog.vue';
-import UnsavedContactBadge from '@/components/contacts/UnsavedContactBadge.vue';
-import WhatsAppProfileCard from '@/components/contacts/WhatsAppProfileCard.vue';
-import CompletedBadge from '@/components/conversations/CompletedBadge.vue';
-import ConversationStatusBadge from '@/components/conversations/ConversationStatusBadge.vue';
-import SlaBadge from '@/components/sla/SlaBadge.vue';
-import CustomerWindowIndicator from '@/components/conversations/CustomerWindowIndicator.vue';
-import CategoryBadge from '@/components/categories/CategoryBadge.vue';
-import ReadinessBadge from '@/components/conversations/ReadinessBadge.vue';
-import RequestOutcomeCard from '@/components/conversations/RequestOutcomeCard.vue';
-import RequestReprocessCard from '@/components/conversations/RequestReprocessCard.vue';
-import DepartmentTag from '@/components/DepartmentTag.vue';
-import ExportMenu from '@/components/ExportMenu.vue';
-import TagPicker from '@/components/tags/TagPicker.vue';
-import { AppSelect } from '@/components/ui/app-select';
-import { Button } from '@/components/ui/button';
-import { useInitials } from '@/composables/useInitials';
-import type { ViewerItem } from '@/lib/conversations/media';
-import { formatDate, formatDateTime } from '@/lib/format';
-import '@/components/chat/chat.css';
-import { formatPhone } from '@/lib/phone';
+} from "@lucide/vue";
+import { computed, defineAsyncComponent, ref, watch } from "vue";
+import { toast } from "vue-sonner";
+import ChannelIcon from "@/components/connections/ChannelIcon.vue";
+import RenameContactDialog from "@/components/contacts/RenameContactDialog.vue";
+import SaveContactDialog from "@/components/contacts/SaveContactDialog.vue";
+import UnsavedContactBadge from "@/components/contacts/UnsavedContactBadge.vue";
+import WhatsAppProfileCard from "@/components/contacts/WhatsAppProfileCard.vue";
+import CompletedBadge from "@/components/conversations/CompletedBadge.vue";
+import ConversationStatusBadge from "@/components/conversations/ConversationStatusBadge.vue";
+import SlaBadge from "@/components/sla/SlaBadge.vue";
+import CustomerWindowIndicator from "@/components/conversations/CustomerWindowIndicator.vue";
+import CategoryBadge from "@/components/categories/CategoryBadge.vue";
+import ReadinessBadge from "@/components/conversations/ReadinessBadge.vue";
+import RequestOutcomeCard from "@/components/conversations/RequestOutcomeCard.vue";
+import RequestReprocessCard from "@/components/conversations/RequestReprocessCard.vue";
+import MultipleRequestsCard from "@/components/conversations/MultipleRequestsCard.vue";
+import DepartmentTag from "@/components/DepartmentTag.vue";
+import ExportMenu from "@/components/ExportMenu.vue";
+import TagPicker from "@/components/tags/TagPicker.vue";
+import { AppSelect } from "@/components/ui/app-select";
+import { Button } from "@/components/ui/button";
+import { useInitials } from "@/composables/useInitials";
+import type { ViewerItem } from "@/lib/conversations/media";
+import { formatDate, formatDateTime } from "@/lib/format";
+import "@/components/chat/chat.css";
+import { formatPhone } from "@/lib/phone";
 import {
     rename as renameContact,
     save as saveContact,
-} from '@/routes/conversations/contact';
-import { update as updateCategory } from '@/routes/conversations/category';
-import RequestFieldsSection from '@/components/conversations/RequestFieldsSection.vue';
+} from "@/routes/conversations/contact";
+import { update as updateCategory } from "@/routes/conversations/category";
+import RequestFieldsSection from "@/components/conversations/RequestFieldsSection.vue";
 import {
     requestFacts,
     requestTitle,
     resultClasses,
     resultLabel,
-} from '@/components/conversations/requestSummary';
-import { update as updateTags } from '@/routes/conversations/tags';
+} from "@/components/conversations/requestSummary";
+import { update as updateTags } from "@/routes/conversations/tags";
 import type {
     ConversationCategoryRef,
     ConversationDetails,
     ConversationSummary,
     CustomerWindow,
-} from '@/types';
+} from "@/types";
 
 // Loaded the first time it is shown: it is not needed to paint the page.
 const MediaViewer = defineAsyncComponent(
-    () => import('@/components/conversations/MediaViewer.vue'),
+    () => import("@/components/conversations/MediaViewer.vue"),
 );
 const ContactFullHistoryDialog = defineAsyncComponent(
-    () => import('@/components/conversations/ContactFullHistoryDialog.vue'),
+    () => import("@/components/conversations/ContactFullHistoryDialog.vue"),
 );
 
 /**
@@ -100,10 +101,10 @@ const categoryOptions = computed(() => {
 const savingCategory = ref(false);
 
 const categorySelectOptions = computed(() => [
-    { value: null, label: 'Sin categoría' },
+    { value: null, label: "Sin categoría" },
     ...categoryOptions.value.map((category) => ({
         value: category.id,
-        label: `${category.name}${category.is_active === false ? ' (eliminada)' : ''}`,
+        label: `${category.name}${category.is_active === false ? " (eliminada)" : ""}`,
         disabled: category.is_active === false,
     })),
 ]);
@@ -126,7 +127,7 @@ function changeCategory(selected: number | null | undefined): void {
                 toast.error(
                     errors.category_id ??
                         errors.conversation ??
-                        'No se pudo cambiar la categoría. Inténtalo de nuevo.',
+                        "No se pudo cambiar la categoría. Inténtalo de nuevo.",
                 ),
             onFinish: () => (savingCategory.value = false),
         },
@@ -134,13 +135,13 @@ function changeCategory(selected: number | null | undefined): void {
 }
 
 const isWebChat = computed(
-    () => props.conversation.connection.channel === 'web_chat',
+    () => props.conversation.connection.channel === "web_chat",
 );
-const windowApplies = computed(() => props.window.status !== 'not_applicable');
+const windowApplies = computed(() => props.window.status !== "not_applicable");
 const differentProfileName = computed(
     () =>
         props.details.contact.profile_name !== null &&
-        props.details.contact.profile_name !== '' &&
+        props.details.contact.profile_name !== "" &&
         props.details.contact.profile_name !== props.details.contact.name,
 );
 
@@ -211,7 +212,7 @@ function contactLinkElement(): HTMLElement | null {
     }
 
     return (
-        panel.value?.querySelector<HTMLElement>('[data-contact-link]') ??
+        panel.value?.querySelector<HTMLElement>("[data-contact-link]") ??
         panel.value
     );
 }
@@ -239,7 +240,7 @@ const photoItems = computed<ViewerItem[]>(() =>
         ? [
               {
                   id: props.details.contact.id,
-                  kind: 'image',
+                  kind: "image",
                   src: photo.value,
                   downloadUrl: null,
                   name: `Foto de perfil de ${props.details.contact.display_name}`,
@@ -272,7 +273,7 @@ async function copy(
         toast.success(done);
     } catch {
         toast.error(
-            'No se pudo copiar. Selecciona el texto y cópialo con Ctrl+C.',
+            "No se pudo copiar. Selecciona el texto y cópialo con Ctrl+C.",
         );
     }
 }
@@ -496,8 +497,8 @@ function safeUrl(url: string | null): string | null {
                             <ExternalLink aria-hidden="true" />
                             {{
                                 details.contact.is_saved
-                                    ? 'Ver en Contactos'
-                                    : 'Ver ficha del contacto'
+                                    ? "Ver en Contactos"
+                                    : "Ver ficha del contacto"
                             }}
                         </Link>
                     </Button>
@@ -575,7 +576,7 @@ function safeUrl(url: string | null): string | null {
                     </dd>
                     <dt class="text-xs text-muted-foreground">Responsable</dt>
                     <dd class="truncate">
-                        {{ conversation.assignee?.name ?? 'Sin agente' }}
+                        {{ conversation.assignee?.name ?? "Sin agente" }}
                     </dd>
                     <dt class="text-xs text-muted-foreground">Conexión</dt>
                     <dd class="truncate" :title="conversation.connection.name">
@@ -597,7 +598,7 @@ function safeUrl(url: string | null): string | null {
                             Ventana de atención
                         </dt>
                         <dd class="text-muted-foreground">
-                            {{ window.label || 'No aplica' }}
+                            {{ window.label || "No aplica" }}
                         </dd>
                     </template>
                     <dt class="text-xs text-muted-foreground">Inicio</dt>
@@ -637,6 +638,8 @@ function safeUrl(url: string | null): string | null {
                 <RequestOutcomeCard :conversation="conversation" />
                 <!-- «Registrar reproceso» (Mesa de Control): reworks with their cause. -->
                 <RequestReprocessCard :conversation="conversation" />
+                <!-- «Aquí hay más de una solicitud»: split into sub-requests by message. -->
+                <MultipleRequestsCard :conversation="conversation" />
                 <div
                     v-if="
                         conversation.readiness &&
@@ -845,13 +848,13 @@ function safeUrl(url: string | null): string | null {
                             >
                                 {{
                                     previous.department?.name ??
-                                    'Sin departamento'
+                                    "Sin departamento"
                                 }}
                                 ·
                                 {{
                                     previous.assignee
                                         ? `Atendió ${previous.assignee}`
-                                        : 'Sin agente'
+                                        : "Sin agente"
                                 }}
                                 <template v-if="previous.origin !== 'live'">
                                     · {{ previous.origin_label }}</template
@@ -884,7 +887,7 @@ function safeUrl(url: string | null): string | null {
                 >
                     {{
                         showAllPrevious
-                            ? 'Ver menos'
+                            ? "Ver menos"
                             : `Ver todas (${previousTotal})`
                     }}
                 </Button>
@@ -918,7 +921,7 @@ function safeUrl(url: string | null): string | null {
                             {{ note.body }}
                         </p>
                         <p class="mt-1 text-xs text-muted-foreground">
-                            {{ note.author ?? 'Usuario eliminado' }} ·
+                            {{ note.author ?? "Usuario eliminado" }} ·
                             {{ formatDate(note.created_at) }}
                         </p>
                     </li>

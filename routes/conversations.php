@@ -16,6 +16,7 @@ use App\Http\Controllers\Conversations\ConversationReadController;
 use App\Http\Controllers\Conversations\ConversationReadinessController;
 use App\Http\Controllers\Conversations\ConversationReprocessController;
 use App\Http\Controllers\Conversations\ConversationRequestFieldController;
+use App\Http\Controllers\Conversations\ConversationRequestSplitController;
 use App\Http\Controllers\Conversations\ConversationStartController;
 use App\Http\Controllers\Conversations\ConversationStatusController;
 use App\Http\Controllers\Conversations\ConversationTagController;
@@ -100,6 +101,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('conversations/{conversation}/outcome', [ConversationOutcomeController::class, 'update'])
         ->middleware('throttle:60,1')
         ->name('conversations.outcome.update');
+    // «Aquí hay más de una solicitud»: split a conversation into its sub-requests by message.
+    Route::get('conversations/{conversation}/solicitudes-multiples', [ConversationRequestSplitController::class, 'edit'])
+        ->name('conversations.request-split.edit');
+    Route::put('conversations/{conversation}/solicitudes-multiples', [ConversationRequestSplitController::class, 'update'])
+        ->middleware('throttle:60,1')
+        ->name('conversations.request-split.update');
     // «Registrar reproceso» (Mesa de Control): a rework of the request with its cause, and its undo.
     Route::post('conversations/{conversation}/reprocesses', [ConversationReprocessController::class, 'store'])
         ->middleware('throttle:60,1')

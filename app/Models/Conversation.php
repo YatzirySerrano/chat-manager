@@ -312,6 +312,18 @@ class Conversation extends Model
     }
 
     /**
+     * Sub-requests when the conversation holds more than one credit request
+     * (a field manager who sent the template several times). Empty for the
+     * normal case of one request per conversation.
+     *
+     * @return HasMany<ConversationRequest, $this>
+     */
+    public function creditRequests(): HasMany
+    {
+        return $this->hasMany(ConversationRequest::class)->orderBy('position');
+    }
+
+    /**
      * Tags are one thing: they belong to the CONTACT (contact_tag), and a
      * conversation shows and edits its contact's tags. So they never get
      * lost when the person writes again and a new conversation opens.

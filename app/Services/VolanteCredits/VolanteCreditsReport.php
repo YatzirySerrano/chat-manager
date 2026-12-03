@@ -78,14 +78,19 @@ class VolanteCreditsReport
     {
         $timezone = $period->timezone;
 
+        $approved = ConversationOutcome::Approved->value;
+
         $conversations = Conversation::query()
-            ->with('contact:id,name')
+            ->with(['contact:id,name', 'creditRequests'])
             ->where('conversations.origin', ConversationOrigin::Live->value)
             ->whereNull('conversations.history_only_at')
             ->whereNull('conversations.merged_at')
             ->where('conversations.status', ConversationStatus::Closed->value)
             ->whereNotNull('conversations.completed_at')
-            ->where('conversations.outcome', ConversationOutcome::Approved->value)
+            // Approved as a whole, or split into sub-requests with an approval.
+            ->where(fn ($query) => $query
+                ->where('conversations.outcome', $approved)
+                ->orWhereHas('creditRequests', fn ($sub) => $sub->where('outcome', $approved)))
             ->whereRaw(self::DATE.' >= ?', [$period->fromUtc()])
             ->whereRaw(self::DATE.' < ?', [$period->toUtc()])
             ->whereHas('tags', fn ($query) => $query->where('tags.slug', self::TAG_SLUG))
@@ -96,22 +101,33 @@ class VolanteCreditsReport
         $rows = [];
 
         foreach ($conversations as $conversation) {
+            $volante = self::clean($conversation->contact?->name);
+
+            // A split conversation contributes one row per approved sub-request
+            // (each its own client and amount); a normal one, its single row.
+            if ($conversation->creditRequests->isNotEmpty()) {
+                foreach ($conversation->creditRequests as $sub) {
+                    if ($sub->outcome !== ConversationOutcome::Approved) {
+                        continue;
+                    }
+
+                    $fields = RequestFieldCatalog::values($sub->request_fields);
+                    $date = CarbonImmutable::instance($sub->outcome_at ?? $conversation->outcome_at ?? $conversation->completed_at)->setTimezone($timezone);
+
+                    $rows[] = $this->row($conversation->id.'-'.($sub->position + 1), $date, $fields, $volante, (float) ($sub->outcome_amount ?? 0));
+                }
+
+                continue;
+            }
+
+            if ($conversation->outcome !== ConversationOutcome::Approved) {
+                continue;
+            }
+
             $fields = RequestFieldCatalog::values($conversation->request_fields);
             $date = CarbonImmutable::instance($conversation->outcome_at ?? $conversation->completed_at)->setTimezone($timezone);
 
-            $rows[] = [
-                'folio' => (string) $conversation->id,
-                'date' => $date->format('d/m/Y'),
-                'date_iso' => $date->toDateString(),
-                'sucursal' => self::clean($fields['sucursal'] ?? null),
-                'cliente' => self::clean($fields['cliente'] ?? null) !== self::FALLBACK
-                    ? self::clean($fields['cliente'] ?? null)
-                    : self::clean($conversation->contact?->name),
-                'volante' => self::clean($conversation->contact?->name),
-                'tipo' => self::clean($fields['tipo'] ?? null),
-                'monto' => (float) ($conversation->outcome_amount ?? 0),
-                'producto' => self::product($fields['producto'] ?? null),
-            ];
+            $rows[] = $this->row((string) $conversation->id, $date, $fields, $volante, (float) ($conversation->outcome_amount ?? 0));
         }
 
         $rows = $this->sort($rows);
@@ -216,6 +232,31 @@ class VolanteCreditsReport
         ]);
 
         return $rows;
+    }
+
+    /**
+     * One report row from a set of request fields and its authorized amount.
+     * The client falls back to the volante's own name when the request did
+     * not name one.
+     *
+     * @param  array<string, string>  $fields  request_fields values by key
+     * @return Row
+     */
+    private function row(string $folio, CarbonImmutable $date, array $fields, string $volante, float $monto): array
+    {
+        $cliente = self::clean($fields['cliente'] ?? null);
+
+        return [
+            'folio' => $folio,
+            'date' => $date->format('d/m/Y'),
+            'date_iso' => $date->toDateString(),
+            'sucursal' => self::clean($fields['sucursal'] ?? null),
+            'cliente' => $cliente !== self::FALLBACK ? $cliente : $volante,
+            'volante' => $volante,
+            'tipo' => self::clean($fields['tipo'] ?? null),
+            'monto' => $monto,
+            'producto' => self::product($fields['producto'] ?? null),
+        ];
     }
 
     private static function clean(?string $value): string

@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Conversations\SaveConversationRequestSplit;
 use App\Enums\ConversationOutcome;
 use App\Models\Connection;
 use App\Models\Contact;
@@ -88,6 +89,25 @@ test('it lists only approved credits of volante-tagged contacts, grouped by vola
     $oscar = collect($report['volantes'])->firstWhere('volante', 'OSCAR IVAN');
     expect($oscar['count'])->toBe(2)
         ->and($oscar['amount'])->toBe(10000.0);
+});
+
+test('a split conversation contributes one row per approved sub-request', function () {
+    $conversation = credit('OSCAR IVAN', ['cliente' => 'SIN DIVIDIR', 'sucursal' => 'MIACATLAN', 'tipo' => 'Nuevo', 'producto' => 'S12'], 6000, ConversationOutcome::Approved->value, $this->tag, $this->moment);
+
+    app(SaveConversationRequestSplit::class)->handle($conversation, User::factory()->create(), [
+        ['client' => 'CLIENTE UNO', 'branch' => 'MIACATLAN', 'type' => 'Nuevo', 'product' => 'S12 jueves', 'outcome' => 'approved', 'amount' => '2500', 'date' => '2026-11-18', 'message_ids' => []],
+        ['client' => 'CLIENTE DOS', 'branch' => 'MIACATLAN', 'type' => 'Reactivación', 'product' => 'S12', 'outcome' => 'approved', 'amount' => '3500', 'date' => '2026-11-18', 'message_ids' => []],
+    ], 'America/Mexico_City');
+
+    $service = app(VolanteCreditsReport::class);
+    $report = $service->build($service->period($this->anchor));
+
+    // The single $6,000 request became two client rows that sum the same.
+    expect($report['totals'])->toMatchArray(['count' => 2, 'amount' => 6000.0]);
+
+    $clients = collect($report['rows'])->pluck('cliente')->sort()->values()->all();
+    expect($clients)->toBe(['CLIENTE DOS', 'CLIENTE UNO'])
+        ->and(collect($report['rows'])->pluck('producto')->unique()->all())->toBe(['S12']);
 });
 
 test('a page needs the management permission and renders the report', function () {

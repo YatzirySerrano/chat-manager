@@ -16,6 +16,9 @@ use Illuminate\Support\Facades\Cache;
  *
  * Options are grouped by FilterOptionValue::key() (noise dropped), labelled
  * with their most frequent spelling in uppercase and sorted alphabetically.
+ * Products use FilterOptionValue::productKey()/productLabel() instead, so a
+ * short code like «S12» is kept and the disbursement day field managers append
+ * («S12 JUEVES», «S12 VIERNES») does not split one product into one per day.
  * The scan reads `request_fields` in PHP, in chunks, instead of JSON_TABLE
  * (MariaDB only has it since 10.6 and MySQL since 8.0), and the result is
  * cached briefly per viewer (or API token).
@@ -51,7 +54,7 @@ class ControlDeskFieldValues
      */
     public function variants(ControlDeskReach $reach, string $field, string $value, Closure $base): array
     {
-        $key = FilterOptionValue::key($value);
+        $key = $field === 'producto' ? FilterOptionValue::productKey($value) : FilterOptionValue::key($value);
         $known = $key === null ? [] : ($this->read($reach, $base)['variants'][$field][$key] ?? []);
 
         return array_values(array_unique([$value, ...$known]));
@@ -63,7 +66,7 @@ class ControlDeskFieldValues
      */
     private function read(ControlDeskReach $reach, Closure $base): array
     {
-        $key = 'control-desk:field-values:v2:'.($reach->viewer !== null ? 'user:'.$reach->viewer->id : 'token:'.($reach->token->id ?? 0));
+        $key = 'control-desk:field-values:v3:'.($reach->viewer !== null ? 'user:'.$reach->viewer->id : 'token:'.($reach->token->id ?? 0));
 
         /** @var FieldValues */
         return Cache::remember($key, now()->addMinutes(10), fn (): array => $this->scan($base()));
@@ -88,7 +91,13 @@ class ControlDeskFieldValues
                     foreach (array_keys($seen) as $field) {
                         $raw = (string) ($fields[$field] ?? '');
 
-                        if ($raw === '' || mb_strlen($raw) > 160 || ($key = FilterOptionValue::key($raw)) === null) {
+                        if ($raw === '' || mb_strlen($raw) > 160) {
+                            continue;
+                        }
+
+                        $key = $field === 'producto' ? FilterOptionValue::productKey($raw) : FilterOptionValue::key($raw);
+
+                        if ($key === null) {
                             continue;
                         }
 
@@ -123,7 +132,8 @@ class ControlDeskFieldValues
                 // The most frequent spelling names the option; ties go to the first seen (newest).
                 $ranked = $spellings;
                 arsort($ranked);
-                $labels[FilterOptionValue::label((string) array_key_first($ranked))] = true;
+                $spelling = (string) array_key_first($ranked);
+                $labels[$field === 'producto' ? FilterOptionValue::productLabel($spelling) : FilterOptionValue::label($spelling)] = true;
                 $variants[$field][(string) $key] = array_map('strval', array_keys($spellings));
             }
 

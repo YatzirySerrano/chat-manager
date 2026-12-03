@@ -2,12 +2,15 @@
 
 namespace App\Console\Commands;
 
+use App\Notifications\NotificationRecipients;
+use App\Notifications\VolanteReportReadyNotification;
 use App\Reports\Rendering\PdfRenderingFailed;
 use App\Reports\VolanteCredits\VolanteCreditsSheet;
 use App\Reports\VolanteCredits\VolanteSheetRenderer;
 use App\Services\VolanteCredits\VolanteCreditsReport;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -20,11 +23,12 @@ use Illuminate\Support\Facades\Storage;
 class GenerateVolanteCreditsReport extends Command
 {
     protected $signature = 'reports:volante-weekly
-        {--date= : Anchor date (Y-m-d) of the week; last week by default}';
+        {--date= : Anchor date (Y-m-d) of the week; last week by default}
+        {--no-notify : Generate the files without notifying the management}';
 
     protected $description = 'Genera y guarda el reporte semanal de créditos autorizados de asesores volante (PDF y PNG)';
 
-    public function handle(VolanteCreditsReport $report, VolanteCreditsSheet $sheet, VolanteSheetRenderer $renderer): int
+    public function handle(VolanteCreditsReport $report, VolanteCreditsSheet $sheet, VolanteSheetRenderer $renderer, NotificationRecipients $recipients): int
     {
         $timezone = $report->timezone();
         $anchor = $this->option('date') ?: CarbonImmutable::now($timezone)->subWeek()->toDateString();
@@ -62,6 +66,36 @@ class GenerateVolanteCreditsReport extends Command
         $this->line("PDF: {$pdfPath}");
         $this->line("PNG: {$pngPath}");
 
+        if (! $this->option('no-notify')) {
+            $this->notify($recipients, $data, (int) $totals['count'], (float) $totals['amount']);
+        }
+
         return self::SUCCESS;
+    }
+
+    /**
+     * Tell the management of Mesa de Control the week's report is ready.
+     *
+     * @param  array<string, mixed>  $data  VolanteCreditsReport::build()
+     */
+    private function notify(NotificationRecipients $recipients, array $data, int $count, float $amount): void
+    {
+        $managers = $recipients->controlDeskManagers();
+
+        if ($managers->isEmpty()) {
+            return;
+        }
+
+        $period = (array) $data['period'];
+        Notification::send($managers, new VolanteReportReadyNotification(
+            (string) $period['from'],
+            (string) $period['week_label'],
+            $count,
+            $amount,
+            (int) $period['iso_week'],
+            (int) $period['iso_year'],
+        ));
+
+        $this->line("Aviso enviado a {$managers->count()} persona(s) de Gerencia.");
     }
 }

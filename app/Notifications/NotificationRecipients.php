@@ -145,6 +145,25 @@ class NotificationRecipients
     }
 
     /**
+     * The management of Mesa de Control (control-desk.view-team), recipients
+     * of the weekly volante credits report.
+     *
+     * @return Collection<int, User>
+     */
+    public function controlDeskManagers(): Collection
+    {
+        return User::query()
+            ->active()
+            ->withPermission(Permission::ViewTeamControlDesk)
+            ->with(['roles.permissions'])
+            ->orderBy('id')
+            ->limit(self::MAX_QUEUE_RECIPIENTS)
+            ->get()
+            ->filter(fn (User $user): bool => NotificationKind::VolanteReportReady->concerns($user))
+            ->values();
+    }
+
+    /**
      * Users responsible for watching the connections (every channel).
      *
      * @return Collection<int, User>

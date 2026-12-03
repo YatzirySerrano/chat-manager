@@ -129,6 +129,7 @@ class NotificationPresenter
             NotificationKind::ConnectionProblem => $this->connection($data, $viewer),
             NotificationKind::SlaWarning, NotificationKind::SlaBreach => $this->sla($kind, $data, $viewer, $settled),
             NotificationKind::AccessChanged => ['Tu acceso cambió', 'Un administrador actualizó tu rol, permisos, departamentos o el estado de tu cuenta. Algunas secciones o conversaciones pueden haber cambiado.', $this->routeOrNull('dashboard'), true],
+            NotificationKind::VolanteReportReady => $this->volanteReport($data, $viewer),
             null => ['Notificación', null, null, false],
         };
 
@@ -688,6 +689,38 @@ class NotificationPresenter
             'Tu exportación está lista',
             'Descárgala desde esta notificación antes de que expire.',
             $this->routeOrNull('exports.transfers.download', ['transfer' => $transfer->id]),
+            true,
+        ];
+    }
+
+    /**
+     * The weekly volante credits report is ready: how many credits and how
+     * much, with a link to that week on the report screen. Only for the
+     * management of Mesa de Control.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{string, string|null, string|null, bool}
+     */
+    private function volanteReport(array $data, User $viewer): array
+    {
+        if (! NotificationKind::VolanteReportReady->concerns($viewer)) {
+            return ['Créditos de volantes', 'Ya no tienes acceso a este reporte.', null, false];
+        }
+
+        $week = is_string($data['week'] ?? null) && $data['week'] !== '' ? $data['week'] : 'la semana';
+        $count = is_int($data['count'] ?? null) ? $data['count'] : null;
+        $amount = is_numeric($data['amount'] ?? null) ? (float) $data['amount'] : null;
+        $date = is_string($data['date'] ?? null) ? $data['date'] : null;
+
+        $body = $count !== null
+            ? $count.' '.($count === 1 ? 'crédito autorizado' : 'créditos autorizados')
+                .($amount !== null ? ' por $'.number_format($amount, 2) : '').'. Ábrelo para verlo y descargarlo.'
+            : 'Ya está listo para consultar y descargar.';
+
+        return [
+            "Créditos de volantes · {$week}",
+            $body,
+            $this->routeOrNull('volante-credits.index', $date !== null ? ['date' => $date] : []),
             true,
         ];
     }

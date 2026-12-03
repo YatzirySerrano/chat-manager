@@ -31,6 +31,7 @@ enum NotificationKind: string
     case SlaWarning = 'sla.warning';
     case SlaBreach = 'sla.breach';
     case ChatbotReply = 'chatbot.reply';
+    case VolanteReportReady = 'volante-report.ready';
 
     public function label(): string
     {
@@ -52,6 +53,7 @@ enum NotificationKind: string
             self::SlaWarning => 'Alertas automáticas de SLA: solicitudes por vencer',
             self::SlaBreach => 'Alertas automáticas de SLA: solicitudes vencidas',
             self::ChatbotReply => 'Respuestas automáticas del chatbot',
+            self::VolanteReportReady => 'Reporte semanal de créditos de volantes',
         };
     }
 
@@ -75,6 +77,7 @@ enum NotificationKind: string
             self::SlaWarning => 'Aviso automático del sistema cuando una solicitud a tu cargo (o, si supervisas, de tu equipo) está por agotar su tiempo máximo de respuesta. No lo envía ninguna persona: es distinto de los recordatorios que escriben los administradores.',
             self::ChatbotReply => 'Cuando el chatbot responde solo a un cliente porque su mensaje tenía una palabra clave, en una conversación que atiendes o que puedes tomar de tu cola.',
             self::SlaBreach => 'Aviso automático del sistema cuando una solicitud a tu cargo (o, si supervisas, de tu equipo) superó su tiempo máximo de respuesta, y sus recordatorios mientras siga sin respuesta. Si supervisas, recibes un solo aviso por departamento.',
+            self::VolanteReportReady => 'Cada semana, cuando el sistema genera el reporte de créditos autorizados de asesores volante de la semana anterior, listo para consultar y descargar.',
         };
     }
 
@@ -161,6 +164,8 @@ enum NotificationKind: string
             self::SlaWarning,
             self::SlaBreach => Features::phaseTwo() && ($user->holdsPermission(Permission::ViewAttention)
                 || ($user->holdsPermission(Permission::ViewConversations) && $user->holdsPermission(Permission::ReplyConversations))),
+            // Management of Mesa de Control, who send the weekly volante report.
+            self::VolanteReportReady => $user->holdsPermission(Permission::ViewTeamControlDesk),
         };
     }
 }

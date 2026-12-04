@@ -154,7 +154,7 @@ function metric(
 <template>
     <div class="overflow-x-auto px-3 sm:px-4" data-comparison-table>
         <table
-            class="w-full min-w-[34rem] border-separate border-spacing-0 text-sm"
+            class="w-full min-w-[26rem] border-separate border-spacing-0 text-sm"
         >
             <caption class="sr-only">
                 Comparativa entre analistas, ordenable por columna

@@ -136,18 +136,28 @@ const hasGoals = computed(() => props.board.goal.goal > 0);
         >
             <ResultsBlock :results="board.results" />
 
+            <ParetoSection
+                :pareto="board.pareto"
+                :png-url="paretoDownload('png')"
+                :pdf-url="paretoDownload('pdf')"
+            />
+
             <div
-                class="grid gap-3 xl:grid-cols-[minmax(0,1.9fr)_minmax(17rem,1fr)]"
+                class="grid items-start gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(17rem,1fr)]"
             >
-                <ParetoSection
-                    :pareto="board.pareto"
-                    :png-url="paretoDownload('png')"
-                    :pdf-url="paretoDownload('pdf')"
-                />
-                <div
-                    class="grid gap-3"
-                    :class="{ 'sm:grid-cols-2 xl:grid-cols-1': hasGoals }"
+                <DeskCard
+                    title="Comparativa entre analistas"
+                    :icon="Table2"
+                    hint="Ordena cualquier columna. El renglón Equipo divide sumas, nunca promedia porcentajes. El nombre abre el tablero individual con el mismo periodo y filtros."
+                    flush
                 >
+                    <AnalystComparisonTable
+                        :rows="board.analysts"
+                        :team="board.team_row"
+                        :analyst-href="analystHref"
+                    />
+                </DeskCard>
+                <div class="grid gap-3">
                     <DeskCard
                         v-if="hasGoals"
                         title="Avance del equipo"
@@ -172,19 +182,6 @@ const hasGoals = computed(() => props.board.goal.goal > 0);
                     </DeskCard>
                 </div>
             </div>
-
-            <DeskCard
-                title="Comparativa entre analistas"
-                :icon="Table2"
-                hint="Ordena cualquier columna. El renglón Equipo divide sumas, nunca promedia porcentajes. El nombre abre el tablero individual con el mismo periodo y filtros."
-                flush
-            >
-                <AnalystComparisonTable
-                    :rows="board.analysts"
-                    :team="board.team_row"
-                    :analyst-href="analystHref"
-                />
-            </DeskCard>
 
             <DeskCard
                 v-if="hasGoals"

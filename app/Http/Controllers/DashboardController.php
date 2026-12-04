@@ -6,8 +6,10 @@ use App\Enums\Permission;
 use App\Models\User;
 use App\Services\Analytics\AnalyticsFilters;
 use App\Services\Analytics\AnalyticsScope;
+use App\Services\Analytics\RequestOutcomes;
 use App\Services\DashboardMetrics;
 use App\Services\Exports\ReportExporter;
+use App\Support\Branches\CreditBreakdown;
 use App\Support\LandingPage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -35,7 +37,7 @@ class DashboardController extends Controller
      * reloads asking for "overview" or "charts". Invalid filters are
      * ignored (the defaults apply) instead of breaking the landing page.
      */
-    public function __invoke(Request $request, DashboardMetrics $metrics, AnalyticsScope $scope, ReportExporter $exporter, LandingPage $landing): Response|RedirectResponse
+    public function __invoke(Request $request, RequestOutcomes $outcomes, DashboardMetrics $metrics, AnalyticsScope $scope, ReportExporter $exporter, LandingPage $landing): Response|RedirectResponse
     {
         /** @var User $user */
         $user = $request->user();
@@ -55,6 +57,11 @@ class DashboardController extends Controller
             'overview' => Inertia::defer(fn () => $metrics->overviewFor($user, $filters)),
             // Own group: the charts never delay the headline figures.
             'charts' => Inertia::defer(fn () => $metrics->chartsFor($user, $filters), 'charts'),
+            // Credits of the period: results and amount by sucursal, producto and tipo.
+            'credits' => Inertia::defer(fn () => [
+                'totals' => $outcomes->totals($user, $filters),
+                ...CreditBreakdown::of($outcomes->base($user, $filters)),
+            ], 'credits'),
             'filters' => $filters->toQuery(),
             'period' => $filters->period->toArray(),
             'periods' => self::PERIODS,

@@ -43,24 +43,20 @@
         body.mode-screen { min-height: 100vh; }
         body.mode-screen .wrap { background: #fff; box-shadow: 0 6px 30px rgba(20,30,25,.12); margin: 22px auto; border-radius: 16px; }
 
-        /* Header */
-        .head { display: flex; align-items: flex-start; gap: 20px; }
-        .head .logo { width: 220px; flex: none; }
-        .head .logo img { max-width: 210px; max-height: 84px; display: block; }
-        .head .titles { flex: 1; padding-top: 4px; }
-        .head h1 { font-size: 25px; font-weight: 900; letter-spacing: .3px; line-height: 1.05; color: var(--ink); }
-        .head .sub { margin-top: 7px; font-size: 13px; font-weight: 700; letter-spacing: .5px; color: var(--teal); }
-        .head .tag { margin-top: 5px; font-size: 11.5px; color: var(--muted); letter-spacing: .5px; }
-        .head .period { width: 250px; flex: none; text-align: right; padding-top: 2px; }
-        .badge {
-            display: inline-block; min-width: 170px; text-align: center;
-            background: linear-gradient(90deg, var(--lime), var(--cyan));
-            border-radius: 16px; padding: 8px 18px; color: #0F2F38;
-            font-size: 17px; font-weight: 900; letter-spacing: .6px;
-        }
-        .period .span { margin-top: 9px; font-size: 12.5px; font-weight: 700; color: var(--ink); letter-spacing: .3px; }
-        .period .open { margin-top: 5px; display: inline-block; font-size: 10.5px; font-weight: 700; color: var(--amber); background: var(--amber-soft); border-radius: 10px; padding: 2px 9px; }
-        .rule { height: 6px; margin: 16px 0 18px; background: linear-gradient(90deg, var(--lime), var(--cyan)); border-radius: 3px; }
+        /* Header: the same band as the page */
+        .head { border-radius: 16px; overflow: hidden; background: #0F2F38; color: #fff; margin-bottom: 18px; }
+        .head .band { display: flex; align-items: center; gap: 22px; padding: 18px 26px; background: linear-gradient(90deg, #0F2F38, #164a54 55%, var(--teal)); }
+        .head .logo { flex: none; background: #fff; border-radius: 12px; padding: 9px 16px; }
+        .head .logo img { height: 54px; width: auto; display: block; }
+        .head .titles { flex: 1; min-width: 0; }
+        .head .kicker { font-size: 12px; font-weight: 700; color: var(--cyan); }
+        .head h1 { margin-top: 2px; font-size: 27px; font-weight: 900; line-height: 1.1; color: #fff; }
+        .head h1 span { color: var(--lime); }
+        .head .period { flex: none; text-align: center; }
+        .badge { display: inline-block; background: linear-gradient(90deg, var(--lime), var(--cyan)); border-radius: 999px; padding: 7px 22px; color: #0F2F38; font-size: 16px; font-weight: 900; letter-spacing: .6px; }
+        .period .span { margin-top: 6px; font-size: 12px; font-weight: 600; color: rgba(255,255,255,.82); }
+        .period .open { margin-left: 4px; font-size: 10.5px; font-weight: 700; color: #FDE68A; background: rgba(252,211,77,.2); border-radius: 10px; padding: 1px 8px; }
+        .head .rule { height: 6px; background: linear-gradient(90deg, var(--lime), var(--cyan)); }
 
         /* Summary chips */
         .chips { display: flex; gap: 14px; margin-bottom: 20px; }
@@ -127,25 +123,21 @@
 <body class="mode-{{ $mode }}">
 <div class="wrap">
     <header class="head">
-        <div class="logo">
+        <div class="band">
             @if ($logo)
-                <img src="{{ $logo }}" alt="Mr. Lana">
+                <div class="logo"><img src="{{ $logo }}" alt="Mr. Lana"></div>
             @endif
+            <div class="titles">
+                <div class="kicker">Mesa de Control</div>
+                <h1>Créditos autorizados <span>asesores volante</span></h1>
+            </div>
+            <div class="period">
+                <span class="badge">{{ $weekLabel }}</span>
+                <div class="span">{{ $spanLabel }}@if ($periodOpen)<span class="open">En curso</span>@endif</div>
+            </div>
         </div>
-        <div class="titles">
-            <h1>CRÉDITOS AUTORIZADOS<br>ASESORES VOLANTE</h1>
-            <div class="sub">MESA DE CONTROL · MR. LANA</div>
-            <div class="tag">Créditos nuevos y reactivaciones autorizados en la semana</div>
-        </div>
-        <div class="period">
-            <span class="badge">{{ $weekLabel }}</span>
-            <div class="span">{{ $spanLabel }}</div>
-            @if ($periodOpen)
-                <div class="open">SEMANA EN CURSO · CIFRAS AL MOMENTO</div>
-            @endif
-        </div>
+        <div class="rule"></div>
     </header>
-    <div class="rule"></div>
 
     @if (! empty($branches))
         <section class="chips">

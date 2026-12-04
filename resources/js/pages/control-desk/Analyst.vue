@@ -25,6 +25,7 @@ import RhythmCard from '@/components/control-desk/RhythmCard.vue';
 import SheetDownloads from '@/components/control-desk/SheetDownloads.vue';
 import TimesCard from '@/components/control-desk/TimesCard.vue';
 import { boardQuery, useBoard } from '@/components/control-desk/useBoard';
+import CreditBreakdown from '@/components/credits/CreditBreakdown.vue';
 import ExportMenu from '@/components/ExportMenu.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import { Button } from '@/components/ui/button';
@@ -40,6 +41,7 @@ import type {
     ControlDeskDayRow,
     ControlDeskFilterOptions,
     ControlDeskFilters,
+    CreditBreakdownData,
 } from '@/types';
 
 defineOptions({
@@ -53,6 +55,8 @@ const props = defineProps<{
     filters: ControlDeskFilters;
     filterOptions: ControlDeskFilterOptions;
     canSeeTeam: boolean;
+    /** By sucursal, producto and tipo (deferred). */
+    breakdown?: CreditBreakdownData;
 }>();
 
 const page = usePage();
@@ -156,7 +160,7 @@ const findingsContext = computed(() => ({
         />
 
         <div
-            class="flex flex-col gap-3 transition-opacity duration-(--duration-base) sm:gap-4"
+            class="flex flex-col gap-3 transition-opacity duration-(--duration-base)"
             :class="{ 'opacity-60': loading }"
             :aria-busy="loading"
             data-analyst-board
@@ -166,8 +170,10 @@ const findingsContext = computed(() => ({
                 :minutes-under-productivity="false"
             />
 
+            <CreditBreakdown :data="breakdown" />
+
             <div
-                class="grid gap-3 sm:gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,1.95fr)_minmax(15rem,0.95fr)_minmax(17rem,1.1fr)]"
+                class="grid gap-3 lg:grid-cols-2 xl:grid-cols-[minmax(0,1.95fr)_minmax(15rem,0.95fr)_minmax(17rem,1.1fr)]"
             >
                 <DeskCard
                     class="order-3 lg:col-span-2 xl:order-none xl:col-span-1"
@@ -235,7 +241,7 @@ const findingsContext = computed(() => ({
             </div>
 
             <div
-                class="grid gap-3 sm:gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1.05fr)_minmax(0,0.8fr)]"
+                class="grid gap-3 lg:grid-cols-2 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1.05fr)_minmax(0,0.8fr)]"
             >
                 <DeskCard
                     class="lg:col-span-2 xl:col-span-1"

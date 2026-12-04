@@ -9,11 +9,10 @@ import {
 } from '@inertiajs/vue3';
 import { ChartColumn } from '@lucide/vue';
 import { computed, onUnmounted, ref } from 'vue';
-import BacklogChart from '@/components/charts/BacklogChart.vue';
+import CreditBreakdown from '@/components/credits/CreditBreakdown.vue';
 import ChannelChart from '@/components/charts/ChannelChart.vue';
 import ChartCard from '@/components/charts/ChartCard.vue';
 import RankedBarsChart from '@/components/charts/RankedBarsChart.vue';
-import SlaComplianceChart from '@/components/charts/SlaComplianceChart.vue';
 import StatusChart from '@/components/charts/StatusChart.vue';
 import TeamBarsChart from '@/components/charts/TeamBarsChart.vue';
 import type {
@@ -31,7 +30,6 @@ import HourHeatmap from '@/components/reports/HourHeatmap.vue';
 import InsightHeading from '@/components/reports/InsightHeading.vue';
 import StatusNote from '@/components/StatusNote.vue';
 import { chartTokens, formatNumber } from '@/composables/useChartTheme';
-import { useFeatures } from '@/composables/useFeatures';
 import { usePermissions } from '@/composables/usePermissions';
 import { inboxLink } from '@/lib/analyticsLinks';
 import { dashboard } from '@/routes';
@@ -45,6 +43,8 @@ import type {
     AnalyticsQuery,
     DashboardCharts,
     DashboardOverview,
+    CreditBreakdownData,
+    RequestOutcomeFigures,
 } from '@/types';
 
 defineOptions({
@@ -63,6 +63,8 @@ const props = defineProps<{
     canViewMetrics: boolean;
     overview?: DashboardOverview | null;
     charts?: DashboardCharts | null;
+    /** Credits of the period (deferred): results, amount and the breakdown. */
+    credits?: (CreditBreakdownData & { totals: RequestOutcomeFigures }) | null;
     filters?: AnalyticsQuery;
     period?: AnalyticsPeriod;
     periods?: AnalyticsPreset[];
@@ -106,7 +108,7 @@ onUnmounted(() => {
  */
 usePoll(
     60_000,
-    { only: ['overview', 'charts'] },
+    { only: ['overview', 'charts', 'credits'] },
     { autoStart: props.canViewMetrics },
 );
 
@@ -115,7 +117,7 @@ function applyFilters(query: AnalyticsQuery): void {
         preserveState: true,
         preserveScroll: true,
         replace: true,
-        only: ['filters', 'period', 'overview', 'charts'],
+        only: ['filters', 'period', 'overview', 'charts', 'credits'],
     });
 }
 
@@ -157,10 +159,6 @@ const conversationsUnavailable = computed(() =>
         ? roleUnavailable
         : messagingUnavailable,
 );
-
-function plural(count: number, one: string, many: string): string {
-    return `${formatNumber(count)} ${count === 1 ? one : many}`;
-}
 
 /** Drill-down links only make sense for who can open the inbox. */
 const canOpenInbox = computed(() => can('conversations.view'));
@@ -232,115 +230,50 @@ const liveFigures = computed<LiveFigure[]>(() => {
 
 /* ---------- Delays per department (response cycles past their deadline) */
 
-const sla = computed(() => props.charts?.sla ?? null);
-
-const delaySeries: BarSeries[] = [
-    {
-        key: 'breached',
-        name: 'Fuera del plazo',
-        color: 'var(--destructive)',
-    },
-];
-
-const delayItems = computed<BarItem[]>(() =>
-    (sla.value?.by_department ?? [])
-        .filter((row) => row.samples > 0)
-        .map((row, index) => ({
-            key: row.id === null ? `none-${index}` : String(row.id),
-            label: row.name,
-            values: [row.breached],
-            muted: row.id === null,
-        })),
-);
-
-const delayColumns: ChartTableColumn[] = [
-    { key: 'name', label: 'Departamento' },
-    { key: 'breached', label: 'Fuera del plazo', align: 'right' },
-    { key: 'met', label: 'Dentro del plazo', align: 'right' },
-    { key: 'samples', label: 'Evaluados (n)', align: 'right' },
-    {
-        key: 'rate',
-        label: 'Cumplimiento',
-        align: 'right',
-        format: (value) =>
-            typeof value === 'number'
-                ? `${formatNumber(value)} %`
-                : 'Sin datos',
-    },
-];
-
-const delayEmptyText = computed(() => {
-    if (!sla.value || sla.value.available_since === null) {
-        return 'El seguimiento de SLA comienza con esta versión: aún no hay registros.';
-    }
-
-    return sla.value.totals.samples === 0
-        ? 'Sin ciclos de respuesta evaluados en este periodo.'
-        : 'Ningún departamento tiene respuestas fuera del plazo en este periodo.';
+const creditMoney = new Intl.NumberFormat('es-MX', {
+    style: 'currency',
+    currency: 'MXN',
+    maximumFractionDigits: 0,
 });
 
-/* ---------- Live workload per person */
+/** The headline of «Créditos»: what was decided and how much was authorized. */
+const creditFigures = computed(() => {
+    const totals = props.credits?.totals;
 
-const workload = computed(() => props.charts?.workload ?? null);
-
-const workloadSeries: BarSeries[] = [
-    { key: 'open', name: 'En atención', color: chartTokens.primary },
-    {
-        key: 'pending',
-        name: 'Pendientes de aceptar',
-        color: 'var(--warning)',
-    },
-];
-
-const workloadItems = computed<BarItem[]>(() =>
-    (workload.value?.rows ?? []).map((row, index) => ({
-        key: row.id === null ? `other-${index}` : String(row.id),
-        label: row.name,
-        values: [row.open, row.pending],
-        muted: row.id === null,
-        href:
-            canOpenInbox.value && row.id !== null
-                ? inboxLink(props.filters, { agent: row.id, status: 'active' })
-                : undefined,
-    })),
-);
-
-/* Requests past their SLA deadline are phase two: not counted while it is off. */
-const { phaseTwo } = useFeatures();
-
-const workloadColumns = computed<ChartTableColumn[]>(() => [
-    { key: 'name', label: 'Colaborador' },
-    { key: 'open', label: 'En atención', align: 'right' },
-    { key: 'pending', label: 'Pendientes de aceptar', align: 'right' },
-    ...(phaseTwo.value
-        ? [
-              {
-                  key: 'overdue',
-                  label: 'Vencidas ahora',
-                  align: 'right',
-              } as ChartTableColumn,
-          ]
-        : []),
-]);
-
-const workloadTotal = computed(() => {
-    if (!workload.value) {
-        return undefined;
+    if (!totals) {
+        return [];
     }
 
-    if (!phaseTwo.value) {
-        return plural(
-            workload.value.unassigned,
-            'solicitud en cola sin responsable',
-            'solicitudes en cola sin responsable',
-        );
-    }
-
-    const overdue =
-        workload.value.rows.reduce((sum, row) => sum + row.overdue, 0) +
-        workload.value.unassigned_overdue;
-
-    return `${plural(workload.value.unassigned, 'solicitud en cola sin responsable', 'solicitudes en cola sin responsable')} · ${plural(overdue, 'vencida ahora', 'vencidas ahora')}`;
+    return [
+        {
+            label: 'Autorizadas',
+            value: String(totals.approved),
+            tone: 'text-lime-700 dark:text-lime-300',
+        },
+        {
+            label: 'Rechazadas',
+            value: String(totals.rejected),
+            tone: 'text-rose-700 dark:text-rose-300',
+        },
+        {
+            label: 'Canceladas',
+            value: String(totals.cancelled),
+            tone: 'text-muted-foreground',
+        },
+        {
+            label: 'Aprobación',
+            value:
+                totals.approval_rate === null
+                    ? '—'
+                    : `${Math.round(totals.approval_rate)}%`,
+            tone: 'text-foreground',
+        },
+        {
+            label: 'Monto autorizado',
+            value: creditMoney.format(totals.amount),
+            tone: 'text-[#1E6672] dark:text-[#80D8E8]',
+        },
+    ];
 });
 
 /* ---------- Categories: received with the finished part inside */
@@ -533,6 +466,40 @@ const loadingCards = [
             </div>
         </Deferred>
 
+        <section
+            v-if="canViewMetrics"
+            aria-labelledby="credits-heading"
+            class="flex flex-col gap-3 transition-opacity"
+            :class="{ 'opacity-60': refreshing }"
+        >
+            <InsightHeading
+                id="credits-heading"
+                title="Créditos"
+                description="Autorizadas, rechazadas y monto del periodo, por sucursal, producto y tipo."
+            />
+            <div
+                v-if="credits"
+                class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5"
+            >
+                <div
+                    v-for="item in creditFigures"
+                    :key="item.label"
+                    class="rounded-xl border border-border bg-card px-4 py-3"
+                >
+                    <p class="text-xs text-muted-foreground">
+                        {{ item.label }}
+                    </p>
+                    <p
+                        class="mt-0.5 text-xl font-bold tabular-nums"
+                        :class="item.tone"
+                    >
+                        {{ item.value }}
+                    </p>
+                </div>
+            </div>
+            <CreditBreakdown :data="credits" />
+        </section>
+
         <Deferred v-if="canViewMetrics" data="charts">
             <template #fallback>
                 <div class="grid gap-3 lg:grid-cols-3" aria-busy="true">
@@ -588,72 +555,6 @@ const loadingCards = [
                                 storage-key="dashboard.statuses"
                             />
                         </div>
-                    </div>
-                </section>
-
-                <section
-                    aria-labelledby="load-heading"
-                    class="flex flex-col gap-3"
-                >
-                    <InsightHeading
-                        id="load-heading"
-                        title="Carga de trabajo"
-                        description="Qué hay pendiente y en manos de quién."
-                    />
-                    <div class="grid gap-3 lg:grid-cols-2">
-                        <RankedBarsChart
-                            v-if="workload"
-                            title="¿Quién tiene más solicitudes pendientes?"
-                            :description="`Asignadas ahora y sin cerrar, en vivo${statusFiltered ? ' (el filtro de estado no se aplica)' : ''}. El nombre abre su lista en la bandeja.`"
-                            :total="workloadTotal"
-                            :items="workloadItems"
-                            :series="workloadSeries"
-                            :columns="workloadColumns"
-                            :rows="workload.rows"
-                            empty-text="Nadie tiene solicitudes asignadas en este momento"
-                            summed
-                            storage-key="dashboard.workload"
-                            data-tour="dashboard.workload"
-                            data-chart="workload"
-                        />
-                        <BacklogChart
-                            v-if="charts.backlog"
-                            :backlog="charts.backlog"
-                            :status-filtered="statusFiltered"
-                            storage-key="dashboard.backlog"
-                        />
-                    </div>
-                </section>
-
-                <section
-                    v-if="sla"
-                    aria-labelledby="sla-heading"
-                    class="flex flex-col gap-3"
-                >
-                    <InsightHeading
-                        id="sla-heading"
-                        title="Cumplimiento del SLA"
-                        :description="period?.label"
-                    />
-                    <div class="grid gap-3 lg:grid-cols-3">
-                        <SlaComplianceChart
-                            :sla="sla"
-                            :status-filtered="statusFiltered"
-                            storage-key="dashboard.sla"
-                            data-tour="dashboard.sla"
-                        />
-                        <RankedBarsChart
-                            class="lg:col-span-2"
-                            title="¿Qué departamento acumula más retrasos?"
-                            description="Respuestas fuera del plazo en el periodo, por el departamento que tenía la solicitud"
-                            :items="delayItems"
-                            :series="delaySeries"
-                            :columns="delayColumns"
-                            :rows="sla.by_department"
-                            :empty-text="delayEmptyText"
-                            storage-key="dashboard.delays"
-                            data-chart="delays"
-                        />
                     </div>
                 </section>
 

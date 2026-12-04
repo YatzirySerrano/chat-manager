@@ -341,4 +341,26 @@ export type RequestOutcomesReport = {
         granularity: AnalyticsGranularity;
         points: (RequestOutcomeFigures & { key: string; label: string })[];
     };
+    /** By sucursal, producto and tipo. */
+    breakdown?: CreditBreakdownData;
+};
+
+/** One sucursal, producto or tipo of CreditBreakdown. */
+export type CreditGroup = {
+    label: string;
+    total: number;
+    approved: number;
+    rejected: number;
+    cancelled: number;
+    /** Authorized amount, in pesos. */
+    amount: number;
+    /** Approved over approved + rejected, in percent (null without any). */
+    approval_rate: number | null;
+};
+
+/** Credits by sucursal (contact's etiqueta), producto and tipo. */
+export type CreditBreakdownData = {
+    by_branch: CreditGroup[];
+    by_product: CreditGroup[];
+    by_type: CreditGroup[];
 };

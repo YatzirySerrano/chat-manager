@@ -7,6 +7,7 @@ use App\Enums\ConversationOutcome;
 use App\Enums\ConversationStatus;
 use App\Models\Department;
 use App\Models\User;
+use App\Support\Branches\CreditBreakdown;
 use App\Support\ProtectedAccounts;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -78,6 +79,8 @@ class RequestOutcomes
             }, $this->byAgent($viewer, $filters)),
             'by_department' => $this->byDepartment($viewer, $filters),
             'trend' => $this->trend($viewer, $filters),
+            // By sucursal, producto and tipo (from the contact's etiqueta and the request data).
+            'breakdown' => CreditBreakdown::of($this->base($viewer, $filters)),
         ];
     }
 

@@ -154,8 +154,8 @@ function changeGranularity(granularity: AnalyticsGranularity): void {
 /* ---------- Views of the page (kept in the URL hash, so a link opens the same view) */
 
 const allViews = [
-    { key: 'resumen', label: 'Resumen', icon: LayoutDashboard },
     { key: 'resultados', label: 'Resultados', icon: BadgeCheck },
+    { key: 'resumen', label: 'Resumen', icon: LayoutDashboard },
     { key: 'productividad', label: 'Productividad', icon: UsersRound },
     { key: 'sla', label: 'Cumplimiento de SLA', icon: ShieldCheck },
     { key: 'desgloses', label: 'Desgloses', icon: ListTree },
@@ -176,7 +176,8 @@ const views = computed(() =>
         .map((item) => ({ ...item, attrs: { 'data-view': item.key } })),
 );
 
-const view = ref<ViewKey>('resumen');
+// «Resultados» (credits by sucursal, producto and result) is what is opened first.
+const view = ref<ViewKey>('resultados');
 
 function selectView(key: ViewKey): void {
     view.value = key;
@@ -200,10 +201,10 @@ onMounted(() => {
 
     if (match) {
         view.value = match.key;
+    }
 
-        if (match.key === 'resultados') {
-            loadOutcomes();
-        }
+    if (view.value === 'resultados') {
+        loadOutcomes();
     }
 });
 

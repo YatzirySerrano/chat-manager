@@ -66,6 +66,8 @@ class ControlDeskController extends Controller
         $board = $this->metrics->teamBoard($filters, ControlDeskReach::forUser($user));
 
         return Inertia::render('control-desk/Team', [
+            // By sucursal, producto and tipo; its own group so it never delays the board.
+            'breakdown' => Inertia::defer(fn () => $this->metrics->breakdown(ControlDeskReach::forUser($user), $filters), 'breakdown'),
             'board' => [
                 ...$board,
                 'can' => [
@@ -294,6 +296,7 @@ class ControlDeskController extends Controller
         $board = $this->metrics->analystBoard($analyst, $filters, ControlDeskReach::forUser($viewer));
 
         return Inertia::render('control-desk/Analyst', [
+            'breakdown' => Inertia::defer(fn () => $this->metrics->breakdown(ControlDeskReach::forUser($viewer), $filters), 'breakdown'),
             'board' => [
                 ...$board,
                 'can' => [

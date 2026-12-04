@@ -86,9 +86,9 @@ const toneClass = computed(
 
 <template>
     <div
-        class="group/metric @container relative flex h-full min-w-0 flex-col items-start gap-1.5 rounded-2xl border bg-card text-left shadow-(--shadow-control)"
+        class="group/metric @container relative flex h-full min-w-0 flex-col items-start gap-1 rounded-xl border bg-card text-left"
         :class="[
-            hero ? 'p-4 sm:p-5' : 'px-3 py-3 sm:py-3.5 2xl:px-4',
+            hero ? 'p-4' : 'px-3 py-2.5 2xl:px-3.5',
             accent && accentBorder(accent),
             drill &&
                 'transition-[border-color,box-shadow] duration-(--duration-fast) hover:shadow-hover',
@@ -98,13 +98,13 @@ const toneClass = computed(
         <button
             v-if="drill"
             type="button"
-            class="absolute inset-0 z-0 cursor-pointer rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            class="absolute inset-0 z-0 cursor-pointer rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
             :aria-label="`${label}: ${missing ? reasonLabel(reason) : (value ?? count)}. ${drillLabel ?? 'Ver las solicitudes'}`"
             data-metric-drill
             @click="emit('drill')"
         />
         <span
-            class="pointer-events-none relative flex w-full min-w-0 items-center gap-1.5 text-[0.625rem] font-bold tracking-[0.04em] text-muted-foreground uppercase @[10rem]:gap-2 @[10rem]:text-[0.6875rem]"
+            class="pointer-events-none relative flex w-full min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground @[10rem]:gap-2"
         >
             <span
                 v-if="icon && accent"

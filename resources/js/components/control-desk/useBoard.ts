@@ -57,7 +57,7 @@ export function useBoard(
             preserveState: true,
             preserveScroll: true,
             replace: true,
-            only: ['board', 'filters'],
+            only: ['board', 'filters', 'breakdown'],
         });
     }
 

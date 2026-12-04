@@ -55,7 +55,7 @@ const chips = computed(() => [
 
 <template>
     <section
-        class="flex flex-col gap-3 rounded-2xl border bg-card px-4 py-3 shadow-(--shadow-control) sm:px-5 lg:flex-row lg:items-center lg:gap-6"
+        class="flex flex-col gap-3 rounded-xl border bg-card px-4 py-2.5 lg:flex-row lg:items-center lg:gap-6"
         aria-label="Tiempos y calidad del equipo"
         data-team-times
     >
@@ -67,7 +67,7 @@ const chips = computed(() => [
             >
                 <Clock4 class="size-[1.0625rem]" />
             </span>
-            <h2 class="text-[0.8125rem] font-bold tracking-[0.04em] uppercase">
+            <h2 class="text-sm font-semibold">
                 Tiempos y calidad
             </h2>
             <InfoTip

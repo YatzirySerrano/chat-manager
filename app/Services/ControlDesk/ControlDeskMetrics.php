@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\Analytics\AnalyticsPeriod;
 use App\Services\PlatformSettings;
 use App\Support\Branches\BranchResolver;
+use App\Support\Branches\CreditBreakdown;
 use App\Support\Pareto\ParetoCalculator;
 use App\Support\RequestFields\FilterOptionValue;
 use Carbon\CarbonImmutable;
@@ -311,6 +312,17 @@ class ControlDeskMetrics
             ->where('conversations.completed_at', '>=', $period->fromUtc())
             ->where('conversations.completed_at', '<', $period->toUtc())
             ->when($filters->outcome !== null, fn (Builder $query) => $query->where('conversations.outcome', $filters->outcome?->value));
+    }
+
+    /**
+     * Processed requests of the board by sucursal, producto and tipo
+     * (CreditBreakdown): fills on its own, nothing to configure.
+     *
+     * @return array<string, mixed>
+     */
+    public function breakdown(ControlDeskReach $reach, ControlDeskFilters $filters): array
+    {
+        return CreditBreakdown::of($this->completedQuery($reach, $filters, DB::table('conversations'))->whereNotNull('conversations.outcome'));
     }
 
     /**

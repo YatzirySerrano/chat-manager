@@ -20,6 +20,7 @@ import { updatedText } from '@/components/control-desk/format';
 import ParetoSection from '@/components/control-desk/ParetoSection.vue';
 import ProgressRing from '@/components/control-desk/ProgressRing.vue';
 import ResultsBlock from '@/components/control-desk/ResultsBlock.vue';
+import CreditBreakdown from '@/components/credits/CreditBreakdown.vue';
 import SheetDownloads from '@/components/control-desk/SheetDownloads.vue';
 import TeamTimesStrip from '@/components/control-desk/TeamTimesStrip.vue';
 import { boardQuery, useBoard } from '@/components/control-desk/useBoard';
@@ -36,6 +37,7 @@ import sheetRoutes from '@/routes/control-desk/sheet';
 import type {
     ControlDeskFilterOptions,
     ControlDeskFilters,
+    CreditBreakdownData,
     TeamBoard,
 } from '@/types';
 
@@ -49,6 +51,8 @@ const props = defineProps<{
     board: TeamBoard;
     filters: ControlDeskFilters;
     filterOptions: ControlDeskFilterOptions;
+    /** By sucursal, producto and tipo (deferred). */
+    breakdown?: CreditBreakdownData;
 }>();
 
 const { loading, apply, drill, openDrill } = useBoard((query) =>
@@ -82,6 +86,9 @@ const findingsContext = computed(() => ({
     scope: 'team',
     ...boardQuery({ ...props.filters, analyst: null }),
 }));
+
+/** Goal cards only when there are goals configured: otherwise they only say «Sin meta». */
+const hasGoals = computed(() => props.board.goal.goal > 0);
 </script>
 
 <template>
@@ -122,15 +129,22 @@ const findingsContext = computed(() => ({
         />
 
         <div
-            class="flex flex-col gap-3 transition-opacity duration-(--duration-base) sm:gap-4"
+            class="flex flex-col gap-3 transition-opacity duration-(--duration-base)"
             :class="{ 'opacity-60': loading }"
             :aria-busy="loading"
             data-team-board
         >
             <ResultsBlock :results="board.results" />
 
+            <CreditBreakdown :data="breakdown" />
+
             <div
-                class="grid gap-3 sm:gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,1.95fr)_minmax(15rem,0.95fr)_minmax(17rem,1.1fr)]"
+                class="grid gap-3 lg:grid-cols-2"
+                :class="
+                    hasGoals
+                        ? 'xl:grid-cols-[minmax(0,1.95fr)_minmax(15rem,0.95fr)_minmax(17rem,1.1fr)]'
+                        : 'xl:grid-cols-[minmax(0,1.9fr)_minmax(17rem,1fr)]'
+                "
             >
                 <ParetoSection
                     class="order-3 lg:col-span-2 xl:order-none xl:col-span-1"
@@ -139,6 +153,7 @@ const findingsContext = computed(() => ({
                     :pdf-url="paretoDownload('pdf')"
                 />
                 <DeskCard
+                    v-if="hasGoals"
                     class="order-1 xl:order-none"
                     title="Avance del equipo"
                     :icon="Target"
@@ -164,9 +179,13 @@ const findingsContext = computed(() => ({
             </div>
 
             <div
-                class="grid gap-3 sm:gap-4 xl:grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)]"
+                class="grid gap-3"
+                :class="{
+                    'xl:grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)]': hasGoals,
+                }"
             >
                 <DeskCard
+                    v-if="hasGoals"
                     title="Cumplimiento por analista"
                     :icon="ChartBarBig"
                     hint="Cada analista contra su propia meta del periodo. La línea marca el 100 %. El nombre abre su tablero con los mismos filtros."

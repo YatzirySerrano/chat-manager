@@ -264,3 +264,32 @@ test('filter options group the spellings typed by field managers, drop the noise
 
     expect($legacy['board']['results']['processed'])->toBe(5);
 });
+
+test('the credits breakdown fills on its own by sucursal, producto and tipo', function () {
+    $analyst = User::factory()->agent()->create();
+    $fields = fn (string $product, string $type, string $branch = 'Centro'): string => json_encode([
+        ['key' => 'sucursal', 'label' => 'Sucursal', 'value' => $branch],
+        ['key' => 'producto', 'label' => 'Producto', 'value' => $product],
+        ['key' => 'tipo', 'label' => 'Tipo', 'value' => $type],
+    ]);
+    $tagged = Contact::factory()->create();
+    $tagged->tags()->sync([Tag::factory()->create(['name' => 'Miacatlán', 'slug' => 'miacatlan', 'is_branch' => true])->id]);
+
+    ControlDeskFixtures::completed($analyst, ['approved' => 2], weekMoments(1), ['request_fields' => $fields('Grupal', 'Nuevo'), 'contact_id' => $tagged->id]);
+    ControlDeskFixtures::completed($analyst, ['rejected' => 1], weekMoments(1), ['request_fields' => $fields('GRUPAL.', 'Renovación')]);
+
+    $first = $this->actingAs($analyst)->get(route('control-desk.mine', $this->week));
+    $version = $first->viewData('page')['version'];
+    $props = $this->actingAs($analyst)->get(route('control-desk.mine', $this->week), [
+        'X-Inertia' => 'true',
+        'X-Inertia-Version' => (string) $version,
+        'X-Inertia-Partial-Component' => 'control-desk/Analyst',
+        'X-Inertia-Partial-Data' => 'breakdown',
+    ])->assertOk()->json('props.breakdown');
+
+    expect(array_column($props['by_branch'], 'label'))->toBe(['MIACATLÁN', 'CENTRO'])
+        ->and($props['by_branch'][0])->toMatchArray(['total' => 2, 'approved' => 2, 'rejected' => 0])
+        ->and($props['by_product'])->toHaveCount(1)
+        ->and($props['by_product'][0])->toMatchArray(['total' => 3, 'approved' => 2, 'rejected' => 1])
+        ->and(array_column($props['by_type'], 'total'))->toBe([2, 1]);
+});

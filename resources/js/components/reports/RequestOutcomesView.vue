@@ -12,6 +12,7 @@ import {
 } from '@lucide/vue';
 import { computed } from 'vue';
 import ChartCard from '@/components/charts/ChartCard.vue';
+import CreditBreakdown from '@/components/credits/CreditBreakdown.vue';
 import ChartDataTable from '@/components/charts/ChartDataTable.vue';
 import ChartLegend from '@/components/charts/ChartLegend.vue';
 import LineChart from '@/components/charts/LineChart.vue';
@@ -266,6 +267,8 @@ const tables = computed<Table[]>(() => [
             />
         </div>
     </section>
+
+    <CreditBreakdown :data="outcomes.breakdown ?? null" />
 
     <ChartCard
         title="¿Cuántos créditos se aprueban?"

@@ -12,7 +12,6 @@ import {
     Wallet,
 } from "@lucide/vue";
 import { computed, onMounted, ref, watch } from "vue";
-import PageHeader from "@/components/PageHeader.vue";
 import SheetDownloads from "@/components/control-desk/SheetDownloads.vue";
 import { Button } from "@/components/ui/button";
 import { index as controlDeskIndex } from "@/routes/control-desk";
@@ -269,69 +268,84 @@ const cards = computed(() => [
     <Head title="Créditos de volantes · Mesa de control" />
 
     <div class="page-shell space-y-6">
-        <PageHeader
-            help="mesa-de-control"
-            title="Créditos autorizados · Asesores volante"
-            :description="`${period.week_label} · ${period.span_label}`"
-        >
-            <template #actions>
-                <Button variant="outline" as-child>
-                    <a :href="sheetUrl" target="_blank" rel="noopener">
-                        <ExternalLink class="size-4" aria-hidden="true" />
-                        Ver hoja
-                    </a>
-                </Button>
-                <SheetDownloads
-                    :png-url="pngUrl"
-                    :pdf-url="pdfUrl"
-                    name="creditos-volantes"
-                />
-            </template>
-        </PageHeader>
-
-        <!-- Week navigation -->
-        <nav
-            class="enter-rise relative overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
-            aria-label="Semana del reporte"
+        <!-- Header: the same as the exported sheet (logo, title, week) -->
+        <header
+            class="enter-rise overflow-hidden rounded-2xl bg-[#0F2F38] text-white shadow-md"
         >
             <div
-                class="h-1.5 bg-gradient-to-r from-[#9BDD4F] via-[#80D8E8] to-[#1E6672]"
-                aria-hidden="true"
-            />
-            <div class="flex items-center justify-between gap-3 p-2.5">
-                <Button variant="ghost" size="sm" as-child>
+                class="flex flex-col gap-5 bg-gradient-to-r from-[#0F2F38] via-[#164a54] to-[#1E6672] px-5 py-5 md:flex-row md:items-center md:px-7"
+            >
+                <div
+                    class="flex shrink-0 items-center justify-center rounded-xl bg-white px-4 py-2.5 shadow-sm"
+                >
+                    <img
+                        src="/images/brand/mr-lana-logo.png"
+                        alt="Mr. Lana"
+                        class="h-12 w-auto md:h-14"
+                    />
+                </div>
+                <div class="min-w-0 flex-1">
+                    <p class="text-xs font-semibold text-[#80D8E8]">
+                        Mesa de Control
+                    </p>
+                    <h1
+                        class="mt-0.5 text-2xl leading-tight font-extrabold text-balance md:text-[1.75rem]"
+                    >
+                        Créditos autorizados
+                        <span class="text-[#9BDD4F]">asesores volante</span>
+                    </h1>
+                </div>
+                <div class="flex items-center gap-2 md:gap-3">
                     <Link
                         :href="indexRoute.url({ query: { date: period.prev } })"
+                        class="inline-flex size-9 items-center justify-center rounded-full bg-white/10 transition-colors hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-[#80D8E8] focus-visible:outline-none"
+                        aria-label="Semana anterior"
                     >
-                        <ChevronLeft class="size-4" aria-hidden="true" />
-                        Semana anterior
+                        <ChevronLeft class="size-5" aria-hidden="true" />
                     </Link>
-                </Button>
-                <div class="text-center">
-                    <span
-                        class="inline-block rounded-full bg-gradient-to-r from-[#9BDD4F] to-[#80D8E8] px-4 py-1 text-sm font-extrabold tracking-wide text-[#0F2F38] shadow-sm"
-                    >
-                        {{ period.week_label }}
-                    </span>
-                    <div class="mt-1 text-xs font-medium text-muted-foreground">
-                        {{ period.span_label }}
+                    <div class="text-center">
                         <span
-                            v-if="period.open"
-                            class="ml-1 rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300"
-                            >En curso</span
+                            class="inline-block rounded-full bg-gradient-to-r from-[#9BDD4F] to-[#80D8E8] px-5 py-1.5 text-base font-extrabold tracking-wide text-[#0F2F38]"
                         >
+                            {{ period.week_label }}
+                        </span>
+                        <div class="mt-1.5 text-xs font-medium text-white/80">
+                            {{ period.span_label }}
+                            <span
+                                v-if="period.open"
+                                class="ml-1 rounded-full bg-amber-300/20 px-2 py-0.5 font-semibold text-amber-200"
+                                >En curso</span
+                            >
+                        </div>
                     </div>
-                </div>
-                <Button variant="ghost" size="sm" as-child>
                     <Link
                         :href="indexRoute.url({ query: { date: period.next } })"
+                        class="inline-flex size-9 items-center justify-center rounded-full bg-white/10 transition-colors hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-[#80D8E8] focus-visible:outline-none"
+                        aria-label="Semana siguiente"
                     >
-                        Semana siguiente
-                        <ChevronRight class="size-4" aria-hidden="true" />
+                        <ChevronRight class="size-5" aria-hidden="true" />
                     </Link>
-                </Button>
+                </div>
             </div>
-        </nav>
+            <div
+                class="h-1.5 bg-gradient-to-r from-[#9BDD4F] to-[#80D8E8]"
+                aria-hidden="true"
+            />
+        </header>
+
+        <div class="-mt-3 flex flex-wrap items-center justify-end gap-2">
+            <Button variant="outline" as-child>
+                <a :href="sheetUrl" target="_blank" rel="noopener">
+                    <ExternalLink class="size-4" aria-hidden="true" />
+                    Ver hoja
+                </a>
+            </Button>
+            <SheetDownloads
+                :png-url="pngUrl"
+                :pdf-url="pdfUrl"
+                name="creditos-volantes"
+            />
+        </div>
 
         <template v-if="hasData">
             <!-- Summary cards -->

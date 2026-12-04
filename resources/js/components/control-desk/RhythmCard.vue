@@ -27,10 +27,11 @@ const sla = computed(() => props.times.sla_closures.value);
         <div class="grid grid-cols-2 gap-3">
             <div class="min-w-0">
                 <p
-                    class="font-display text-[1.75rem] leading-none font-bold tracking-tight whitespace-nowrap tabular-nums 2xl:text-[2rem]"
+                    class="font-display leading-none font-bold tracking-tight whitespace-nowrap tabular-nums"
                     :class="
-                        results.net_hours.value === null &&
-                        'text-lg text-muted-foreground'
+                        results.net_hours.value === null
+                            ? 'text-base text-muted-foreground'
+                            : 'text-[1.75rem] 2xl:text-[2rem]'
                     "
                 >
                     {{
@@ -46,10 +47,11 @@ const sla = computed(() => props.times.sla_closures.value);
                 title="Minutos netos ÷ procesadas: tiempo de jornada por solicitud, no el tiempo activo de revisión."
             >
                 <p
-                    class="font-display text-[1.75rem] leading-none font-bold tracking-tight whitespace-nowrap tabular-nums 2xl:text-[2rem]"
+                    class="font-display leading-none font-bold tracking-tight whitespace-nowrap tabular-nums"
                     :class="
-                        results.minutes_per_request.value === null &&
-                        'text-lg text-muted-foreground'
+                        results.minutes_per_request.value === null
+                            ? 'text-base text-muted-foreground'
+                            : 'text-[1.75rem] 2xl:text-[2rem]'
                     "
                 >
                     {{

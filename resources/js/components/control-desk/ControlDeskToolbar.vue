@@ -1,10 +1,18 @@
 <script setup lang="ts">
-import { CalendarRange, ChevronLeft, ChevronRight, X } from '@lucide/vue';
+import {
+    Building2,
+    ChevronLeft,
+    ChevronRight,
+    CircleCheck,
+    Layers,
+    MapPin,
+    Package,
+    UserRound,
+    X,
+} from '@lucide/vue';
+import type { Component } from 'vue';
 import { computed, reactive, watch } from 'vue';
-import { AppSelect } from '@/components/ui/app-select';
-import type { AppSelectOption } from '@/components/ui/app-select';
-import { DatePicker, DateRangePicker } from '@/components/ui/date-picker';
-import { Segmented } from '@/components/ui/segmented';
+import FilterPill from '@/components/credits/FilterPill.vue';
 import type {
     ControlDeskFilterOptions,
     ControlDeskFilters,
@@ -13,10 +21,10 @@ import type {
 } from '@/types';
 
 /**
- * Period and filters of a board: Día / Semana / Mes / Rango with the
- * previous and next period, a date (or range) picker, and the dimensions
- * (analyst on the team panel, department, branch, product, type and
- * outcome). Every change emits the full filter set; the page reloads only
+ * Period and filters of a board, without calendars or selects: Día / Semana /
+ * Mes / Rango as pills, the period written out between ‹ › (plus «Hoy»),
+ * quick ranges, and the dimensions as filter pills (analyst on the team
+ * panel, department, branch, product, type and outcome). Every change emits the full filter set; the page reloads only
  * the board with Inertia.
  */
 const props = withDefaults(
@@ -122,40 +130,68 @@ const stepNoun = computed(
         })[state.period],
 );
 
-function changeDate(value: string | null): void {
-    if (value) {
-        state.date = value;
-        emitChange();
-    }
+function today(): string {
+    return new Intl.DateTimeFormat('en-CA', {
+        timeZone: props.period.timezone,
+    }).format(new Date());
 }
 
-function changeRange(range: { from: string | null; to: string | null }): void {
-    if (range.from && range.to) {
-        state.from = range.from;
-        state.to = range.to;
-        emitChange();
+const isCurrent = computed(() => props.period.open);
+
+function goToday(): void {
+    if (state.period === 'range') {
+        return;
     }
+
+    state.date = today();
+    emitChange();
+}
+
+const presets = [
+    { key: '7', label: '7 días', days: 7 },
+    { key: '30', label: '30 días', days: 30 },
+    { key: '90', label: '90 días', days: 90 },
+    { key: 'year', label: 'Este año', days: 0 },
+] as const;
+
+function presetRange(days: number): { from: string; to: string } {
+    const to = today();
+
+    return {
+        from: days > 0 ? shift(to, -(days - 1)) : `${to.slice(0, 4)}-01-01`,
+        to,
+    };
+}
+
+function presetActive(days: number): boolean {
+    const range = presetRange(days);
+
+    return props.period.from === range.from && props.period.to === range.to;
+}
+
+function applyPreset(days: number): void {
+    const range = presetRange(days);
+    state.from = range.from;
+    state.to = range.to;
+    emitChange();
 }
 
 type DimensionKey =
-    | 'analyst'
-    | 'department'
-    | 'branch'
-    | 'product'
-    | 'type'
-    | 'outcome';
+    'analyst' | 'department' | 'branch' | 'product' | 'type' | 'outcome';
 
 const dimensions = computed(() => {
     const list: {
         key: DimensionKey;
         label: string;
-        options: AppSelectOption<string | number | null>[];
+        icon: Component;
+        options: { value: string | number | null; label: string }[];
     }[] = [];
 
     if (props.showAnalyst && props.options.analysts.length > 0) {
         list.push({
             key: 'analyst',
             label: 'Analista',
+            icon: UserRound,
             options: [
                 { value: null, label: 'Todas las analistas' },
                 ...props.options.analysts.map((analyst) => ({
@@ -170,6 +206,7 @@ const dimensions = computed(() => {
         list.push({
             key: 'department',
             label: 'Departamento',
+            icon: Building2,
             options: [
                 { value: null, label: 'Todos los departamentos' },
                 ...props.options.departments.map((department) => ({
@@ -185,11 +222,13 @@ const dimensions = computed(() => {
         label: string,
         all: string,
         values: string[],
+        icon: Component,
     ): void => {
         if (values.length > 0) {
             list.push({
                 key,
                 label,
+                icon,
                 options: [
                     { value: null, label: all },
                     ...values.map((value) => ({ value, label: value })),
@@ -198,14 +237,27 @@ const dimensions = computed(() => {
         }
     };
 
-    text('branch', 'Sucursal', 'Todas las sucursales', props.options.branches);
-    text('product', 'Producto', 'Todos los productos', props.options.products);
-    text('type', 'Tipo', 'Todos los tipos', props.options.types);
+    text(
+        'branch',
+        'Sucursal',
+        'Todas las sucursales',
+        props.options.branches,
+        MapPin,
+    );
+    text(
+        'product',
+        'Producto',
+        'Todos los productos',
+        props.options.products,
+        Package,
+    );
+    text('type', 'Tipo', 'Todos los tipos', props.options.types, Layers);
 
     if (props.options.outcomes.length > 0) {
         list.push({
             key: 'outcome',
             label: 'Resultado',
+            icon: CircleCheck,
             options: [
                 { value: null, label: 'Todos los resultados' },
                 ...props.options.outcomes.map((outcome) => ({
@@ -239,145 +291,152 @@ function setDimension(
         value === '' || value === false || value === true ? null : value;
     emitChange();
 }
+
+/** Labels of a dimension (without the «Todos» entry) for its pill. */
+function pillOptions(key: DimensionKey): string[] {
+    const dimension = dimensions.value.find((item) => item.key === key);
+
+    return (dimension?.options ?? [])
+        .filter((option) => option.value !== null)
+        .map((option) => option.label);
+}
+
+function pillValue(key: DimensionKey): string | undefined {
+    const dimension = dimensions.value.find((item) => item.key === key);
+    const current = state[key];
+
+    return current === null
+        ? undefined
+        : (dimension?.options.find((option) => option.value === current)
+              ?.label ?? String(current));
+}
+
+function pickPill(key: DimensionKey, label: string): void {
+    const dimension = dimensions.value.find((item) => item.key === key);
+    const option = dimension?.options.find(
+        (item) => item.value !== null && item.label === label,
+    );
+    setDimension(key, label === '' ? null : (option?.value ?? null));
+}
 </script>
 
 <template>
     <div
-        class="flex flex-col gap-2.5"
+        class="flex flex-wrap items-center gap-2"
         role="toolbar"
         aria-label="Periodo y filtros del tablero"
         data-control-desk-filters
     >
-        <div class="flex flex-wrap items-center gap-2">
-            <Segmented
-                :model-value="state.period"
-                :options="periodOptions"
-                aria-label="Tipo de periodo"
-                size="sm"
-                class="w-full sm:w-80"
-                block
-                @change="changePeriod"
-            />
-
-            <div class="flex min-w-0 items-center gap-1 max-sm:w-full">
-                <button
-                    type="button"
-                    class="inline-flex size-9 shrink-0 items-center justify-center rounded-md border bg-card text-muted-foreground shadow-(--shadow-control) outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11"
-                    :aria-label="`${stepNoun === 'semana' ? 'Semana anterior' : stepNoun === 'día' ? 'Día anterior' : stepNoun === 'mes' ? 'Mes anterior' : 'Rango anterior'}`"
-                    data-period-prev
-                    @click="step(-1)"
-                >
-                    <ChevronLeft class="size-4" aria-hidden="true" />
-                </button>
-
-                <div class="min-w-0 flex-1 sm:w-60 sm:flex-none">
-                    <DateRangePicker
-                        v-if="state.period === 'range'"
-                        :from="state.from ?? period.from"
-                        :to="state.to ?? period.to"
-                        size="sm"
-                        required
-                        aria-label="Rango de fechas (hasta 366 días)"
-                        @change="changeRange"
-                    />
-                    <DatePicker
-                        v-else
-                        :model-value="state.date ?? period.to"
-                        size="sm"
-                        required
-                        :aria-label="
-                            state.period === 'day'
-                                ? 'Día'
-                                : state.period === 'week'
-                                  ? 'Un día de la semana'
-                                  : 'Un día del mes'
-                        "
-                        @change="changeDate"
-                    />
-                </div>
-
-                <button
-                    type="button"
-                    class="inline-flex size-9 shrink-0 items-center justify-center rounded-md border bg-card text-muted-foreground shadow-(--shadow-control) outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 pointer-coarse:size-11"
-                    :aria-label="`${stepNoun === 'semana' ? 'Semana siguiente' : stepNoun === 'día' ? 'Día siguiente' : stepNoun === 'mes' ? 'Mes siguiente' : 'Rango siguiente'}`"
-                    :disabled="period.open"
-                    :title="
-                        period.open
-                            ? 'El periodo actual sigue abierto'
-                            : undefined
-                    "
-                    data-period-next
-                    @click="step(1)"
-                >
-                    <ChevronRight class="size-4" aria-hidden="true" />
-                </button>
-            </div>
-
-            <p
-                class="flex min-w-0 items-center gap-1.5 text-sm font-medium sm:ml-1"
-                data-period-label
+        <div
+            role="radiogroup"
+            aria-label="Tipo de periodo"
+            class="inline-flex h-9 shrink-0 items-center rounded-full bg-muted p-0.5"
+        >
+            <button
+                v-for="option in periodOptions"
+                :key="option.value"
+                type="button"
+                role="radio"
+                :aria-checked="state.period === option.value"
+                class="h-8 rounded-full px-3.5 text-sm font-semibold transition-colors"
+                :class="
+                    state.period === option.value
+                        ? 'bg-[#1E6672] text-white shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground'
+                "
+                @click="changePeriod(option.value)"
             >
-                <CalendarRange
-                    class="size-4 shrink-0 text-muted-foreground"
-                    aria-hidden="true"
-                />
-                <span class="min-w-0 truncate first-letter:uppercase">{{
-                    period.label
-                }}</span>
-                <span
-                    v-if="period.open"
-                    class="inline-flex shrink-0 items-center gap-1 rounded-sm bg-success-soft px-1.5 py-0.5 text-[0.6875rem] font-medium text-success-soft-foreground"
-                    title="Periodo abierto: avance al momento"
-                >
-                    <span
-                        class="live-dot size-1.5 rounded-full bg-current"
-                        aria-hidden="true"
-                    />
-                    En curso
-                </span>
-            </p>
+                {{ option.label }}
+            </button>
         </div>
 
         <div
-            v-if="dimensions.length > 0"
-            class="flex flex-wrap items-center gap-2"
+            class="inline-flex h-9 shrink-0 items-center rounded-full border bg-card"
         >
-            <div
-                v-for="dimension in dimensions"
-                :key="dimension.key"
-                class="desk-filter min-w-0 basis-[calc(50%-0.25rem)] sm:max-w-56 sm:basis-auto"
-                :data-applied="state[dimension.key] !== null || undefined"
-            >
-                <AppSelect
-                    :model-value="state[dimension.key]"
-                    :options="dimension.options"
-                    :placeholder="dimension.label"
-                    size="sm"
-                    :aria-label="dimension.label"
-                    :data-filter="dimension.key"
-                    @change="setDimension(dimension.key, $event ?? null)"
-                />
-            </div>
             <button
-                v-if="narrowed"
                 type="button"
-                class="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-10"
-                data-filter-clear
-                @click="clearAll"
+                class="grid size-9 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-[#80D8E8] focus-visible:outline-none"
+                :aria-label="`${stepNoun} anterior`"
+                data-period-prev
+                @click="step(-1)"
             >
-                <X class="size-3.5" aria-hidden="true" />
-                Limpiar filtros
+                <ChevronLeft class="size-4" aria-hidden="true" />
+            </button>
+            <span
+                class="flex min-w-36 items-center justify-center gap-1.5 px-1 text-sm font-bold text-foreground tabular-nums first-letter:uppercase"
+                aria-live="polite"
+                data-period-label
+            >
+                {{ period.label }}
+                <span
+                    v-if="period.open"
+                    class="live-dot size-2 rounded-full bg-[#7CC23A]"
+                    title="Periodo en curso: avance al momento"
+                />
+            </span>
+            <button
+                type="button"
+                class="grid size-9 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-[#80D8E8] focus-visible:outline-none disabled:pointer-events-none disabled:opacity-35"
+                :aria-label="`${stepNoun} siguiente`"
+                :disabled="period.open"
+                data-period-next
+                @click="step(1)"
+            >
+                <ChevronRight class="size-4" aria-hidden="true" />
             </button>
         </div>
+
+        <button
+            v-if="state.period !== 'range' && !isCurrent"
+            type="button"
+            class="h-9 shrink-0 rounded-full border bg-card px-3.5 text-sm font-semibold text-[#1E6672] hover:border-[#1E6672]/50 dark:text-[#80D8E8]"
+            @click="goToday"
+        >
+            Hoy
+        </button>
+        <template v-if="state.period === 'range'">
+            <button
+                v-for="preset in presets"
+                :key="preset.key"
+                type="button"
+                class="h-9 shrink-0 rounded-full border px-3.5 text-sm font-semibold transition"
+                :class="
+                    presetActive(preset.days)
+                        ? 'border-[#1E6672] bg-[#1E6672] text-white'
+                        : 'bg-card text-foreground hover:border-[#1E6672]/50'
+                "
+                :aria-pressed="presetActive(preset.days)"
+                @click="applyPreset(preset.days)"
+            >
+                {{ preset.label }}
+            </button>
+        </template>
+
+        <span
+            v-if="dimensions.length > 0"
+            class="mx-1 hidden h-6 w-px bg-border lg:block"
+            aria-hidden="true"
+        />
+
+        <FilterPill
+            v-for="dimension in dimensions"
+            :key="dimension.key"
+            :label="dimension.label"
+            :icon="dimension.icon"
+            :options="pillOptions(dimension.key)"
+            :value="pillValue(dimension.key)"
+            :data-filter="dimension.key"
+            @change="pickPill(dimension.key, $event)"
+        />
+        <button
+            v-if="narrowed"
+            type="button"
+            class="inline-flex h-9 shrink-0 items-center gap-1 rounded-full px-3 text-sm font-semibold text-muted-foreground hover:text-foreground"
+            data-filter-clear
+            @click="clearAll"
+        >
+            <X class="size-3.5" aria-hidden="true" />
+            Quitar filtros
+        </button>
     </div>
 </template>
-
-<style scoped>
-.desk-filter[data-applied] :deep(button[data-slot='select-trigger']),
-.desk-filter[data-applied] :deep(button.group\/select-trigger) {
-    border-color: color-mix(in oklch, var(--primary) 45%, var(--border));
-    background: var(--primary-soft);
-    color: var(--primary-soft-foreground);
-    font-weight: 500;
-}
-</style>

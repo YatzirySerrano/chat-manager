@@ -160,7 +160,7 @@ const findingsContext = computed(() => ({
         />
 
         <div
-            class="flex flex-col gap-3 transition-opacity duration-(--duration-base)"
+            class="grid min-w-0 grid-cols-1 gap-3 transition-opacity duration-(--duration-base)"
             :class="{ 'opacity-60': loading }"
             :aria-busy="loading"
             data-analyst-board
@@ -169,8 +169,6 @@ const findingsContext = computed(() => ({
                 :results="board.results"
                 :minutes-under-productivity="false"
             />
-
-            <CreditBreakdown :data="breakdown" />
 
             <div
                 class="grid gap-3 lg:grid-cols-2 xl:grid-cols-[minmax(0,1.95fr)_minmax(15rem,0.95fr)_minmax(17rem,1.1fr)]"
@@ -241,10 +239,10 @@ const findingsContext = computed(() => ({
             </div>
 
             <div
-                class="grid gap-3 lg:grid-cols-2 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1.05fr)_minmax(0,0.8fr)]"
+                class="grid gap-3 lg:grid-cols-2 2xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1.05fr)_minmax(0,0.8fr)]"
             >
                 <DeskCard
-                    class="lg:col-span-2 xl:col-span-1"
+                    class="lg:col-span-2 2xl:col-span-1"
                     title="Detalle diario"
                     :icon="Table2"
                     hint="Cada cifra abre las solicitudes que la integran. El total coincide con las tarjetas superiores."
@@ -272,6 +270,8 @@ const findingsContext = computed(() => ({
                     <QualityCard :quality="board.quality" :flow="board.flow" />
                 </DeskCard>
             </div>
+
+            <CreditBreakdown :data="breakdown" />
 
             <FindingsPanel
                 :findings="board.findings"

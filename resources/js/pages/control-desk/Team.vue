@@ -129,7 +129,7 @@ const hasGoals = computed(() => props.board.goal.goal > 0);
         />
 
         <div
-            class="flex flex-col gap-3 transition-opacity duration-(--duration-base)"
+            class="grid min-w-0 grid-cols-1 gap-3 transition-opacity duration-(--duration-base)"
             :class="{ 'opacity-60': loading }"
             :aria-busy="loading"
             data-team-board
@@ -143,7 +143,7 @@ const hasGoals = computed(() => props.board.goal.goal > 0);
             />
 
             <div
-                class="grid items-start gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(17rem,1fr)]"
+                class="grid gap-3 xl:grid-cols-[minmax(0,1.5fr)_minmax(17rem,1fr)]"
             >
                 <DeskCard
                     title="Comparativa entre analistas"

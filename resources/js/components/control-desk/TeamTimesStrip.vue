@@ -55,7 +55,7 @@ const chips = computed(() => [
 
 <template>
     <section
-        class="flex flex-col gap-3 rounded-xl border bg-card px-4 py-2.5 lg:flex-row lg:items-center lg:gap-6"
+        class="flex flex-col gap-3 rounded-xl border bg-card px-4 py-2.5 xl:flex-row xl:items-center xl:gap-6"
         aria-label="Tiempos y calidad del equipo"
         data-team-times
     >
@@ -81,11 +81,11 @@ const chips = computed(() => [
                 :key="chip.key"
                 class="flex min-w-0 flex-col gap-0.5 rounded-lg bg-surface-sunken px-3 py-1.5"
             >
-                <dt class="truncate text-xs text-muted-foreground">
+                <dt class="text-xs whitespace-nowrap text-muted-foreground">
                     {{ chip.label }}
                 </dt>
                 <dd
-                    class="text-[0.9375rem] font-bold tabular-nums"
+                    class="text-[0.9375rem] font-bold whitespace-nowrap tabular-nums"
                     :class="chip.missing && 'font-medium text-muted-foreground'"
                 >
                     {{ chip.value }}

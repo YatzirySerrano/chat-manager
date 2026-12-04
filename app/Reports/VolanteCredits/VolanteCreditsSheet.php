@@ -34,6 +34,7 @@ class VolanteCreditsSheet
             'branches' => array_values((array) $report['branches']),
             'sections' => array_values((array) ($report['sections'] ?? [])),
             'gestores' => ($report['segment'] ?? null) === 'gestores',
+            'activeFilters' => self::filterLabels((array) ($report['filters'] ?? [])),
             'totals' => (array) $report['totals'],
             'tagExists' => (bool) $report['tag_exists'],
             'weekLabel' => (string) $period['week_label'],
@@ -44,6 +45,26 @@ class VolanteCreditsSheet
             'mode' => $meta['mode'] ?? 'screen',
             'logo' => BoardSheet::logo(),
         ])->render();
+    }
+
+    /**
+     * The active filters as «Sucursal: ORIZABA» texts, printed under the header.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return list<string>
+     */
+    private static function filterLabels(array $filters): array
+    {
+        $names = ['branch' => 'Sucursal', 'person' => 'Quién la pidió', 'role' => 'Puesto', 'analyst' => 'Autorizó (MC)', 'tipo' => 'Tipo', 'producto' => 'Producto'];
+        $labels = [];
+
+        foreach ($names as $key => $name) {
+            if (is_string($filters[$key] ?? null) && $filters[$key] !== '') {
+                $labels[] = $name.': '.($filters[$key] === '—' ? 'Sin dato' : $filters[$key]);
+            }
+        }
+
+        return $labels;
     }
 
     /**

@@ -202,3 +202,25 @@ test('«Créditos autorizados» lists every other gestor, gerentes and subgerent
     $this->actingAs($user)->get(route('authorized-credits.sheet', ['date' => $this->anchor]))
         ->assertOk()->assertSee('PEDRO JEFE')->assertSee('LAURA MC')->assertDontSee('OSCAR IVAN');
 });
+
+test('the filters narrow the screen and the exported sheet to the same rows', function () {
+    $approved = ConversationOutcome::Approved->value;
+    $laura = User::factory()->create(['name' => 'LAURA MC']);
+    $orizaba = Tag::factory()->create(['name' => 'ORIZABA', 'slug' => 'orizaba', 'is_branch' => true]);
+    $tula = Tag::factory()->create(['name' => 'TULA', 'slug' => 'tula', 'is_branch' => true]);
+
+    credit('JUAN GESTOR', ['cliente' => 'ANA', 'tipo' => 'Nuevo', 'producto' => 'S12'], 7000, $approved, $orizaba, $this->moment)
+        ->forceFill(['closed_by_user_id' => $laura->id])->save();
+    credit('PEPE GESTOR', ['cliente' => 'LUIS', 'tipo' => 'Nuevo', 'producto' => 'S12'], 3000, $approved, $tula, $this->moment);
+
+    $service = app(VolanteCreditsReport::class);
+    $report = $service->build($service->period($this->anchor), VolanteCreditsReport::SEGMENT_GESTORES, ['analyst' => 'LAURA MC']);
+
+    expect($report['totals'])->toMatchArray(['count' => 1, 'amount' => 7000.0])
+        ->and($report['options']['branch'])->toBe(['ORIZABA', 'TULA'])
+        ->and($report['options']['analyst'])->toBe(['LAURA MC', '—']);
+
+    $this->actingAs(User::factory()->administrator()->create())
+        ->get(route('authorized-credits.sheet', ['date' => $this->anchor, 'branch' => 'TULA']))
+        ->assertOk()->assertSee('PEPE GESTOR')->assertDontSee('JUAN GESTOR')->assertSee('Sucursal: TULA');
+});

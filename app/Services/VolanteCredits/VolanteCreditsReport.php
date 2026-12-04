@@ -94,7 +94,20 @@ class VolanteCreditsReport
     /**
      * @return Report
      */
-    public function build(ControlDeskPeriod $period, string $segment = self::SEGMENT_VOLANTES): array
+    /** Filters of the report: query key => row key. */
+    public const FILTERS = [
+        'person' => 'volante',
+        'analyst' => 'analyst',
+        'branch' => 'sucursal',
+        'role' => 'role',
+        'tipo' => 'tipo',
+        'producto' => 'producto',
+    ];
+
+    /**
+     * @param  array<string, string|null>  $filters  FILTERS keys => exact value of the row
+     */
+    public function build(ControlDeskPeriod $period, string $segment = self::SEGMENT_VOLANTES, array $filters = []): array
     {
         $volantes = $segment !== self::SEGMENT_GESTORES;
         $timezone = $period->timezone;
@@ -161,6 +174,24 @@ class VolanteCreditsReport
             $rows[] = $this->row($conversation->id, (string) $conversation->id, $date, $fields, $volante, (float) ($conversation->outcome_amount ?? 0), $contactBranches, $section, $analyst);
         }
 
+        // The options come from the whole week, so a filter never hides the others.
+        $options = [];
+
+        foreach (self::FILTERS as $key => $field) {
+            $values = array_values(array_unique(array_column($rows, $field)));
+            usort($values, fn (string $a, string $b): int => [$a === self::FALLBACK, Str::lower($a)] <=> [$b === self::FALLBACK, Str::lower($b)]);
+            $options[$key] = $values;
+        }
+
+        $active = array_filter(
+            array_intersect_key($filters, self::FILTERS),
+            fn (mixed $value): bool => is_string($value) && $value !== '',
+        );
+
+        foreach ($active as $key => $value) {
+            $rows = array_values(array_filter($rows, fn (array $row): bool => $row[self::FILTERS[$key]] === $value));
+        }
+
         $rows = $this->sort($rows);
         $sections = [];
 
@@ -180,6 +211,8 @@ class VolanteCreditsReport
 
         return [
             'segment' => $volantes ? self::SEGMENT_VOLANTES : self::SEGMENT_GESTORES,
+            'filters' => (object) $active,
+            'options' => $options,
             'period' => $this->periodMeta($period),
             'tag_exists' => $volantes ? $this->tagExists() : true,
             'rows' => $rows,

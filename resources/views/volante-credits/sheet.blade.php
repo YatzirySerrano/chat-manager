@@ -58,6 +58,10 @@
         .period .open { margin-left: 4px; font-size: 10.5px; font-weight: 700; color: #FDE68A; background: rgba(252,211,77,.2); border-radius: 10px; padding: 1px 8px; }
         .head .rule { height: 6px; background: linear-gradient(90deg, var(--lime), var(--cyan)); }
 
+        .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -6px 0 16px; }
+        .filters .k { font-size: 11px; font-weight: 700; color: var(--muted); }
+        .filters .f { font-size: 11.5px; font-weight: 800; color: var(--teal); background: var(--cyan-soft); border: 1px solid var(--cyan); border-radius: 999px; padding: 3px 11px; }
+
         /* Summary chips */
         .chips { display: flex; gap: 14px; margin-bottom: 20px; }
         .chip { flex: 1; background: #fff; border: 1px solid var(--line); border-left: 6px solid var(--lime); border-radius: 12px; padding: 12px 16px; box-shadow: 0 1px 3px rgba(20,30,25,.06); }
@@ -141,6 +145,14 @@
         </div>
         <div class="rule"></div>
     </header>
+    @if (! empty($activeFilters))
+        <div class="filters">
+            <span class="k">Filtrado por</span>
+            @foreach ($activeFilters as $label)
+                <span class="f">{{ $label }}</span>
+            @endforeach
+        </div>
+    @endif
 
     @if (! empty($branches))
         <section class="chips">

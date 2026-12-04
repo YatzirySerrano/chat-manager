@@ -31,7 +31,7 @@ class VolanteCreditsController extends Controller
     {
         $this->authorizeView($request);
 
-        $report = $this->report->build($this->report->period($this->date($request)), $this->segment($request));
+        $report = $this->report->build($this->report->period($this->date($request)), $this->segment($request), $this->filters($request));
 
         return Inertia::render('volante-credits/Index', [
             'report' => $report,
@@ -45,7 +45,7 @@ class VolanteCreditsController extends Controller
     {
         $this->authorizeView($request);
 
-        $report = $this->report->build($this->report->period($this->date($request)), $this->segment($request));
+        $report = $this->report->build($this->report->period($this->date($request)), $this->segment($request), $this->filters($request));
 
         return response($sheet->render($report), 200, [
             'Content-Type' => 'text/html; charset=UTF-8',
@@ -62,7 +62,7 @@ class VolanteCreditsController extends Controller
         $this->authorizeView($request);
 
         $format = $this->format($request);
-        $report = $this->report->build($this->report->period($this->date($request)), $this->segment($request));
+        $report = $this->report->build($this->report->period($this->date($request)), $this->segment($request), $this->filters($request));
         $issuedAt = CarbonImmutable::now($this->report->timezone());
         $html = $sheet->render($report, ['folio' => VolanteCreditsSheet::folio($issuedAt), 'issued_at' => $issuedAt, 'mode' => $format]);
 
@@ -115,6 +115,22 @@ class VolanteCreditsController extends Controller
         return $request->route('segment') === VolanteCreditsReport::SEGMENT_GESTORES
             ? VolanteCreditsReport::SEGMENT_GESTORES
             : VolanteCreditsReport::SEGMENT_VOLANTES;
+    }
+
+    /**
+     * Filters of the report (exact values from its options); invalid ones are ignored.
+     *
+     * @return array<string, string>
+     */
+    private function filters(Request $request): array
+    {
+        $rules = array_fill_keys(array_keys(VolanteCreditsReport::FILTERS), ['nullable', 'string', 'max:150']);
+        $validator = Validator::make($request->query(), $rules);
+
+        return $validator->fails() ? [] : array_filter(
+            array_intersect_key($validator->validated(), $rules),
+            fn (mixed $value): bool => is_string($value) && $value !== '',
+        );
     }
 
     private function format(Request $request): string

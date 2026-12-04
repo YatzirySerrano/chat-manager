@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link } from "@inertiajs/vue3";
+import { Head, Link, router } from "@inertiajs/vue3";
 import {
     ArrowUpRight,
     ChevronLeft,
@@ -75,8 +75,12 @@ type Period = {
     next: string;
 };
 
+type FilterKey = "person" | "analyst" | "branch" | "role" | "tipo" | "producto";
+
 type Report = {
     segment: "volantes" | "gestores";
+    filters: Partial<Record<FilterKey, string>>;
+    options: Record<FilterKey, string[]>;
     period: Period;
     tag_exists: boolean;
     rows: Row[];
@@ -103,10 +107,6 @@ const gestores = computed(() => props.report.segment === "gestores");
 const routes = computed(() =>
     gestores.value ? authorizedRoutes : volanteRoutes,
 );
-const indexRoute = {
-    url: (options: { query: Record<string, string> }) =>
-        routes.value.index.url(options),
-};
 
 const period = computed(() => props.report.period);
 const hasData = computed(() => props.report.branches.length > 0);
@@ -120,18 +120,68 @@ const money = (amount: number): string => moneyFormat.format(amount);
 const number = (value: number): string =>
     new Intl.NumberFormat("es-MX").format(Math.round(value));
 
-const sheetUrl = computed(() =>
-    routes.value.sheet.url({ query: { date: period.value.from } }),
+/* ---------- Filters: the screen, the sheet, the PDF and the PNG show the same rows */
+
+const filterFields = computed<{ key: FilterKey; label: string }[]>(() => [
+    { key: "branch", label: "Sucursal" },
+    { key: "person", label: gestores.value ? "Quién la pidió" : "Gestor" },
+    ...(gestores.value
+        ? [
+              { key: "role", label: "Puesto" } as const,
+              { key: "analyst", label: "Autorizó (MC)" } as const,
+          ]
+        : []),
+    { key: "tipo", label: "Tipo" },
+    { key: "producto", label: "Producto" },
+]);
+
+const activeFilters = computed(() =>
+    Object.fromEntries(
+        Object.entries(props.report.filters ?? {}).filter(
+            ([, value]) => typeof value === "string" && value !== "",
+        ),
+    ) as Record<string, string>,
 );
+const hasFilters = computed(() => Object.keys(activeFilters.value).length > 0);
+
+function query(extra: Record<string, string> = {}): Record<string, string> {
+    return { date: period.value.from, ...activeFilters.value, ...extra };
+}
+
+function setFilter(key: FilterKey, value: string): void {
+    const next = { ...activeFilters.value };
+
+    if (value === "") {
+        delete next[key];
+    } else {
+        next[key] = value;
+    }
+
+    router.get(
+        routes.value.index.url({ query: { date: period.value.from, ...next } }),
+        undefined,
+        { preserveScroll: true, preserveState: true, replace: true },
+    );
+}
+
+function clearFilters(): void {
+    router.get(
+        routes.value.index.url({ query: { date: period.value.from } }),
+        undefined,
+        { preserveScroll: true, preserveState: true, replace: true },
+    );
+}
+
+function weekUrl(date: string): string {
+    return routes.value.index.url({ query: { ...activeFilters.value, date } });
+}
+
+const sheetUrl = computed(() => routes.value.sheet.url({ query: query() }));
 const pngUrl = computed(() =>
-    routes.value.download.url({
-        query: { date: period.value.from, format: "png" },
-    }),
+    routes.value.download.url({ query: query({ format: "png" }) }),
 );
 const pdfUrl = computed(() =>
-    routes.value.download.url({
-        query: { date: period.value.from, format: "pdf" },
-    }),
+    routes.value.download.url({ query: query({ format: "pdf" }) }),
 );
 
 const UNKNOWN = "—";
@@ -334,7 +384,7 @@ const cards = computed(() => [
                 </div>
                 <div class="flex items-center gap-2 md:gap-3">
                     <Link
-                        :href="indexRoute.url({ query: { date: period.prev } })"
+                        :href="weekUrl(period.prev)"
                         class="inline-flex size-9 items-center justify-center rounded-full bg-white/10 transition-colors hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-[#80D8E8] focus-visible:outline-none"
                         aria-label="Semana anterior"
                     >
@@ -356,7 +406,7 @@ const cards = computed(() => [
                         </div>
                     </div>
                     <Link
-                        :href="indexRoute.url({ query: { date: period.next } })"
+                        :href="weekUrl(period.next)"
                         class="inline-flex size-9 items-center justify-center rounded-full bg-white/10 transition-colors hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-[#80D8E8] focus-visible:outline-none"
                         aria-label="Semana siguiente"
                     >
@@ -369,6 +419,53 @@ const cards = computed(() => [
                 aria-hidden="true"
             />
         </header>
+
+        <!-- Filters -->
+        <section
+            class="-mt-2 flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card px-4 py-3"
+            aria-label="Filtros del reporte"
+        >
+            <label
+                v-for="field in filterFields"
+                :key="field.key"
+                class="flex min-w-[9.5rem] flex-1 flex-col gap-1 text-xs font-semibold text-muted-foreground"
+            >
+                {{ field.label }}
+                <select
+                    class="h-9 rounded-lg border border-border bg-background px-2.5 text-sm font-medium text-foreground focus-visible:ring-2 focus-visible:ring-[#80D8E8] focus-visible:outline-none"
+                    :class="
+                        activeFilters[field.key]
+                            ? 'border-[#1E6672] bg-cyan-50 dark:bg-cyan-500/10'
+                            : ''
+                    "
+                    :value="activeFilters[field.key] ?? ''"
+                    @change="
+                        setFilter(
+                            field.key,
+                            ($event.target as HTMLSelectElement).value,
+                        )
+                    "
+                >
+                    <option value="">Todos</option>
+                    <option
+                        v-for="option in report.options?.[field.key] ?? []"
+                        :key="option"
+                        :value="option"
+                    >
+                        {{ option === UNKNOWN ? "Sin dato" : option }}
+                    </option>
+                </select>
+            </label>
+            <Button
+                v-if="hasFilters"
+                variant="ghost"
+                size="sm"
+                class="h-9"
+                @click="clearFilters"
+            >
+                Quitar filtros
+            </Button>
+        </section>
 
         <div class="-mt-3 flex flex-wrap items-center justify-end gap-2">
             <Button variant="outline" as-child>
@@ -624,7 +721,11 @@ const cards = computed(() => [
                 <FileSpreadsheet class="size-6" aria-hidden="true" />
             </span>
             <h2 class="mt-4 text-lg font-semibold text-foreground">
-                Sin créditos autorizados esta semana
+                {{
+                    hasFilters
+                        ? "Ningún crédito coincide con los filtros"
+                        : "Sin créditos autorizados esta semana"
+                }}
             </h2>
             <p
                 v-if="!report.tag_exists"

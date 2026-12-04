@@ -58,9 +58,14 @@ class VolanteCreditsReport
     private const SECTIONS = [
         'volantes' => ['Gestores volante', 'Gestor volante'],
         'gestores' => ['Gestores', 'Gestor'],
-        'gerentes' => ['Gerentes', 'Gerente'],
         'subgerentes' => ['Subgerentes', 'Subgerente'],
+        'gerentes' => ['Gerentes', 'Gerente'],
+        'subgerentes_regionales' => ['Subgerentes regionales', 'Subgerente regional'],
+        'gerentes_regionales' => ['Gerentes regionales', 'Gerente regional'],
     ];
+
+    /** Sections of a higher position: the higher rank wins when a contact has several. */
+    private const RANKS = ['subgerentes' => 1, 'gerentes' => 2, 'subgerentes_regionales' => 3, 'gerentes_regionales' => 4];
 
     /** Date of the authorization: when recorded, or the completion without one. */
     private const DATE = 'COALESCE(conversations.outcome_at, conversations.completed_at)';
@@ -373,8 +378,9 @@ class VolanteCreditsReport
             foreach ($pairs as $pair) {
                 $section = self::roleSection((string) $pair->name);
 
-                // Gerente outranks subgerente when a contact carries both.
-                if ($section !== null && ($roles[(int) $pair->contact_id] ?? null) !== 'gerentes') {
+                $current = $roles[(int) $pair->contact_id] ?? null;
+
+                if ($section !== null && ($current === null || self::RANKS[$section] > self::RANKS[$current])) {
                     $roles[(int) $pair->contact_id] = $section;
                 }
             }
@@ -384,8 +390,9 @@ class VolanteCreditsReport
     }
 
     /**
-     * The section of a position etiqueta: «GERENTE», «GERENTE REGIONAL» =>
-     * gerentes; «SUB-GERENTE», «SUBGERENTE REGIONAL» => subgerentes.
+     * The section of a position etiqueta: «GERENTE» => gerentes,
+     * «SUB-GERENTE» => subgerentes, «GERENTE REGIONAL» => gerentes_regionales,
+     * «SUBGERENTE REGIONAL» => subgerentes_regionales.
      */
     public static function roleSection(string $name): ?string
     {
@@ -395,7 +402,9 @@ class VolanteCreditsReport
             return null;
         }
 
-        return str_starts_with($key, 'SUB') ? 'subgerentes' : 'gerentes';
+        $section = str_starts_with($key, 'SUB') ? 'subgerentes' : 'gerentes';
+
+        return str_contains($key, 'REGIONAL') ? $section.'_regionales' : $section;
     }
 
     /** «Sub-Gerente» => «SUBGERENTE». */
@@ -416,7 +425,7 @@ class VolanteCreditsReport
     {
         $field = $field === null ? '' : trim($field);
 
-        if (in_array($section, ['gerentes', 'subgerentes'], true) && $field !== '') {
+        if (isset(self::RANKS[$section]) && $field !== '') {
             $this->knownBranches ??= collect(BranchResolver::allTags())
                 ->mapWithKeys(fn (string $name): array => [(string) FilterOptionValue::key($name) => Str::upper($name)])
                 ->all();
@@ -443,6 +452,9 @@ class VolanteCreditsReport
     private static function product(?string $value): string
     {
         $value = $value === null ? '' : FilterOptionValue::withoutTrailingWeekday($value);
+        // Without the disbursement date typed after it: «S12. 07-12-2026» => «S12».
+        $value = (string) preg_replace('/[\s.,]*\d{1,2}[-\/]\d{1,2}[-\/]\d{2,4}\s*$/u', '', $value);
+        $value = mb_strtoupper(rtrim($value, ' .,;-'));
 
         return $value === '' ? self::FALLBACK : $value;
     }

@@ -105,6 +105,7 @@
         .pill.grey { background: var(--grey-soft); color: var(--grey); }
         tr.subtotal td { background: var(--lime-soft) !important; font-weight: 800; color: var(--green-dark); border-bottom: 2px solid var(--lime); font-size: 11.5px; letter-spacing: .3px; text-transform: uppercase; }
         tr.subtotal td.money { color: var(--green-dark); }
+        .nomoney { font-size: 10.5px; font-weight: 700; color: var(--amber); background: var(--amber-soft); border-radius: 10px; padding: 2px 8px; }
         tr.section td { background: #0F2F38 !important; color: #fff; font-weight: 900; font-size: 13px; letter-spacing: .4px; padding: 9px 14px; border-bottom: 3px solid var(--lime); }
         tr.section td small { margin-left: 10px; font-size: 11.5px; font-weight: 700; color: var(--cyan); letter-spacing: .2px; }
         table.grid td.analyst { font-weight: 700; color: var(--teal); font-size: 12px; }
@@ -215,7 +216,7 @@
                                 @if ($gestores)
                                     <td class="analyst">{{ $row['analyst'] ?? '—' }}</td>
                                 @endif
-                                <td class="num money">{{ $money((float) $row['monto']) }}</td>
+                                <td class="num money">@if ((float) $row['monto'] <= 0)<span class="nomoney">Sin monto</span>@else{{ $money((float) $row['monto']) }}@endif</td>
                             </tr>
                         @endforeach
                         <tr class="subtotal">

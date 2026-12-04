@@ -189,13 +189,13 @@ test('«Créditos autorizados» lists every other gestor, gerentes and subgerent
     $report = $service->build($service->period($this->anchor), VolanteCreditsReport::SEGMENT_GESTORES);
 
     expect($report['segment'])->toBe('gestores')
-        ->and(array_column($report['sections'], 'label'))->toBe(['Gestores', 'Gerentes', 'Subgerentes'])
+        ->and(array_column($report['sections'], 'label'))->toBe(['Gestores', 'Subgerentes', 'Gerentes'])
         ->and($report['totals'])->toMatchArray(['count' => 3, 'amount' => 12000.0])
         ->and($report['sections'][0]['branches'][0]['sucursal'])->toBe('ORIZABA')
         ->and($report['sections'][0]['branches'][0]['volantes'][0]['rows'][0])->toMatchArray(['volante' => 'JUAN GESTOR', 'role' => 'Gestor', 'analyst' => 'LAURA MC'])
-        ->and($report['sections'][1]['branches'][0]['volantes'][0]['rows'][0]['role'])->toBe('Gerente')
+        ->and($report['sections'][2]['branches'][0]['volantes'][0]['rows'][0]['role'])->toBe('Gerente')
         // GERENTE / SUB-GERENTE are a position, never a sucursal.
-        ->and($report['sections'][2]['branches'][0]['sucursal'])->toBe('—');
+        ->and($report['sections'][1]['branches'][0]['sucursal'])->toBe('—');
 
     $user = User::factory()->administrator()->create();
     $this->actingAs($user)->get(route('authorized-credits.index', ['date' => $this->anchor]))->assertOk();
@@ -233,7 +233,7 @@ test('regional gerentes and subgerentes: the credit goes to the sucursal where i
     $regional = Tag::factory()->create(['name' => 'GERENTE REGIONAL', 'slug' => 'gerente-regional']);
     $sub = Tag::factory()->create(['name' => 'SUB-GERENTE', 'slug' => 'sub-gerente']);
 
-    $placed = credit('JOSE ISRAEL', ['cliente' => 'ANA', 'sucursal' => 'Orizaba', 'tipo' => 'Nuevo', 'producto' => 'S12'], 5000, $approved, $tula, $this->moment);
+    $placed = credit('JOSE ISRAEL', ['cliente' => 'ANA', 'sucursal' => 'Orizaba', 'tipo' => 'Nuevo', 'producto' => 's12. 07-12-2026'], 5000, $approved, $tula, $this->moment);
     $placed->contact->tags()->syncWithoutDetaching([$sub->id]);
     $home = credit('JOSE ISRAEL 2', ['cliente' => 'EVA', 'tipo' => 'Nuevo', 'producto' => 'S12'], 4000, $approved, $tula, $this->moment);
     $home->contact->tags()->syncWithoutDetaching([$sub->id]);
@@ -243,7 +243,8 @@ test('regional gerentes and subgerentes: the credit goes to the sucursal where i
     $report = $service->build($service->period($this->anchor), VolanteCreditsReport::SEGMENT_GESTORES);
     $sections = collect($report['sections'])->keyBy('key');
 
-    expect($sections->keys()->all())->toBe(['gerentes', 'subgerentes'])
-        ->and($sections['gerentes']['branches'][0]['volantes'][0]['volante'])->toBe('MONICA GARCIA')
-        ->and(array_column($sections['subgerentes']['branches'], 'sucursal'))->toBe(['ORIZABA', 'TULA']);
+    expect($sections->keys()->all())->toBe(['subgerentes', 'gerentes_regionales'])
+        ->and($sections['gerentes_regionales']['branches'][0]['volantes'][0]['rows'][0])->toMatchArray(['volante' => 'MONICA GARCIA', 'role' => 'Gerente regional'])
+        ->and(array_column($sections['subgerentes']['branches'], 'sucursal'))->toBe(['ORIZABA', 'TULA'])
+        ->and($sections['subgerentes']['branches'][0]['volantes'][0]['rows'][0]['producto'])->toBe('S12');
 });

@@ -718,7 +718,15 @@ const cards = computed(() => [
                                     <td
                                         class="px-4 py-3 text-right font-bold whitespace-nowrap text-emerald-700 tabular-nums dark:text-emerald-300"
                                     >
-                                        {{ money(line.row.monto) }}
+                                        <span
+                                            v-if="line.row.monto <= 0"
+                                            class="rounded-full bg-amber-100 px-2 py-0.5 text-[0.7rem] font-semibold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300"
+                                            title="Se marcó como aprobado sin capturar el monto"
+                                            >Sin monto</span
+                                        >
+                                        <template v-else>{{
+                                            money(line.row.monto)
+                                        }}</template>
                                     </td>
                                 </tr>
                                 <tr

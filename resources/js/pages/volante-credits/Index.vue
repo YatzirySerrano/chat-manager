@@ -5,13 +5,13 @@ import {
     ChevronLeft,
     ChevronRight,
     ExternalLink,
-    FileText,
+    FileSpreadsheet,
     MapPin,
-    Receipt,
     Store,
-    UsersRound,
+    Users,
+    Wallet,
 } from "@lucide/vue";
-import { computed } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import PageHeader from "@/components/PageHeader.vue";
 import SheetDownloads from "@/components/control-desk/SheetDownloads.vue";
 import { Button } from "@/components/ui/button";
@@ -98,6 +98,8 @@ const moneyFormat = new Intl.NumberFormat("es-MX", {
     minimumFractionDigits: 2,
 });
 const money = (amount: number): string => moneyFormat.format(amount);
+const number = (value: number): string =>
+    new Intl.NumberFormat("es-MX").format(Math.round(value));
 
 const sheetUrl = computed(() =>
     sheetRoute.url({ query: { date: period.value.from } }),
@@ -111,16 +113,60 @@ const pdfUrl = computed(() =>
 
 const UNKNOWN = "—";
 
-function branchName(branch: Branch): string {
-    return branch.sucursal === UNKNOWN ? "Sin sucursal" : branch.sucursal;
-}
+/**
+ * The table: Sucursal and Gestor side by side, both merged down their rows
+ * (the gestor's subtotal row included), like the sheet the team fills by hand.
+ */
+type Line =
+    | {
+          kind: "row";
+          key: string;
+          row: Row;
+          sucursal: string;
+          branchSpan: number;
+          volante: string;
+          volanteSpan: number;
+          index: number;
+      }
+    | { kind: "subtotal"; key: string; group: VolanteGroup; sucursal: string };
 
-/** Share of the week's amount, for the bar under each sucursal. */
-function share(amount: number): number {
-    const total = props.report.totals.amount;
+const lines = computed<Line[]>(() => {
+    const out: Line[] = [];
+    let index = 0;
 
-    return total > 0 ? Math.max(2, Math.round((amount / total) * 100)) : 0;
-}
+    for (const branch of props.report.branches) {
+        const branchSpan = branch.volantes.reduce(
+            (sum, vol) => sum + vol.rows.length + 1,
+            0,
+        );
+        let firstOfBranch = true;
+
+        for (const vol of branch.volantes) {
+            vol.rows.forEach((row, position) => {
+                out.push({
+                    kind: "row",
+                    key: row.folio,
+                    row,
+                    sucursal: branch.sucursal,
+                    branchSpan: firstOfBranch ? branchSpan : 0,
+                    volante: vol.volante,
+                    volanteSpan: position === 0 ? vol.rows.length + 1 : 0,
+                    index: index++,
+                });
+                firstOfBranch = false;
+            });
+
+            out.push({
+                kind: "subtotal",
+                key: `t-${branch.sucursal}-${vol.volante}`,
+                group: vol,
+                sucursal: branch.sucursal,
+            });
+        }
+    }
+
+    return out;
+});
 
 function initials(name: string): string {
     return name
@@ -132,22 +178,91 @@ function initials(name: string): string {
         .toUpperCase();
 }
 
-/** Tipo de solicitud → badge colors. */
+/** Tipo de solicitud → badge colors, on brand with the printed sheet. */
 function tipoClass(tipo: string): string {
     const value = tipo.toLowerCase();
 
     if (value === "nuevo") {
-        return "bg-lime-100 text-lime-800 ring-lime-600/20 dark:bg-lime-400/10 dark:text-lime-300 dark:ring-lime-400/20";
+        return "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300";
     }
     if (value.startsWith("reactiv")) {
-        return "bg-cyan-100 text-cyan-800 ring-cyan-600/20 dark:bg-cyan-400/10 dark:text-cyan-300 dark:ring-cyan-400/20";
+        return "bg-cyan-100 text-cyan-700 dark:bg-cyan-500/15 dark:text-cyan-300";
     }
     if (value.startsWith("renov") || value.startsWith("refinan")) {
-        return "bg-amber-100 text-amber-800 ring-amber-600/20 dark:bg-amber-400/10 dark:text-amber-300 dark:ring-amber-400/20";
+        return "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300";
     }
 
-    return "bg-muted text-muted-foreground ring-border";
+    return "bg-slate-100 text-slate-600 dark:bg-slate-500/15 dark:text-slate-300";
 }
+
+/* A short count-up so the headline figures feel alive when the week loads. */
+function useCountUp(target: () => number) {
+    const display = ref(0);
+
+    function run() {
+        const to = target();
+        const start = performance.now();
+        const duration = 700;
+
+        function step(now: number) {
+            const t = Math.min(1, (now - start) / duration);
+            display.value = to * (1 - Math.pow(1 - t, 3));
+
+            if (t < 1) {
+                requestAnimationFrame(step);
+            } else {
+                display.value = to;
+            }
+        }
+
+        requestAnimationFrame(step);
+    }
+
+    onMounted(run);
+    watch(target, run);
+
+    return display;
+}
+
+const amountUp = useCountUp(() => props.report.totals.amount);
+const countUp = useCountUp(() => props.report.totals.count);
+const branchesUp = useCountUp(() => props.report.totals.sucursales);
+const volantesUp = useCountUp(() => props.report.totals.volantes);
+
+const cards = computed(() => [
+    {
+        label: "Monto autorizado",
+        value: money(amountUp.value),
+        icon: Wallet,
+        border: "border-l-teal-500",
+        iconClass: "text-teal-500",
+        valueClass: "text-teal-700 dark:text-teal-300",
+    },
+    {
+        label: "Créditos autorizados",
+        value: number(countUp.value),
+        icon: FileSpreadsheet,
+        border: "border-l-cyan-500",
+        iconClass: "text-cyan-500",
+        valueClass: "text-foreground",
+    },
+    {
+        label: "Sucursales",
+        value: number(branchesUp.value),
+        icon: Store,
+        border: "border-l-lime-500",
+        iconClass: "text-lime-600",
+        valueClass: "text-foreground",
+    },
+    {
+        label: "Gestores volante",
+        value: number(volantesUp.value),
+        icon: Users,
+        border: "border-l-emerald-500",
+        iconClass: "text-emerald-500",
+        valueClass: "text-foreground",
+    },
+]);
 </script>
 
 <template>
@@ -156,8 +271,8 @@ function tipoClass(tipo: string): string {
     <div class="page-shell space-y-6">
         <PageHeader
             help="mesa-de-control"
-            title="Créditos de volantes"
-            description="Créditos autorizados en la semana a los gestores con la etiqueta VOLANTE, por sucursal."
+            title="Créditos autorizados · Asesores volante"
+            :description="`${period.week_label} · ${period.span_label}`"
         >
             <template #actions>
                 <Button variant="outline" as-child>
@@ -174,342 +289,314 @@ function tipoClass(tipo: string): string {
             </template>
         </PageHeader>
 
-        <!-- Week + headline figures -->
-        <section
-            class="relative overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
+        <!-- Week navigation -->
+        <nav
+            class="enter-rise relative overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
+            aria-label="Semana del reporte"
         >
             <div
                 class="h-1.5 bg-gradient-to-r from-[#9BDD4F] via-[#80D8E8] to-[#1E6672]"
                 aria-hidden="true"
             />
-            <div
-                class="grid gap-6 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center"
-            >
-                <div class="flex items-center gap-4">
-                    <Button
-                        variant="outline"
-                        size="icon"
-                        class="size-9 rounded-full"
-                        as-child
+            <div class="flex items-center justify-between gap-3 p-2.5">
+                <Button variant="ghost" size="sm" as-child>
+                    <Link
+                        :href="indexRoute.url({ query: { date: period.prev } })"
                     >
-                        <Link
-                            :href="
-                                indexRoute.url({ query: { date: period.prev } })
-                            "
-                            aria-label="Semana anterior"
-                        >
-                            <ChevronLeft class="size-4" aria-hidden="true" />
-                        </Link>
-                    </Button>
-                    <div class="min-w-0">
-                        <div class="flex flex-wrap items-center gap-2">
-                            <span
-                                class="rounded-full bg-gradient-to-r from-[#9BDD4F] to-[#80D8E8] px-3 py-1 text-sm font-extrabold tracking-wide text-[#0F2F38]"
-                            >
-                                {{ period.week_label }}
-                            </span>
-                            <span
-                                v-if="period.open"
-                                class="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-400/10 dark:text-amber-300"
-                            >
-                                En curso · cifras al momento
-                            </span>
-                        </div>
-                        <p class="mt-1.5 text-sm text-muted-foreground">
-                            {{ period.span_label }}
-                        </p>
-                    </div>
-                    <Button
-                        variant="outline"
-                        size="icon"
-                        class="size-9 rounded-full"
-                        as-child
+                        <ChevronLeft class="size-4" aria-hidden="true" />
+                        Semana anterior
+                    </Link>
+                </Button>
+                <div class="text-center">
+                    <span
+                        class="inline-block rounded-full bg-gradient-to-r from-[#9BDD4F] to-[#80D8E8] px-4 py-1 text-sm font-extrabold tracking-wide text-[#0F2F38] shadow-sm"
                     >
-                        <Link
-                            :href="
-                                indexRoute.url({ query: { date: period.next } })
-                            "
-                            aria-label="Semana siguiente"
+                        {{ period.week_label }}
+                    </span>
+                    <div class="mt-1 text-xs font-medium text-muted-foreground">
+                        {{ period.span_label }}
+                        <span
+                            v-if="period.open"
+                            class="ml-1 rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300"
+                            >En curso</span
                         >
-                            <ChevronRight class="size-4" aria-hidden="true" />
-                        </Link>
-                    </Button>
-                </div>
-
-                <div
-                    v-if="hasData"
-                    class="flex flex-wrap items-end gap-x-8 gap-y-4"
-                >
-                    <div>
-                        <p
-                            class="text-xs font-semibold tracking-wider text-muted-foreground uppercase"
-                        >
-                            Monto autorizado
-                        </p>
-                        <p
-                            class="mt-1 text-3xl font-extrabold tracking-tight text-[#1E6672] tabular-nums dark:text-[#80D8E8]"
-                        >
-                            {{ money(report.totals.amount) }}
-                        </p>
                     </div>
-                    <dl class="flex gap-6">
-                        <div class="flex items-center gap-2.5">
-                            <span
-                                class="grid size-9 place-items-center rounded-xl bg-lime-100 text-lime-700 dark:bg-lime-400/10 dark:text-lime-300"
-                            >
-                                <Receipt class="size-4" aria-hidden="true" />
-                            </span>
-                            <div>
-                                <dt class="text-xs text-muted-foreground">
-                                    Créditos
-                                </dt>
-                                <dd
-                                    class="text-lg leading-tight font-bold tabular-nums"
-                                >
-                                    {{ report.totals.count }}
-                                </dd>
-                            </div>
-                        </div>
-                        <div class="flex items-center gap-2.5">
-                            <span
-                                class="grid size-9 place-items-center rounded-xl bg-cyan-100 text-cyan-700 dark:bg-cyan-400/10 dark:text-cyan-300"
-                            >
-                                <Store class="size-4" aria-hidden="true" />
-                            </span>
-                            <div>
-                                <dt class="text-xs text-muted-foreground">
-                                    Sucursales
-                                </dt>
-                                <dd
-                                    class="text-lg leading-tight font-bold tabular-nums"
-                                >
-                                    {{ report.totals.sucursales }}
-                                </dd>
-                            </div>
-                        </div>
-                        <div class="flex items-center gap-2.5">
-                            <span
-                                class="grid size-9 place-items-center rounded-xl bg-teal-100 text-teal-700 dark:bg-teal-400/10 dark:text-teal-300"
-                            >
-                                <UsersRound class="size-4" aria-hidden="true" />
-                            </span>
-                            <div>
-                                <dt class="text-xs text-muted-foreground">
-                                    Gestores
-                                </dt>
-                                <dd
-                                    class="text-lg leading-tight font-bold tabular-nums"
-                                >
-                                    {{ report.totals.volantes }}
-                                </dd>
-                            </div>
-                        </div>
-                    </dl>
                 </div>
+                <Button variant="ghost" size="sm" as-child>
+                    <Link
+                        :href="indexRoute.url({ query: { date: period.next } })"
+                    >
+                        Semana siguiente
+                        <ChevronRight class="size-4" aria-hidden="true" />
+                    </Link>
+                </Button>
             </div>
-        </section>
+        </nav>
 
-        <!-- One card per sucursal, gestores inside -->
         <template v-if="hasData">
-            <section
-                v-for="branch in report.branches"
-                :key="branch.sucursal"
-                class="overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
-            >
-                <header class="border-b border-border px-5 py-4 sm:px-6">
+            <!-- Summary cards -->
+            <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <div
+                    v-for="(card, index) in cards"
+                    :key="card.label"
+                    class="enter-rise rounded-xl border border-l-4 border-border bg-card p-4 shadow-sm transition-transform hover:-translate-y-0.5"
+                    :class="card.border"
+                    :style="{ animationDelay: `${index * 60}ms` }"
+                >
                     <div
-                        class="flex flex-wrap items-center justify-between gap-3"
+                        class="flex items-center gap-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase"
                     >
-                        <div class="flex items-center gap-3">
-                            <span
-                                class="grid size-10 place-items-center rounded-xl shadow-sm"
-                                :class="
-                                    branch.sucursal === UNKNOWN
-                                        ? 'bg-muted text-muted-foreground'
-                                        : 'bg-[#1E6672] text-white'
-                                "
-                            >
-                                <MapPin class="size-5" aria-hidden="true" />
-                            </span>
-                            <div>
-                                <p
-                                    class="text-[0.7rem] font-semibold tracking-wider text-muted-foreground uppercase"
-                                >
-                                    Sucursal
-                                </p>
-                                <h2
-                                    class="text-lg leading-tight font-extrabold tracking-tight text-foreground"
-                                >
-                                    {{ branchName(branch) }}
-                                </h2>
-                            </div>
-                        </div>
-                        <div class="text-right">
-                            <p
-                                class="text-xl font-extrabold text-[#1E6672] tabular-nums dark:text-[#80D8E8]"
-                            >
-                                {{ money(branch.amount) }}
-                            </p>
-                            <p class="text-xs text-muted-foreground">
-                                {{ branch.count }}
-                                {{
-                                    branch.count === 1 ? "crédito" : "créditos"
-                                }}
-                                · {{ share(branch.amount) }}% de la semana
-                            </p>
-                        </div>
-                    </div>
-                    <div
-                        class="mt-3 h-1.5 overflow-hidden rounded-full bg-muted"
-                        aria-hidden="true"
-                    >
-                        <div
-                            class="h-full rounded-full bg-gradient-to-r from-[#9BDD4F] to-[#80D8E8]"
-                            :style="{ width: `${share(branch.amount)}%` }"
+                        <component
+                            :is="card.icon"
+                            class="size-4"
+                            :class="card.iconClass"
+                            aria-hidden="true"
                         />
+                        {{ card.label }}
                     </div>
-                </header>
-
-                <div class="divide-y divide-border">
                     <div
-                        v-for="vol in branch.volantes"
-                        :key="vol.volante"
-                        class="px-5 py-4 sm:px-6"
+                        class="mt-1 text-2xl font-bold tabular-nums"
+                        :class="card.valueClass"
                     >
-                        <div
-                            class="mb-2 flex flex-wrap items-center justify-between gap-2"
-                        >
-                            <div class="flex items-center gap-2.5">
-                                <span
-                                    class="grid size-8 place-items-center rounded-full bg-gradient-to-br from-[#9BDD4F] to-[#80D8E8] text-xs font-bold text-[#0F2F38]"
-                                    aria-hidden="true"
-                                >
-                                    {{ initials(vol.volante) }}
-                                </span>
-                                <div>
-                                    <p
-                                        class="text-sm leading-tight font-bold text-foreground"
-                                    >
-                                        {{ vol.volante }}
-                                    </p>
-                                    <p class="text-xs text-muted-foreground">
-                                        Gestor volante · {{ vol.count }}
-                                        {{
-                                            vol.count === 1
-                                                ? "crédito"
-                                                : "créditos"
-                                        }}
-                                    </p>
-                                </div>
-                            </div>
-                            <p
-                                class="text-sm font-bold text-foreground tabular-nums"
-                            >
-                                {{ money(vol.amount) }}
-                            </p>
-                        </div>
-
-                        <ul class="space-y-1.5">
-                            <li v-for="row in vol.rows" :key="row.folio">
-                                <Link
-                                    :href="row.url"
-                                    class="group grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 rounded-xl border border-transparent bg-muted/40 px-4 py-2.5 transition-colors hover:border-[#80D8E8] hover:bg-cyan-50/60 focus-visible:border-[#80D8E8] focus-visible:outline-none sm:grid-cols-[6.5rem_minmax(0,1fr)_8.5rem_5rem_8rem] dark:hover:bg-cyan-400/5"
-                                    :title="`Abrir la conversación de ${row.cliente}`"
-                                >
-                                    <span
-                                        class="order-3 text-xs text-muted-foreground tabular-nums sm:order-none sm:text-sm"
-                                    >
-                                        {{ row.date }}
-                                    </span>
-                                    <span
-                                        class="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-foreground"
-                                    >
-                                        <span
-                                            class="truncate group-hover:text-[#1E6672] group-hover:underline dark:group-hover:text-[#80D8E8]"
-                                        >
-                                            {{ row.cliente }}
-                                        </span>
-                                        <ArrowUpRight
-                                            class="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100"
-                                            aria-hidden="true"
-                                        />
-                                    </span>
-                                    <span class="order-4 sm:order-none">
-                                        <span
-                                            class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset"
-                                            :class="tipoClass(row.tipo)"
-                                        >
-                                            {{ row.tipo }}
-                                        </span>
-                                    </span>
-                                    <span
-                                        class="order-5 hidden text-xs font-bold text-muted-foreground sm:order-none sm:inline"
-                                    >
-                                        {{ row.producto }}
-                                    </span>
-                                    <span
-                                        class="order-2 text-right text-sm font-bold text-foreground tabular-nums sm:order-none"
-                                    >
-                                        {{ money(row.monto) }}
-                                    </span>
-                                </Link>
-                            </li>
-                        </ul>
+                        {{ card.value }}
                     </div>
                 </div>
             </section>
 
-            <!-- Grand total -->
+            <!-- The table -->
             <section
-                class="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#1E6672] px-6 py-4 text-white shadow-sm"
+                class="enter-rise overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
+                style="animation-delay: 160ms"
             >
-                <div class="flex items-center gap-3">
-                    <FileText class="size-5 opacity-80" aria-hidden="true" />
-                    <div>
-                        <p class="text-sm font-semibold">
-                            Total autorizado · {{ period.week_label }}
-                        </p>
-                        <p class="text-xs opacity-80">
-                            {{ report.totals.count }} créditos ·
-                            {{ report.totals.sucursales }} sucursales ·
-                            {{ report.totals.volantes }} gestores
-                        </p>
-                    </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full min-w-[920px] text-sm">
+                        <thead>
+                            <tr
+                                class="bg-gradient-to-r from-teal-700 to-[#1E6672] text-left text-[0.7rem] font-semibold tracking-wide text-white uppercase"
+                            >
+                                <th class="px-4 py-3">Sucursal</th>
+                                <th class="px-4 py-3">Gestor</th>
+                                <th class="px-4 py-3">Fecha</th>
+                                <th class="px-4 py-3">Cliente</th>
+                                <th class="px-4 py-3">Tipo</th>
+                                <th class="px-4 py-3">Producto</th>
+                                <th class="px-4 py-3 text-right">Monto</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <template v-for="line in lines" :key="line.key">
+                                <tr
+                                    v-if="line.kind === 'row'"
+                                    class="row-in group/row border-b border-border/60 transition-colors hover:bg-cyan-50/70 dark:hover:bg-cyan-500/5"
+                                    :style="{
+                                        animationDelay: `${200 + line.index * 40}ms`,
+                                    }"
+                                >
+                                    <td
+                                        v-if="line.branchSpan"
+                                        :rowspan="line.branchSpan"
+                                        class="border-r border-border/60 bg-cyan-50/60 px-4 py-3 align-middle dark:bg-cyan-500/5"
+                                    >
+                                        <span
+                                            class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-extrabold tracking-wide uppercase"
+                                            :class="
+                                                line.sucursal === UNKNOWN
+                                                    ? 'bg-muted text-muted-foreground'
+                                                    : 'bg-cyan-100 text-cyan-800 dark:bg-cyan-500/15 dark:text-cyan-300'
+                                            "
+                                        >
+                                            <MapPin
+                                                class="size-3.5"
+                                                aria-hidden="true"
+                                            />
+                                            {{
+                                                line.sucursal === UNKNOWN
+                                                    ? "Sin sucursal"
+                                                    : line.sucursal
+                                            }}
+                                        </span>
+                                    </td>
+                                    <td
+                                        v-if="line.volanteSpan"
+                                        :rowspan="line.volanteSpan"
+                                        class="border-r border-border/60 px-4 py-3 align-middle"
+                                    >
+                                        <div class="flex items-center gap-2.5">
+                                            <span
+                                                class="grid size-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#9BDD4F] to-[#80D8E8] text-[0.7rem] font-bold text-[#0F2F38] shadow-sm"
+                                                aria-hidden="true"
+                                            >
+                                                {{ initials(line.volante) }}
+                                            </span>
+                                            <span class="leading-tight">
+                                                <span
+                                                    class="block text-sm font-bold text-foreground"
+                                                >
+                                                    {{ line.volante }}
+                                                </span>
+                                                <span
+                                                    class="text-[0.7rem] font-medium text-muted-foreground"
+                                                    >Gestor volante</span
+                                                >
+                                            </span>
+                                        </div>
+                                    </td>
+                                    <td
+                                        class="px-4 py-3 font-medium whitespace-nowrap text-muted-foreground tabular-nums"
+                                    >
+                                        {{ line.row.date }}
+                                    </td>
+                                    <td class="px-4 py-3">
+                                        <span
+                                            class="mr-1.5 text-[0.7rem] font-semibold tracking-wide text-muted-foreground uppercase"
+                                            >Cliente:</span
+                                        >
+                                        <Link
+                                            :href="line.row.url"
+                                            class="group inline-flex items-center gap-1 font-semibold text-foreground hover:text-teal-700 hover:underline dark:hover:text-teal-300"
+                                            :title="`Abrir la conversación de ${line.row.cliente}`"
+                                        >
+                                            {{ line.row.cliente }}
+                                            <ArrowUpRight
+                                                class="size-3.5 shrink-0 text-teal-600 opacity-40 transition-opacity group-hover:opacity-100"
+                                                aria-hidden="true"
+                                            />
+                                        </Link>
+                                    </td>
+                                    <td class="px-4 py-3">
+                                        <span
+                                            class="inline-block rounded-full px-2.5 py-0.5 text-[0.7rem] font-semibold whitespace-nowrap"
+                                            :class="tipoClass(line.row.tipo)"
+                                        >
+                                            {{ line.row.tipo }}
+                                        </span>
+                                    </td>
+                                    <td class="px-4 py-3">
+                                        <span
+                                            class="inline-block rounded-md bg-slate-100 px-2 py-0.5 text-[0.7rem] font-bold whitespace-nowrap text-slate-600 dark:bg-slate-500/15 dark:text-slate-300"
+                                        >
+                                            {{ line.row.producto }}
+                                        </span>
+                                    </td>
+                                    <td
+                                        class="px-4 py-3 text-right font-bold whitespace-nowrap text-emerald-700 tabular-nums dark:text-emerald-300"
+                                    >
+                                        {{ money(line.row.monto) }}
+                                    </td>
+                                </tr>
+                                <tr
+                                    v-else
+                                    class="border-b-2 border-lime-300/70 bg-lime-50 text-emerald-800 dark:border-lime-500/20 dark:bg-lime-500/10 dark:text-emerald-300"
+                                >
+                                    <td
+                                        colspan="4"
+                                        class="px-4 py-2 text-xs font-bold tracking-wide uppercase"
+                                    >
+                                        Subtotal · {{ line.group.count }}
+                                        {{
+                                            line.group.count === 1
+                                                ? "crédito"
+                                                : "créditos"
+                                        }}
+                                    </td>
+                                    <td
+                                        class="px-4 py-2 text-right font-extrabold whitespace-nowrap tabular-nums"
+                                    >
+                                        {{ money(line.group.amount) }}
+                                    </td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
                 </div>
-                <p class="text-2xl font-extrabold tracking-tight tabular-nums">
-                    {{ money(report.totals.amount) }}
-                </p>
+            </section>
+
+            <!-- Grand total -->
+            <section class="flex justify-end">
+                <div
+                    class="enter-rise flex items-baseline gap-4 rounded-2xl bg-gradient-to-r from-teal-700 to-[#114b55] px-6 py-3.5 text-white shadow-md"
+                    style="animation-delay: 240ms"
+                >
+                    <span
+                        class="text-xs font-semibold tracking-wide uppercase opacity-90"
+                    >
+                        Total autorizado · {{ period.week_label }}
+                    </span>
+                    <span class="text-2xl font-extrabold tabular-nums">
+                        {{ money(amountUp) }}
+                    </span>
+                </div>
             </section>
         </template>
 
         <!-- Empty state -->
         <section
             v-else
-            class="rounded-2xl border border-dashed border-border bg-card px-6 py-14 text-center"
+            class="enter-rise rounded-2xl border border-dashed border-border bg-card px-6 py-14 text-center"
         >
             <span
                 class="mx-auto grid size-12 place-items-center rounded-2xl bg-gradient-to-br from-[#9BDD4F] to-[#80D8E8] text-[#0F2F38]"
             >
-                <Receipt class="size-6" aria-hidden="true" />
+                <FileSpreadsheet class="size-6" aria-hidden="true" />
             </span>
-            <h2 class="mt-4 text-base font-bold text-foreground">
-                Sin créditos autorizados en
-                {{ period.week_label.toLowerCase() }}
+            <h2 class="mt-4 text-lg font-semibold text-foreground">
+                Sin créditos autorizados esta semana
             </h2>
             <p
                 v-if="!report.tag_exists"
-                class="mx-auto mt-1 max-w-md text-sm text-muted-foreground"
+                class="mx-auto mt-2 max-w-md text-sm text-muted-foreground"
             >
-                Aún no existe la etiqueta VOLANTE. Créala en «Etiquetas» y
-                asígnala a cada gestor junto con la etiqueta de su sucursal.
+                Aún no existe la etiqueta
+                <strong class="text-foreground">VOLANTE</strong>. Créala en
+                «Etiquetas» y asígnala a cada gestor junto con la etiqueta de su
+                sucursal.
             </p>
             <p
                 v-else
-                class="mx-auto mt-1 max-w-md text-sm text-muted-foreground"
+                class="mx-auto mt-2 max-w-md text-sm text-muted-foreground"
             >
-                No hay créditos autorizados a gestores volante
-                {{ period.span_label.toLowerCase() }}.
+                No hay créditos autorizados a gestores volante en
+                {{ period.week_label }} ({{ period.span_label }}).
             </p>
         </section>
     </div>
 </template>
+
+<style scoped>
+@keyframes enter-rise {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes row-in {
+    from {
+        opacity: 0;
+        transform: translateX(-6px);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+.enter-rise {
+    animation: enter-rise 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.row-in {
+    animation: row-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .enter-rise,
+    .row-in {
+        animation: none;
+    }
+}
+</style>

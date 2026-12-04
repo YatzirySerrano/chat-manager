@@ -80,6 +80,8 @@ const emit = defineEmits<{
         payload: {
             outcome: ConversationOutcomeValue | null;
             outcome_amount: string | null;
+            /** «¿Tuvo retro?» (complete mode): times it went back to the field manager. */
+            feedback_count?: number;
         },
     ];
     notRequest: [];
@@ -133,9 +135,22 @@ const request = useHttp<
     Record<string, never>,
     {
         suggestion: ConversationOutcomeSuggestion | null;
+        feedback?: { confirmed: number | null };
     }
 >({});
 
+/*
+ * «¿Tuvo retro?»: whether the request had to be reworked (the credit did
+ * not pass and was sent again, analysis issues…) and how many times. Only
+ * this confirmation counts as retro; «Necesita información» does not.
+ * Starts at «No» (or what was confirmed before, if it was reopened).
+ */
+const feedbackCount = ref(0);
+const feedbackChoices = [1, 2, 3, 4, 5];
+
+function setFeedback(value: number): void {
+    feedbackCount.value = Math.max(0, Math.min(50, Math.round(value)));
+}
 
 function apply(value: Choice, money: string | null): void {
     choice.value = value;
@@ -156,6 +171,10 @@ async function loadSuggestion(): Promise<void> {
         }
 
         suggestion.value = result.suggestion;
+
+        if (result.feedback) {
+            setFeedback(result.feedback.confirmed ?? 0);
+        }
 
         // Correcting a recorded result: the suggestion is only a hint.
         if (
@@ -182,6 +201,7 @@ watch(
         touched.value = false;
         amountError.value = undefined;
         quickAmount.value = '';
+        feedbackCount.value = 0;
         apply(props.current?.value ?? 'none', props.current?.amount ?? null);
         void loadSuggestion();
     },
@@ -307,6 +327,7 @@ function complete(value: Choice): void {
     emit('confirm', {
         outcome: value === 'none' ? null : value,
         outcome_amount: money,
+        feedback_count: feedbackCount.value,
     });
 }
 
@@ -422,6 +443,75 @@ function submit(): void {
                         Marcar «No es solicitud»
                     </Button>
                 </div>
+
+                <fieldset
+                    v-if="mode === 'complete' && !blocked"
+                    class="grid gap-2 rounded-lg border bg-muted/40 p-3"
+                    data-feedback-confirm
+                >
+                    <legend
+                        class="flex w-full items-center justify-between gap-2 px-1 text-sm font-semibold"
+                    >
+                        ¿Tuvo retro?
+                    </legend>
+                    <p class="text-xs text-muted-foreground">
+                        Si la solicitud se tuvo que volver a trabajar (no pasó
+                        el crédito y la volvieron a mandar, temas de
+                        análisis…). Marcar «Necesita información» no cuenta.
+                        Confírmalo antes de elegir el resultado.
+                    </p>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <button
+                            type="button"
+                            class="h-8 rounded-full border px-3.5 text-sm font-semibold transition"
+                            :class="
+                                feedbackCount === 0
+                                    ? 'border-success bg-success text-white'
+                                    : 'bg-card hover:bg-accent'
+                            "
+                            :aria-pressed="feedbackCount === 0"
+                            :disabled="processing"
+                            data-feedback-option="0"
+                            @click="setFeedback(0)"
+                        >
+                            No, a la primera
+                        </button>
+                        <span
+                            class="ml-1 text-xs font-medium text-muted-foreground"
+                            >Sí, cuántas:</span
+                        >
+                        <button
+                            v-for="value in feedbackChoices"
+                            :key="value"
+                            type="button"
+                            class="size-8 rounded-full border text-sm font-semibold tabular-nums transition"
+                            :class="
+                                feedbackCount === value
+                                    ? 'border-warning bg-warning text-white'
+                                    : 'bg-card hover:bg-accent'
+                            "
+                            :aria-pressed="feedbackCount === value"
+                            :aria-label="`${value} ${value === 1 ? 'retro' : 'retros'}`"
+                            :disabled="processing"
+                            :data-feedback-option="value"
+                            @click="setFeedback(value)"
+                        >
+                            {{ value }}
+                        </button>
+                        <Input
+                            type="number"
+                            min="0"
+                            max="50"
+                            inputmode="numeric"
+                            class="h-8 w-20"
+                            aria-label="Número de retros"
+                            :model-value="feedbackCount"
+                            :disabled="processing"
+                            data-feedback-input
+                            @update:model-value="setFeedback(Number($event) || 0)"
+                        />
+                    </div>
+                </fieldset>
 
                 <div
                     v-if="mode === 'complete' && !blocked"

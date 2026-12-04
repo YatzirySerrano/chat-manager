@@ -58,7 +58,7 @@ const help: ModuleHelp = {
         {
             name: 'FPY y retroalimentación',
             description:
-                'FPY (calidad a la primera): procesadas que nunca regresaron al gestor por falta de datos ÷ procesadas. Con retro: las que regresaron al menos una vez («Necesita información» o «Registrar retroalimentación»), clasificadas en 1, 2, 3 o más retros. El filtro «Calidad» muestra solo unas u otras.',
+                'FPY (calidad a la primera): procesadas sin retro ÷ procesadas. La retro la confirma la analista al completar la solicitud («¿Tuvo retro?» y cuántas): cuando se tuvo que volver a trabajar (no pasó el crédito y la volvieron a mandar, análisis…). Marcar «Necesita información» no cuenta como retro. Se clasifican en 1, 2, 3 o más retros; el filtro «Calidad» muestra solo unas u otras.',
         },
         {
             name: 'Takt Time',

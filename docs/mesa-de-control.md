@@ -89,24 +89,19 @@ Equipo: todo se suma (numeradores y denominadores) y luego se divide. Nunca se
 promedian porcentajes ni productividades individuales.
 
 **Retroalimentación (retro)** (`App\Services\ControlDesk\RequestFeedback`):
-cada vez que la solicitud regresó al gestor porque le faltaba un dato. Se cuenta
-sola: cada evento `readiness_reverted` («Necesita información») más cada retro
-registrada a mano («Registrar retroalimentación», `request_reprocesses`:
-`conversation_id`, `cause`, `note`, `user_id`, `created_at`). Toda procesada cae
-en una clase: calidad a la primera (0), 1, 2, 3 o más retros. Filtro `quality`:
-`first_pass`, `feedback` (cualquier retro), `feedback_1`, `feedback_2`,
-`feedback_3_plus`; los mismos valores sirven de `metric` en el detalle. En la API
-`reprocess_pct` y `reprocesses` se conservan como nombres anteriores de
-`feedback_pct` y `feedback`.
-
-**Conteo automático**: la ventana de «Solicitud completada» no pregunta por
-retros; se cuentan solas. La columna `conversations.feedback_confirmed` existe
-(nula) y, si algún día se llena, manda sobre el conteo automático.
+la solicitud se tuvo que volver a trabajar (no pasó el crédito y la volvieron a
+mandar, temas de análisis…). Solo cuenta lo que confirma la analista al
+completarla: la ventana «Solicitud completada» pregunta «¿Tuvo retro?» (No / 1–5
+/ número) y se guarda en `conversations.feedback_confirmed`; sin confirmar = 0.
+Marcar «Necesita información» **no** es retro. Toda procesada cae en una clase:
+calidad a la primera (0), 1, 2, 3 o más retros. Filtro `quality`: `first_pass`,
+`feedback` (cualquier retro), `feedback_1`, `feedback_2`, `feedback_3_plus`; los
+mismos valores sirven de `metric` en el detalle. En la API `reprocess_pct` y
+`reprocesses` se conservan como nombres anteriores de `feedback_pct` y `feedback`.
 
 **«Necesita información» se queda con la analista**: una solicitud en atención
 ya no regresa a Pendientes; sigue en «Mías» (sello `awaiting_info_at`) y, cuando
-el gestor escribe, vuelve sola a «Lista» con la misma analista. La retro se cuenta
-igual (evento `readiness_reverted`).
+el gestor escribe, vuelve sola a «Lista» con la misma analista.
 
 **Sin datos básicos no es solicitud** (`RequestCompleteness`): en los
 departamentos de Mesa de Control no se puede marcar «Solicitud completada» si

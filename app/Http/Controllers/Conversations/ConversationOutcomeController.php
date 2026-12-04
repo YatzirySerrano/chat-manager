@@ -41,6 +41,8 @@ class ConversationOutcomeController extends ConversationOperationController
         return response()->json([
             'suggestion' => $suggestions->for($conversation),
             'options' => ConversationOutcome::options(),
+            // «¿Tuvo retro?»: what was confirmed before (a reopened request), null otherwise.
+            'feedback' => ['confirmed' => $conversation->feedback_confirmed],
         ]);
     }
 

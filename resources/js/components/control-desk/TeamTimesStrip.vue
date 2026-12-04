@@ -95,7 +95,7 @@ const feedbackLinks = computed(() => [
                 Tiempos y calidad
             </h2>
             <InfoTip
-                text="Lead Time: de la recepción a la resolución, con esperas. Atención activa: minutos dedicados a cada expediente. Cola: de que está lista a que se toma. P90: el 90 % se resolvió en ese tiempo o menos. Con retro: procesadas que regresaron al gestor por falta de datos."
+                text="Lead Time: de la recepción a la resolución, con esperas. Atención activa: minutos dedicados a cada expediente. Cola: de que está lista a que se toma. P90: el 90 % se resolvió en ese tiempo o menos. Con retro: procesadas que se tuvieron que volver a trabajar, según lo confirmado al completarlas."
                 label="Acerca de tiempos y calidad"
             />
         </div>

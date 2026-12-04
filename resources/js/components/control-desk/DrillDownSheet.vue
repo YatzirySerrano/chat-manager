@@ -288,7 +288,7 @@ function stamp(value: string | null): string {
                                     <th
                                         scope="col"
                                         class="px-3 py-2 pr-5 text-right font-medium"
-                                        title="Retroalimentación: veces que regresó al gestor por falta de datos"
+                                        title="Retroalimentación confirmada al completar: veces que se tuvo que volver a trabajar"
                                     >
                                         Retros
                                     </th>

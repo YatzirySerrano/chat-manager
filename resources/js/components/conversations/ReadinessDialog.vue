@@ -257,8 +257,8 @@ function post(
                 <DialogHeader>
                     <DialogTitle>Marcar que necesita información</DialogTitle>
                     <DialogDescription>
-                        La solicitud quedará como «Necesita información» y
-                        cuenta como una retro. Si la estás atendiendo, se queda
+                        La solicitud quedará como «Necesita información» (no
+                        cuenta como retro). Si la estás atendiendo, se queda
                         contigo en «Mías» y vuelve a «Lista» cuando el gestor
                         mande lo que falta.
                     </DialogDescription>

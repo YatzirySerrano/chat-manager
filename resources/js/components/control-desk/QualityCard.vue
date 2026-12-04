@@ -57,7 +57,7 @@ const linkClass =
                 >
                     FPY
                     <InfoTip
-                        text="Calidad a la primera: procesadas que nunca regresaron al gestor por falta de datos ÷ procesadas."
+                        text="Calidad a la primera: procesadas sin retro confirmada al completarlas ÷ procesadas."
                         label="Acerca de FPY"
                     />
                 </p>
@@ -82,7 +82,7 @@ const linkClass =
                 >
                     Con retro
                     <InfoTip
-                        text="Procesadas que regresaron al gestor al menos una vez porque les faltaba un dato («Necesita información» o retro registrada)."
+                        text="Procesadas que se tuvieron que volver a trabajar (no pasó el crédito y la volvieron a mandar, análisis…), según confirmó la analista al completarlas. «Necesita información» no cuenta."
                         label="Acerca de retroalimentación"
                     />
                 </p>

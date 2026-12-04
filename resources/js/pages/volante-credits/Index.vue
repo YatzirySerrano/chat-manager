@@ -2,16 +2,22 @@
 import { Head, Link, router } from "@inertiajs/vue3";
 import {
     ArrowUpRight,
+    BadgeCheck,
     ChevronLeft,
     ChevronRight,
     ExternalLink,
     FileSpreadsheet,
     MapPin,
+    Package,
     Store,
+    Tags,
+    UserCheck,
     Users,
     Wallet,
 } from "@lucide/vue";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import type { Component } from "vue";
+import FilterPill from "@/components/credits/FilterPill.vue";
 import SheetDownloads from "@/components/control-desk/SheetDownloads.vue";
 import { Button } from "@/components/ui/button";
 import { index as controlDeskIndex } from "@/routes/control-desk";
@@ -138,17 +144,23 @@ const number = (value: number): string =>
 
 /* ---------- Filters: the screen, the sheet, the PDF and the PNG show the same rows */
 
-const filterFields = computed<{ key: FilterKey; label: string }[]>(() => [
-    { key: "branch", label: "Sucursal" },
-    { key: "person", label: gestores.value ? "Quién la pidió" : "Gestor" },
+const filterFields = computed<
+    { key: FilterKey; label: string; icon: Component }[]
+>(() => [
+    { key: "branch", label: "Sucursal", icon: MapPin },
+    {
+        key: "person",
+        label: gestores.value ? "Quién la pidió" : "Gestor",
+        icon: Users,
+    },
     ...(gestores.value
         ? [
-              { key: "role", label: "Puesto" } as const,
-              { key: "analyst", label: "Autorizó (MC)" } as const,
+              { key: "role" as const, label: "Puesto", icon: BadgeCheck },
+              { key: "analyst" as const, label: "Autorizó", icon: UserCheck },
           ]
         : []),
-    { key: "tipo", label: "Tipo" },
-    { key: "producto", label: "Producto" },
+    { key: "tipo", label: "Tipo", icon: Tags },
+    { key: "producto", label: "Producto", icon: Package },
 ]);
 
 const activeFilters = computed(() =>
@@ -473,49 +485,27 @@ const cards = computed(() => [
 
         <!-- Filters -->
         <section
-            class="-mt-2 flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card px-4 py-3"
+            class="-mt-2 flex flex-wrap items-center gap-2"
             aria-label="Filtros del reporte"
         >
-            <label
+            <FilterPill
                 v-for="field in filterFields"
                 :key="field.key"
-                class="flex min-w-[9.5rem] flex-1 flex-col gap-1 text-xs font-semibold text-muted-foreground"
-            >
-                {{ field.label }}
-                <select
-                    class="h-9 rounded-lg border border-border bg-background px-2.5 text-sm font-medium text-foreground focus-visible:ring-2 focus-visible:ring-[#80D8E8] focus-visible:outline-none"
-                    :class="
-                        activeFilters[field.key]
-                            ? 'border-[#1E6672] bg-cyan-50 dark:bg-cyan-500/10'
-                            : ''
-                    "
-                    :value="activeFilters[field.key] ?? ''"
-                    @change="
-                        setFilter(
-                            field.key,
-                            ($event.target as HTMLSelectElement).value,
-                        )
-                    "
-                >
-                    <option value="">Todos</option>
-                    <option
-                        v-for="option in report.options?.[field.key] ?? []"
-                        :key="option"
-                        :value="option"
-                    >
-                        {{ option === UNKNOWN ? "Sin dato" : option }}
-                    </option>
-                </select>
-            </label>
-            <Button
+                :label="field.label"
+                :icon="field.icon"
+                :options="report.options?.[field.key] ?? []"
+                :value="activeFilters[field.key]"
+                :display="(option) => (option === UNKNOWN ? 'Sin dato' : option)"
+                @change="setFilter(field.key, $event)"
+            />
+            <button
                 v-if="hasFilters"
-                variant="ghost"
-                size="sm"
-                class="h-9"
+                type="button"
+                class="h-9 rounded-full px-3 text-sm font-semibold text-muted-foreground transition hover:bg-muted hover:text-foreground"
                 @click="clearFilters"
             >
                 Quitar filtros
-            </Button>
+            </button>
         </section>
 
         <div class="-mt-3 flex flex-wrap items-center justify-end gap-2">

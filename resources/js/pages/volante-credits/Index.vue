@@ -15,11 +15,8 @@ import { computed, onMounted, ref, watch } from "vue";
 import SheetDownloads from "@/components/control-desk/SheetDownloads.vue";
 import { Button } from "@/components/ui/button";
 import { index as controlDeskIndex } from "@/routes/control-desk";
-import {
-    download as downloadRoute,
-    index as indexRoute,
-    sheet as sheetRoute,
-} from "@/routes/volante-credits";
+import * as authorizedRoutes from "@/routes/authorized-credits";
+import * as volanteRoutes from "@/routes/volante-credits";
 
 type Row = {
     folio: string;
@@ -33,6 +30,20 @@ type Row = {
     tipo: string;
     monto: number;
     producto: string;
+    /** volantes | gestores | gerentes | subgerentes */
+    section: string;
+    /** «Gestor volante», «Gestor», «Gerente», «Subgerente». */
+    role: string;
+    /** The Mesa de Control analyst who authorized it. */
+    analyst: string;
+};
+
+type Section = {
+    key: string;
+    label: string;
+    count: number;
+    amount: number;
+    branches: Branch[];
 };
 
 type VolanteGroup = {
@@ -65,10 +76,12 @@ type Period = {
 };
 
 type Report = {
+    segment: "volantes" | "gestores";
     period: Period;
     tag_exists: boolean;
     rows: Row[];
     branches: Branch[];
+    sections: Section[];
     totals: {
         count: number;
         amount: number;
@@ -81,12 +94,19 @@ const props = defineProps<{ report: Report }>();
 
 defineOptions({
     layout: {
-        breadcrumbs: [
-            { title: "Mesa de control", href: controlDeskIndex() },
-            { title: "Créditos de volantes", href: indexRoute() },
-        ],
+        breadcrumbs: [{ title: "Mesa de control", href: controlDeskIndex() }],
     },
 });
+
+/** «Créditos autorizados» (every other gestor) or «Créditos de volantes». */
+const gestores = computed(() => props.report.segment === "gestores");
+const routes = computed(() =>
+    gestores.value ? authorizedRoutes : volanteRoutes,
+);
+const indexRoute = {
+    url: (options: { query: Record<string, string> }) =>
+        routes.value.index.url(options),
+};
 
 const period = computed(() => props.report.period);
 const hasData = computed(() => props.report.branches.length > 0);
@@ -101,13 +121,17 @@ const number = (value: number): string =>
     new Intl.NumberFormat("es-MX").format(Math.round(value));
 
 const sheetUrl = computed(() =>
-    sheetRoute.url({ query: { date: period.value.from } }),
+    routes.value.sheet.url({ query: { date: period.value.from } }),
 );
 const pngUrl = computed(() =>
-    downloadRoute.url({ query: { date: period.value.from, format: "png" } }),
+    routes.value.download.url({
+        query: { date: period.value.from, format: "png" },
+    }),
 );
 const pdfUrl = computed(() =>
-    downloadRoute.url({ query: { date: period.value.from, format: "pdf" } }),
+    routes.value.download.url({
+        query: { date: period.value.from, format: "pdf" },
+    }),
 );
 
 const UNKNOWN = "—";
@@ -117,6 +141,7 @@ const UNKNOWN = "—";
  * (the gestor's subtotal row included), like the sheet the team fills by hand.
  */
 type Line =
+    | { kind: "section"; key: string; section: Section }
     | {
           kind: "row";
           key: string;
@@ -124,6 +149,7 @@ type Line =
           sucursal: string;
           branchSpan: number;
           volante: string;
+          role: string;
           volanteSpan: number;
           index: number;
       }
@@ -133,7 +159,12 @@ const lines = computed<Line[]>(() => {
     const out: Line[] = [];
     let index = 0;
 
-    for (const branch of props.report.branches) {
+    for (const section of props.report.sections) {
+        if (gestores.value) {
+            out.push({ kind: "section", key: `s-${section.key}`, section });
+        }
+
+    for (const branch of section.branches) {
         const branchSpan = branch.volantes.reduce(
             (sum, vol) => sum + vol.rows.length + 1,
             0,
@@ -149,6 +180,7 @@ const lines = computed<Line[]>(() => {
                     sucursal: branch.sucursal,
                     branchSpan: firstOfBranch ? branchSpan : 0,
                     volante: vol.volante,
+                    role: row.role,
                     volanteSpan: position === 0 ? vol.rows.length + 1 : 0,
                     index: index++,
                 });
@@ -157,11 +189,12 @@ const lines = computed<Line[]>(() => {
 
             out.push({
                 kind: "subtotal",
-                key: `t-${branch.sucursal}-${vol.volante}`,
+                key: `t-${section.key}-${branch.sucursal}-${vol.volante}`,
                 group: vol,
                 sucursal: branch.sucursal,
             });
         }
+    }
     }
 
     return out;
@@ -254,7 +287,7 @@ const cards = computed(() => [
         valueClass: "text-foreground",
     },
     {
-        label: "Gestores volante",
+        label: gestores.value ? "Personas" : "Gestores volante",
         value: number(volantesUp.value),
         icon: Users,
         border: "border-l-emerald-500",
@@ -265,7 +298,9 @@ const cards = computed(() => [
 </script>
 
 <template>
-    <Head title="Créditos de volantes · Mesa de control" />
+    <Head
+        :title="`${gestores ? 'Créditos autorizados' : 'Créditos de volantes'} · Mesa de control`"
+    />
 
     <div class="page-shell space-y-6">
         <!-- Header: the same as the exported sheet (logo, title, week) -->
@@ -292,7 +327,9 @@ const cards = computed(() => [
                         class="mt-0.5 text-2xl leading-tight font-extrabold text-balance md:text-[1.75rem]"
                     >
                         Créditos autorizados
-                        <span class="text-[#9BDD4F]">asesores volante</span>
+                        <span class="text-[#9BDD4F]">{{
+                            gestores ? "gestores" : "asesores volante"
+                        }}</span>
                     </h1>
                 </div>
                 <div class="flex items-center gap-2 md:gap-3">
@@ -343,7 +380,7 @@ const cards = computed(() => [
             <SheetDownloads
                 :png-url="pngUrl"
                 :pdf-url="pdfUrl"
-                name="creditos-volantes"
+                :name="gestores ? 'creditos-autorizados' : 'creditos-volantes'"
             />
         </div>
 
@@ -383,24 +420,51 @@ const cards = computed(() => [
                 style="animation-delay: 160ms"
             >
                 <div class="overflow-x-auto">
-                    <table class="w-full min-w-[920px] text-sm">
+                    <table class="w-full min-w-[1020px] text-sm">
                         <thead>
                             <tr
                                 class="bg-gradient-to-r from-teal-700 to-[#1E6672] text-left text-[0.7rem] font-semibold tracking-wide text-white uppercase"
                             >
                                 <th class="px-4 py-3">Sucursal</th>
-                                <th class="px-4 py-3">Gestor</th>
+                                <th class="px-4 py-3">
+                                    {{ gestores ? "Quién la pidió" : "Gestor" }}
+                                </th>
                                 <th class="px-4 py-3">Fecha</th>
                                 <th class="px-4 py-3">Cliente</th>
                                 <th class="px-4 py-3">Tipo</th>
                                 <th class="px-4 py-3">Producto</th>
+                                <th v-if="gestores" class="px-4 py-3">
+                                    Autorizó (MC)
+                                </th>
                                 <th class="px-4 py-3 text-right">Monto</th>
                             </tr>
                         </thead>
                         <tbody>
                             <template v-for="line in lines" :key="line.key">
                                 <tr
-                                    v-if="line.kind === 'row'"
+                                    v-if="line.kind === 'section'"
+                                    class="border-b-[3px] border-[#9BDD4F] bg-[#0F2F38] text-white"
+                                >
+                                    <td colspan="8" class="px-4 py-2.5">
+                                        <span class="text-sm font-extrabold">
+                                            {{ line.section.label }}
+                                        </span>
+                                        <span
+                                            class="ml-3 text-xs font-semibold text-[#80D8E8] tabular-nums"
+                                        >
+                                            {{ line.section.count }}
+                                            {{
+                                                line.section.count === 1
+                                                    ? "crédito"
+                                                    : "créditos"
+                                            }}
+                                            ·
+                                            {{ money(line.section.amount) }}
+                                        </span>
+                                    </td>
+                                </tr>
+                                <tr
+                                    v-else-if="line.kind === 'row'"
                                     class="row-in group/row border-b border-border/60 transition-colors hover:bg-cyan-50/70 dark:hover:bg-cyan-500/5"
                                     :style="{
                                         animationDelay: `${200 + line.index * 40}ms`,
@@ -450,7 +514,7 @@ const cards = computed(() => [
                                                 </span>
                                                 <span
                                                     class="text-[0.7rem] font-medium text-muted-foreground"
-                                                    >Gestor volante</span
+                                                    >{{ line.role }}</span
                                                 >
                                             </span>
                                         </div>
@@ -493,6 +557,12 @@ const cards = computed(() => [
                                         </span>
                                     </td>
                                     <td
+                                        v-if="gestores"
+                                        class="px-4 py-3 text-xs font-semibold whitespace-nowrap text-teal-700 dark:text-teal-300"
+                                    >
+                                        {{ line.row.analyst }}
+                                    </td>
+                                    <td
                                         class="px-4 py-3 text-right font-bold whitespace-nowrap text-emerald-700 tabular-nums dark:text-emerald-300"
                                     >
                                         {{ money(line.row.monto) }}
@@ -503,7 +573,7 @@ const cards = computed(() => [
                                     class="border-b-2 border-lime-300/70 bg-lime-50 text-emerald-800 dark:border-lime-500/20 dark:bg-lime-500/10 dark:text-emerald-300"
                                 >
                                     <td
-                                        colspan="4"
+                                        :colspan="gestores ? 5 : 4"
                                         class="px-4 py-2 text-xs font-bold tracking-wide uppercase"
                                     >
                                         Subtotal · {{ line.group.count }}
@@ -569,7 +639,8 @@ const cards = computed(() => [
                 v-else
                 class="mx-auto mt-2 max-w-md text-sm text-muted-foreground"
             >
-                No hay créditos autorizados a gestores volante en
+                No hay créditos autorizados
+                {{ gestores ? "a gestores" : "a gestores volante" }} en
                 {{ period.week_label }} ({{ period.span_label }}).
             </p>
         </section>

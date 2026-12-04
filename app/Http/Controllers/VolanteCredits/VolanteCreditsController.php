@@ -31,7 +31,7 @@ class VolanteCreditsController extends Controller
     {
         $this->authorizeView($request);
 
-        $report = $this->report->build($this->report->period($this->date($request)));
+        $report = $this->report->build($this->report->period($this->date($request)), $this->segment($request));
 
         return Inertia::render('volante-credits/Index', [
             'report' => $report,
@@ -45,7 +45,7 @@ class VolanteCreditsController extends Controller
     {
         $this->authorizeView($request);
 
-        $report = $this->report->build($this->report->period($this->date($request)));
+        $report = $this->report->build($this->report->period($this->date($request)), $this->segment($request));
 
         return response($sheet->render($report), 200, [
             'Content-Type' => 'text/html; charset=UTF-8',
@@ -62,7 +62,7 @@ class VolanteCreditsController extends Controller
         $this->authorizeView($request);
 
         $format = $this->format($request);
-        $report = $this->report->build($this->report->period($this->date($request)));
+        $report = $this->report->build($this->report->period($this->date($request)), $this->segment($request));
         $issuedAt = CarbonImmutable::now($this->report->timezone());
         $html = $sheet->render($report, ['folio' => VolanteCreditsSheet::folio($issuedAt), 'issued_at' => $issuedAt, 'mode' => $format]);
 
@@ -83,7 +83,7 @@ class VolanteCreditsController extends Controller
 
         return response($binary, 200, [
             'Content-Type' => $format === 'pdf' ? 'application/pdf' : 'image/png',
-            'Content-Disposition' => 'attachment; filename="'.VolanteCreditsSheet::filename((array) $report['period'], $format).'"',
+            'Content-Disposition' => 'attachment; filename="'.VolanteCreditsSheet::filename((array) $report['period'], $format, (string) $report['segment']).'"',
             'Cache-Control' => 'no-store, private',
         ]);
     }
@@ -104,6 +104,17 @@ class VolanteCreditsController extends Controller
         $validator = Validator::make($request->query(), ['date' => ['nullable', 'date_format:Y-m-d']]);
 
         return $validator->fails() ? null : ($validator->validated()['date'] ?? null);
+    }
+
+    /**
+     * «volantes» (contacts tagged VOLANTE) or «gestores» (everyone else), set
+     * by the route.
+     */
+    private function segment(Request $request): string
+    {
+        return $request->route('segment') === VolanteCreditsReport::SEGMENT_GESTORES
+            ? VolanteCreditsReport::SEGMENT_GESTORES
+            : VolanteCreditsReport::SEGMENT_VOLANTES;
     }
 
     private function format(Request $request): string

@@ -21,7 +21,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Créditos de volantes · {{ $weekLabel }}</title>
+    <title>{{ $gestores ? 'Créditos autorizados' : 'Créditos de volantes' }} · {{ $weekLabel }}</title>
     <style>
         @page { size: letter landscape; margin: 10mm 10mm 14mm; }
         :root {
@@ -101,6 +101,9 @@
         .pill.grey { background: var(--grey-soft); color: var(--grey); }
         tr.subtotal td { background: var(--lime-soft) !important; font-weight: 800; color: var(--green-dark); border-bottom: 2px solid var(--lime); font-size: 11.5px; letter-spacing: .3px; text-transform: uppercase; }
         tr.subtotal td.money { color: var(--green-dark); }
+        tr.section td { background: #0F2F38 !important; color: #fff; font-weight: 900; font-size: 13px; letter-spacing: .4px; padding: 9px 14px; border-bottom: 3px solid var(--lime); }
+        tr.section td small { margin-left: 10px; font-size: 11.5px; font-weight: 700; color: var(--cyan); letter-spacing: .2px; }
+        table.grid td.analyst { font-weight: 700; color: var(--teal); font-size: 12px; }
 
         /* Grand total */
         .grand { margin-top: 6px; display: flex; justify-content: flex-end; }
@@ -129,7 +132,7 @@
             @endif
             <div class="titles">
                 <div class="kicker">Mesa de Control</div>
-                <h1>Créditos autorizados <span>asesores volante</span></h1>
+                <h1>Créditos autorizados <span>{{ $gestores ? 'gestores' : 'asesores volante' }}</span></h1>
             </div>
             <div class="period">
                 <span class="badge">{{ $weekLabel }}</span>
@@ -150,7 +153,7 @@
                 <div class="v">{{ number_format((int) $totals['count'], 0, '.', ',') }}</div>
             </div>
             <div class="chip">
-                <div class="k">Sucursales · Gestores</div>
+                <div class="k">Sucursales · {{ $gestores ? 'Personas' : 'Gestores' }}</div>
                 <div class="v">{{ (int) ($totals['sucursales'] ?? 0) }} · {{ (int) $totals['volantes'] }}</div>
             </div>
         </section>
@@ -158,17 +161,26 @@
         <table class="grid">
             <thead>
                 <tr>
-                    <th style="width: 14%">Sucursal</th>
-                    <th style="width: 20%">Gestor</th>
-                    <th style="width: 10%">Fecha</th>
+                    <th style="width: 13%">Sucursal</th>
+                    <th style="width: {{ $gestores ? 17 : 20 }}%">{{ $gestores ? 'Quién la pidió' : 'Gestor' }}</th>
+                    <th style="width: 9%">Fecha</th>
                     <th>Cliente</th>
-                    <th style="width: 12%">Tipo</th>
+                    <th style="width: 11%">Tipo</th>
                     <th style="width: 9%">Producto</th>
-                    <th class="num" style="width: 12%">Monto</th>
+                    @if ($gestores)
+                        <th style="width: 14%">Autorizó (MC)</th>
+                    @endif
+                    <th class="num" style="width: 11%">Monto</th>
                 </tr>
             </thead>
             <tbody>
-                @foreach ($branches as $branch)
+                @foreach ($sections as $section)
+                @if ($gestores)
+                    <tr class="section">
+                        <td colspan="8">{{ $section['label'] }} <small>{{ $section['count'] }} {{ $section['count'] === 1 ? 'crédito' : 'créditos' }} · {{ $money((float) $section['amount']) }}</small></td>
+                    </tr>
+                @endif
+                @foreach ($section['branches'] as $branch)
                     @php($branchSpan = array_sum(array_map(fn (array $vol): int => count($vol['rows']) + 1, $branch['volantes'])))
                     @foreach ($branch['volantes'] as $volIndex => $vol)
                         @foreach ($vol['rows'] as $rowIndex => $row)
@@ -181,21 +193,25 @@
                                 @if ($rowIndex === 0)
                                     <td class="gestor" rowspan="{{ count($vol['rows']) + 1 }}">
                                         <span class="who">{{ $vol['volante'] }}</span>
-                                        <span class="role">Gestor volante</span>
+                                        <span class="role">{{ $row['role'] ?? 'Gestor volante' }}</span>
                                     </td>
                                 @endif
                                 <td class="date">{{ $row['date'] }}</td>
                                 <td class="cliente"><span class="lbl">Cliente:</span> {{ $row['cliente'] }}</td>
                                 <td><span class="pill {{ $tipoTone($row['tipo']) }}">{{ $row['tipo'] }}</span></td>
                                 <td><span class="prod">{{ $row['producto'] }}</span></td>
+                                @if ($gestores)
+                                    <td class="analyst">{{ $row['analyst'] ?? '—' }}</td>
+                                @endif
                                 <td class="num money">{{ $money((float) $row['monto']) }}</td>
                             </tr>
                         @endforeach
                         <tr class="subtotal">
-                            <td colspan="4">Subtotal · {{ $vol['count'] }} {{ $vol['count'] === 1 ? 'crédito' : 'créditos' }}</td>
+                            <td colspan="{{ $gestores ? 5 : 4 }}">Subtotal · {{ $vol['count'] }} {{ $vol['count'] === 1 ? 'crédito' : 'créditos' }}</td>
                             <td class="num money">{{ $money((float) $vol['amount']) }}</td>
                         </tr>
                     @endforeach
+                @endforeach
                 @endforeach
             </tbody>
         </table>
@@ -214,7 +230,7 @@
                 <p>Aún no existe la etiqueta <b>VOLANTE</b>, así que no hay asesores volante marcados.</p>
                 <div class="hint">Crea la etiqueta «VOLANTE» y asígnala a los contactos de los asesores volante.</div>
             @else
-                <p>No hay créditos autorizados a asesores volante en {{ $weekLabel }} ({{ $spanLabel }}).</p>
+                <p>No hay créditos autorizados {{ $gestores ? 'a gestores' : 'a asesores volante' }} en {{ $weekLabel }} ({{ $spanLabel }}).</p>
             @endif
         </section>
     @endif
@@ -228,7 +244,7 @@
             @endif
             · Mr. Lana · Mesa de Control
         </span>
-        <span>Créditos autorizados de asesores volante</span>
+        <span>Créditos autorizados {{ $gestores ? 'de gestores' : 'de asesores volante' }}</span>
     </footer>
 </div>
 </body>

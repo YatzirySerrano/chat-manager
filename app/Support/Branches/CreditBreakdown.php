@@ -6,6 +6,7 @@ use App\Enums\ConversationOutcome;
 use App\Support\RequestFields\FilterOptionValue;
 use App\Support\RequestFields\RequestFieldCatalog;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Credits of a set of requests broken down by sucursal, producto and tipo:
@@ -28,11 +29,26 @@ final class CreditBreakdown
     /** Groups kept per list; the rest add up in «Otros». */
     private const MAX_GROUPS = 12;
 
+    /** Seconds a computed breakdown is reused. */
+    private const TTL = 120;
+
     /**
      * @param  Builder  $query  Requests on the conversations table (one row per request), already filtered.
      * @return Breakdown
      */
     public static function of(Builder $query): array
+    {
+        // The same requests (same SQL, reach included) reuse the result for a
+        // couple of minutes: the board, the reports and the panel ask often.
+        $key = 'credit-breakdown:'.md5($query->toSql().'|'.json_encode($query->getBindings()));
+
+        return Cache::remember($key, self::TTL, fn (): array => self::compute($query));
+    }
+
+    /**
+     * @return Breakdown
+     */
+    private static function compute(Builder $query): array
     {
         $rows = (clone $query)
             ->select(['conversations.id', 'conversations.contact_id', 'conversations.request_fields', 'conversations.outcome', 'conversations.outcome_amount'])

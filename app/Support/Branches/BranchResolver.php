@@ -30,6 +30,9 @@ final class BranchResolver
     /** The etiqueta of the field managers: never a sucursal. */
     public const VOLANTE_SLUG = 'volante';
 
+    /** Etiquetas that are never a sucursal (role of the contact). */
+    public const NOT_BRANCH_SLUGS = ['volante', 'gerente', 'sub-gerente', 'subgerente'];
+
     private const MODE_CACHE = 'branch-resolver:marked';
 
     /**
@@ -79,7 +82,7 @@ final class BranchResolver
      */
     public static function isBranchTag(Tag $tag): bool
     {
-        return self::usesMarkedTags() ? (bool) $tag->is_branch : $tag->slug !== self::VOLANTE_SLUG;
+        return self::usesMarkedTags() ? (bool) $tag->is_branch : ! in_array($tag->slug, self::NOT_BRANCH_SLUGS, true);
     }
 
     /**
@@ -89,7 +92,7 @@ final class BranchResolver
     {
         return self::usesMarkedTags()
             ? $query->where($alias.'.is_branch', true)
-            : $query->where($alias.'.slug', '<>', self::VOLANTE_SLUG);
+            : $query->whereNotIn($alias.'.slug', self::NOT_BRANCH_SLUGS);
     }
 
     /**
@@ -99,7 +102,7 @@ final class BranchResolver
     {
         return self::usesMarkedTags()
             ? $alias.'.is_branch = 1'
-            : $alias.".slug <> '".self::VOLANTE_SLUG."'";
+            : $alias.".slug NOT IN ('".implode("', '", self::NOT_BRANCH_SLUGS)."')";
     }
 
     /**

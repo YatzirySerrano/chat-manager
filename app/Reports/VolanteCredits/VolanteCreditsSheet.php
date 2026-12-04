@@ -32,6 +32,8 @@ class VolanteCreditsSheet
         return $this->view->make('volante-credits.sheet', [
             'period' => $period,
             'branches' => array_values((array) $report['branches']),
+            'sections' => array_values((array) ($report['sections'] ?? [])),
+            'gestores' => ($report['segment'] ?? null) === 'gestores',
             'totals' => (array) $report['totals'],
             'tagExists' => (bool) $report['tag_exists'],
             'weekLabel' => (string) $period['week_label'],
@@ -49,9 +51,9 @@ class VolanteCreditsSheet
      *
      * @param  array<string, mixed>  $period  VolanteCreditsReport period meta.
      */
-    public static function filename(array $period, string $extension): string
+    public static function filename(array $period, string $extension, string $segment = 'volantes'): string
     {
-        return 'creditos-volantes-semana-'.((int) $period['iso_week']).'-'.((int) $period['iso_year']).'.'.$extension;
+        return 'creditos-'.($segment === 'gestores' ? 'autorizados' : 'volantes').'-semana-'.((int) $period['iso_week']).'-'.((int) $period['iso_year']).'.'.$extension;
     }
 
     /**

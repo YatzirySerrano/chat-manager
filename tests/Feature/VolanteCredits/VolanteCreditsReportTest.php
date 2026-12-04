@@ -169,3 +169,36 @@ test('with no etiqueta marked as sucursal, any etiqueta but VOLANTE is the sucur
         ->and($report['rows'][0]['conversation_id'])->toBe($conversation->id)
         ->and($report['rows'][0]['url'])->toBe(route('conversations.show', $conversation->id));
 });
+
+test('«Créditos autorizados» lists every other gestor, gerentes and subgerentes apart, with the analyst who authorized', function () {
+    $approved = ConversationOutcome::Approved->value;
+    $analyst = User::factory()->create(['name' => 'LAURA MC']);
+    $gerente = Tag::factory()->create(['name' => 'GERENTE', 'slug' => 'gerente']);
+    $subgerente = Tag::factory()->create(['name' => 'SUB-GERENTE', 'slug' => 'sub-gerente']);
+    $orizaba = Tag::factory()->create(['name' => 'ORIZABA', 'slug' => 'orizaba', 'is_branch' => true]);
+
+    $gestor = credit('JUAN GESTOR', ['cliente' => 'ANA', 'tipo' => 'Nuevo', 'producto' => 'S12'], 7000, $approved, $orizaba, $this->moment);
+    $gestor->forceFill(['closed_by_user_id' => $analyst->id])->save();
+    $boss = credit('PEDRO JEFE', ['cliente' => 'LUIS', 'tipo' => 'Nuevo', 'producto' => 'S12'], 3000, $approved, $orizaba, $this->moment);
+    $boss->contact->tags()->syncWithoutDetaching([$gerente->id]);
+    $sub = credit('MARIA SUB', ['cliente' => 'EVA', 'tipo' => 'Nuevo', 'producto' => 'S12'], 2000, $approved, $subgerente, $this->moment);
+    // Excluded: a volante belongs to «Créditos de volantes».
+    credit('OSCAR IVAN', ['cliente' => 'ROSA', 'tipo' => 'Nuevo', 'producto' => 'S12'], 6000, $approved, $this->tag, $this->moment);
+
+    $service = app(VolanteCreditsReport::class);
+    $report = $service->build($service->period($this->anchor), VolanteCreditsReport::SEGMENT_GESTORES);
+
+    expect($report['segment'])->toBe('gestores')
+        ->and(array_column($report['sections'], 'label'))->toBe(['Gestores', 'Gerentes', 'Subgerentes'])
+        ->and($report['totals'])->toMatchArray(['count' => 3, 'amount' => 12000.0])
+        ->and($report['sections'][0]['branches'][0]['sucursal'])->toBe('ORIZABA')
+        ->and($report['sections'][0]['branches'][0]['volantes'][0]['rows'][0])->toMatchArray(['volante' => 'JUAN GESTOR', 'role' => 'Gestor', 'analyst' => 'LAURA MC'])
+        ->and($report['sections'][1]['branches'][0]['volantes'][0]['rows'][0]['role'])->toBe('Gerente')
+        // GERENTE / SUB-GERENTE are a position, never a sucursal.
+        ->and($report['sections'][2]['branches'][0]['sucursal'])->toBe('—');
+
+    $user = User::factory()->administrator()->create();
+    $this->actingAs($user)->get(route('authorized-credits.index', ['date' => $this->anchor]))->assertOk();
+    $this->actingAs($user)->get(route('authorized-credits.sheet', ['date' => $this->anchor]))
+        ->assertOk()->assertSee('PEDRO JEFE')->assertSee('LAURA MC')->assertDontSee('OSCAR IVAN');
+});

@@ -13,6 +13,7 @@ use App\Support\Branches\CreditBreakdown;
 use App\Support\LandingPage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Validator;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -58,10 +59,14 @@ class DashboardController extends Controller
             // Own group: the charts never delay the headline figures.
             'charts' => Inertia::defer(fn () => $metrics->chartsFor($user, $filters), 'charts'),
             // Credits of the period: results and amount by sucursal, producto and tipo.
-            'credits' => Inertia::defer(fn () => [
-                'totals' => $outcomes->totals($user, $filters),
-                ...CreditBreakdown::of($outcomes->base($user, $filters)),
-            ], 'credits'),
+            'credits' => Inertia::defer(fn () => Cache::remember(
+                'dashboard-credits:'.$user->id.':'.md5((string) json_encode($filters->toQuery())),
+                120,
+                fn (): array => [
+                    'totals' => $outcomes->totals($user, $filters),
+                    ...CreditBreakdown::of($outcomes->base($user, $filters)),
+                ],
+            ), 'credits'),
             'filters' => $filters->toQuery(),
             'period' => $filters->period->toArray(),
             'periods' => self::PERIODS,

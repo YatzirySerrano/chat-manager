@@ -13,6 +13,7 @@ use App\Support\Branches\BranchResolver;
 use App\Support\RequestFields\FilterOptionValue;
 use App\Support\RequestFields\RequestFieldCatalog;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -43,6 +44,23 @@ class VolanteCreditsReport
 {
     /** The etiqueta that marks a contact as a field manager (asesor volante). */
     public const TAG_SLUG = 'volante';
+
+    /** Contacts tagged «VOLANTE». */
+    public const SEGMENT_VOLANTES = 'volantes';
+
+    /** Everyone else: gestores, and gerentes / subgerentes apart. */
+    public const SEGMENT_GESTORES = 'gestores';
+
+    /** Etiquetas of a higher position (normalized name => section). */
+    private const ROLE_TAGS = ['GERENTE' => 'gerentes', 'SUBGERENTE' => 'subgerentes'];
+
+    /** Sections in order: label of the section and of one person. */
+    private const SECTIONS = [
+        'volantes' => ['Gestores volante', 'Gestor volante'],
+        'gestores' => ['Gestores', 'Gestor'],
+        'gerentes' => ['Gerentes', 'Gerente'],
+        'subgerentes' => ['Subgerentes', 'Subgerente'],
+    ];
 
     /** Date of the authorization: when recorded, or the completion without one. */
     private const DATE = 'COALESCE(conversations.outcome_at, conversations.completed_at)';
@@ -76,14 +94,15 @@ class VolanteCreditsReport
     /**
      * @return Report
      */
-    public function build(ControlDeskPeriod $period): array
+    public function build(ControlDeskPeriod $period, string $segment = self::SEGMENT_VOLANTES): array
     {
+        $volantes = $segment !== self::SEGMENT_GESTORES;
         $timezone = $period->timezone;
 
         $approved = ConversationOutcome::Approved->value;
 
         $conversations = Conversation::query()
-            ->with(['contact:id,name', 'creditRequests'])
+            ->with(['contact:id,name', 'creditRequests', 'closedBy:id,name'])
             ->where('conversations.origin', ConversationOrigin::Live->value)
             ->whereNull('conversations.history_only_at')
             ->whereNull('conversations.merged_at')
@@ -95,17 +114,25 @@ class VolanteCreditsReport
                 ->orWhereHas('creditRequests', fn ($sub) => $sub->where('outcome', $approved)))
             ->whereRaw(self::DATE.' >= ?', [$period->fromUtc()])
             ->whereRaw(self::DATE.' < ?', [$period->toUtc()])
-            ->whereHas('tags', fn ($query) => $query->where('tags.slug', self::TAG_SLUG))
+            ->when(
+                $volantes,
+                fn ($query) => $query->whereHas('tags', fn ($tags) => $tags->where('tags.slug', self::TAG_SLUG)),
+                fn ($query) => $query->whereDoesntHave('tags', fn ($tags) => $tags->where('tags.slug', self::TAG_SLUG)),
+            )
             ->orderByRaw(self::DATE)
             ->orderByDesc('conversations.id')
             ->get();
 
         $rows = [];
         $branchTags = BranchResolver::tagsFor($conversations->pluck('contact_id'));
+        $roles = $volantes ? [] : self::rolesFor($conversations->pluck('contact_id')->filter()->unique()->values()->all());
 
         foreach ($conversations as $conversation) {
             $volante = self::clean($conversation->contact?->name);
             $contactBranches = $branchTags[$conversation->contact_id] ?? [];
+            $section = $volantes ? self::SEGMENT_VOLANTES : ($roles[$conversation->contact_id] ?? self::SEGMENT_GESTORES);
+            // Who answered it in Mesa de Control: the analyst who completed the request.
+            $analyst = self::clean($conversation->closedBy?->name);
 
             // A split conversation contributes one row per approved sub-request
             // (each its own client and amount); a normal one, its single row.
@@ -118,7 +145,7 @@ class VolanteCreditsReport
                     $fields = RequestFieldCatalog::values($sub->request_fields);
                     $date = CarbonImmutable::instance($sub->outcome_at ?? $conversation->outcome_at ?? $conversation->completed_at)->setTimezone($timezone);
 
-                    $rows[] = $this->row($conversation->id, $conversation->id.'-'.($sub->position + 1), $date, $fields, $volante, (float) ($sub->outcome_amount ?? 0), $contactBranches);
+                    $rows[] = $this->row($conversation->id, $conversation->id.'-'.($sub->position + 1), $date, $fields, $volante, (float) ($sub->outcome_amount ?? 0), $contactBranches, $section, $analyst);
                 }
 
                 continue;
@@ -131,16 +158,33 @@ class VolanteCreditsReport
             $fields = RequestFieldCatalog::values($conversation->request_fields);
             $date = CarbonImmutable::instance($conversation->outcome_at ?? $conversation->completed_at)->setTimezone($timezone);
 
-            $rows[] = $this->row($conversation->id, (string) $conversation->id, $date, $fields, $volante, (float) ($conversation->outcome_amount ?? 0), $contactBranches);
+            $rows[] = $this->row($conversation->id, (string) $conversation->id, $date, $fields, $volante, (float) ($conversation->outcome_amount ?? 0), $contactBranches, $section, $analyst);
         }
 
         $rows = $this->sort($rows);
+        $sections = [];
+
+        foreach (array_keys(self::SECTIONS) as $key) {
+            $sectionRows = array_values(array_filter($rows, fn (array $row): bool => $row['section'] === $key));
+
+            if ($sectionRows !== []) {
+                $sections[] = [
+                    'key' => $key,
+                    'label' => self::SECTIONS[$key][0],
+                    'count' => count($sectionRows),
+                    'amount' => round(array_sum(array_column($sectionRows, 'monto')), 2),
+                    'branches' => $this->group($sectionRows),
+                ];
+            }
+        }
 
         return [
+            'segment' => $volantes ? self::SEGMENT_VOLANTES : self::SEGMENT_GESTORES,
             'period' => $this->periodMeta($period),
-            'tag_exists' => $this->tagExists(),
+            'tag_exists' => $volantes ? $this->tagExists() : true,
             'rows' => $rows,
-            'branches' => $this->group($rows),
+            'sections' => $sections,
+            'branches' => array_merge(...array_map(fn (array $section): array => $section['branches'], $sections ?: [['branches' => []]])),
             'totals' => [
                 'count' => count($rows),
                 'amount' => round(array_sum(array_map(fn (array $row): float => $row['monto'], $rows)), 2),
@@ -230,10 +274,12 @@ class VolanteCreditsReport
      */
     private function sort(array $rows): array
     {
+        $order = array_flip(array_keys(self::SECTIONS));
+
         usort($rows, fn (array $a, array $b): int => [
-            $a['sucursal'] === self::FALLBACK, Str::lower($a['sucursal']), Str::lower($a['volante']), $a['date_iso'], Str::lower($a['cliente']),
+            $order[$a['section']], $a['sucursal'] === self::FALLBACK, Str::lower($a['sucursal']), Str::lower($a['volante']), $a['date_iso'], Str::lower($a['cliente']),
         ] <=> [
-            $b['sucursal'] === self::FALLBACK, Str::lower($b['sucursal']), Str::lower($b['volante']), $b['date_iso'], Str::lower($b['cliente']),
+            $order[$b['section']], $b['sucursal'] === self::FALLBACK, Str::lower($b['sucursal']), Str::lower($b['volante']), $b['date_iso'], Str::lower($b['cliente']),
         ]);
 
         return $rows;
@@ -248,7 +294,7 @@ class VolanteCreditsReport
      * @param  list<string>  $branchTags  the contact's sucursal etiquetas
      * @return Row
      */
-    private function row(int $conversationId, string $folio, CarbonImmutable $date, array $fields, string $volante, float $monto, array $branchTags): array
+    private function row(int $conversationId, string $folio, CarbonImmutable $date, array $fields, string $volante, float $monto, array $branchTags, string $section, string $analyst): array
     {
         $cliente = self::clean($fields['cliente'] ?? null);
 
@@ -265,7 +311,49 @@ class VolanteCreditsReport
             'tipo' => self::clean($fields['tipo'] ?? null),
             'monto' => $monto,
             'producto' => self::product($fields['producto'] ?? null),
+            'section' => $section,
+            'role' => self::SECTIONS[$section][1],
+            'analyst' => $analyst,
         ];
+    }
+
+    /**
+     * Gerentes and subgerentes by their etiqueta («GERENTE», «SUB-GERENTE»).
+     *
+     * @param  list<int>  $contactIds
+     * @return array<int, string> contact id => section
+     */
+    private static function rolesFor(array $contactIds): array
+    {
+        if ($contactIds === []) {
+            return [];
+        }
+
+        $roles = [];
+
+        foreach (array_chunk($contactIds, 1000) as $chunk) {
+            $pairs = DB::table('contact_tag')
+                ->join('tags', 'tags.id', '=', 'contact_tag.tag_id')
+                ->whereIn('contact_tag.contact_id', $chunk)
+                ->get(['contact_tag.contact_id', 'tags.name']);
+
+            foreach ($pairs as $pair) {
+                $section = self::ROLE_TAGS[self::roleKey((string) $pair->name)] ?? null;
+
+                // Gerente outranks subgerente when a contact carries both.
+                if ($section !== null && ($roles[(int) $pair->contact_id] ?? null) !== 'gerentes') {
+                    $roles[(int) $pair->contact_id] = $section;
+                }
+            }
+        }
+
+        return $roles;
+    }
+
+    /** «Sub-Gerente» => «SUBGERENTE». */
+    public static function roleKey(string $name): string
+    {
+        return (string) preg_replace('/[^A-Z]/', '', Str::upper(Str::ascii($name)));
     }
 
     private static function clean(?string $value): string

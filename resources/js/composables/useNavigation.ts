@@ -1,5 +1,6 @@
 import {
     Archive,
+    BadgeCheck,
     Banknote,
     BellRing,
     Bot,
@@ -58,6 +59,7 @@ import { index as integrationTokensIndex } from "@/routes/integrations/tokens";
 import { index as quickRepliesIndex } from "@/routes/quick-replies";
 import { index as reportsIndex } from "@/routes/reports";
 import { index as controlDeskIndex } from "@/routes/control-desk";
+import { index as authorizedCreditsIndex } from "@/routes/authorized-credits";
 import { index as volanteCreditsIndex } from "@/routes/volante-credits";
 import { index as tagsIndex } from "@/routes/tags";
 import { index as categoriesIndex } from "@/routes/categories";
@@ -123,6 +125,12 @@ export function useNavigation() {
                 description: "Créditos autorizados por semana",
                 href: volanteCreditsIndex(),
                 icon: Banknote,
+            });
+            general.push({
+                title: "Créditos autorizados",
+                description: "Gestores, gerentes y subgerentes por semana",
+                href: authorizedCreditsIndex(),
+                icon: BadgeCheck,
             });
         }
 

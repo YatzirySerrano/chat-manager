@@ -108,7 +108,8 @@ onUnmounted(() => {
  */
 usePoll(
     60_000,
-    { only: ['overview', 'charts', 'credits'] },
+    // The credits do not refresh every minute: they change slowly and cost more.
+    { only: ['overview', 'charts'] },
     { autoStart: props.canViewMetrics },
 );
 

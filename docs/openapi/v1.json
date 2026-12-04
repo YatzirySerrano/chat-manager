@@ -2394,6 +2394,76 @@
                     }
                 }
             },
+            "ControlDeskCreditGroup": {
+                "type": "object",
+                "required": [
+                    "label",
+                    "total",
+                    "approved",
+                    "rejected",
+                    "cancelled",
+                    "amount",
+                    "approval_rate"
+                ],
+                "properties": {
+                    "label": {
+                        "type": "string",
+                        "description": "Sucursal (etiqueta del contacto), producto o tipo; «Sin dato» si la solicitud no lo trae; «Otros» agrupa la cola."
+                    },
+                    "total": {
+                        "type": "integer"
+                    },
+                    "approved": {
+                        "type": "integer"
+                    },
+                    "rejected": {
+                        "type": "integer"
+                    },
+                    "cancelled": {
+                        "type": "integer"
+                    },
+                    "amount": {
+                        "type": "number",
+                        "description": "Monto autorizado en pesos."
+                    },
+                    "approval_rate": {
+                        "type": [
+                            "number",
+                            "null"
+                        ],
+                        "description": "Autorizadas ÷ (autorizadas + rechazadas) × 100."
+                    }
+                }
+            },
+            "ControlDeskCreditBreakdown": {
+                "type": "object",
+                "description": "Solicitudes procesadas del tablero por sucursal, producto y tipo.",
+                "required": [
+                    "by_branch",
+                    "by_product",
+                    "by_type"
+                ],
+                "properties": {
+                    "by_branch": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ControlDeskCreditGroup"
+                        }
+                    },
+                    "by_product": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ControlDeskCreditGroup"
+                        }
+                    },
+                    "by_type": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ControlDeskCreditGroup"
+                        }
+                    }
+                }
+            },
             "ControlDeskTeamBoard": {
                 "type": "object",
                 "required": [
@@ -2408,7 +2478,8 @@
                     "times",
                     "quality",
                     "flow",
-                    "findings"
+                    "findings",
+                    "breakdown"
                 ],
                 "properties": {
                     "period": {
@@ -2479,6 +2550,9 @@
                         "items": {
                             "$ref": "#/components/schemas/ControlDeskFinding"
                         }
+                    },
+                    "breakdown": {
+                        "$ref": "#/components/schemas/ControlDeskCreditBreakdown"
                     }
                 }
             },
@@ -2493,7 +2567,8 @@
                     "times",
                     "quality",
                     "flow",
-                    "findings"
+                    "findings",
+                    "breakdown"
                 ],
                 "properties": {
                     "analyst": {
@@ -2540,6 +2615,9 @@
                         "items": {
                             "$ref": "#/components/schemas/ControlDeskFinding"
                         }
+                    },
+                    "breakdown": {
+                        "$ref": "#/components/schemas/ControlDeskCreditBreakdown"
                     }
                 }
             },

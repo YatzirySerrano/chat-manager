@@ -47,15 +47,16 @@ test('the ability control-desk:read is required', function () {
 test('the team board, the analyst board and the Pareto answer the contract shapes', function () {
     $team = $this->withToken($this->plain)->getJson(route('api.v1.control-desk.team', $this->week))->assertOk();
 
-    expect(array_keys($team->json('data')))->toBe(['period', 'results', 'goal', 'capacity', 'analysts', 'team_row', 'pareto', 'days', 'times', 'quality', 'flow', 'findings'])
+    expect(array_keys($team->json('data')))->toBe(['period', 'results', 'goal', 'capacity', 'analysts', 'team_row', 'pareto', 'days', 'times', 'quality', 'flow', 'findings', 'breakdown'])
         ->and($team->json('data.results.processed'))->toBe(5)
+        ->and(array_keys($team->json('data.breakdown')))->toBe(['by_branch', 'by_product', 'by_type'])
         ->and($team->json('data.results.cancelled'))->toBe(1)
         ->and($team->json('data.goal.goal'))->toBe(10)
         ->and($team->json('data.analysts.0.name'))->toBe('Ana');
 
     $analyst = $this->withToken($this->plain)->getJson(route('api.v1.control-desk.analysts.show', ['analyst' => $this->analyst->id, ...$this->week]))->assertOk();
 
-    expect(array_keys($analyst->json('data')))->toBe(['analyst', 'period', 'results', 'goal', 'days', 'times', 'quality', 'flow', 'findings'])
+    expect(array_keys($analyst->json('data')))->toBe(['analyst', 'period', 'results', 'goal', 'days', 'times', 'quality', 'flow', 'findings', 'breakdown'])
         ->and($analyst->json('data.results.processed'))->toBe(4)
         ->and($analyst->json('data.goal.compliance.value'))->toEqual(40);
 

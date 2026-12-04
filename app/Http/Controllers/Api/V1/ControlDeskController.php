@@ -38,7 +38,14 @@ class ControlDeskController extends Controller
 
     public function team(ControlDeskRequest $request): JsonResponse
     {
-        return response()->json(['data' => $this->metrics->teamBoard($this->boardFilters($request), $this->reach($request))]);
+        $filters = $this->boardFilters($request);
+        $reach = $this->reach($request);
+
+        return response()->json(['data' => [
+            ...$this->metrics->teamBoard($filters, $reach),
+            // Processed requests by sucursal (contact's etiqueta), producto and tipo.
+            'breakdown' => $this->metrics->breakdown($reach, $filters),
+        ]]);
     }
 
     public function analyst(ControlDeskRequest $request, string $analyst): JsonResponse
@@ -49,7 +56,12 @@ class ControlDeskController extends Controller
         // A protected account answers the same 404 as one that does not exist.
         abort_if($user === null || ! $reach->canSeeAnalyst($user), 404);
 
-        return response()->json(['data' => $this->metrics->analystBoard($user, $this->boardFilters($request), $reach)]);
+        $filters = $this->boardFilters($request);
+
+        return response()->json(['data' => [
+            ...$this->metrics->analystBoard($user, $filters, $reach),
+            'breakdown' => $this->metrics->breakdown($reach, $filters),
+        ]]);
     }
 
     public function pareto(ControlDeskRequest $request): JsonResponse

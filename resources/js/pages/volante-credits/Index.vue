@@ -11,7 +11,7 @@ import {
     Users,
     Wallet,
 } from "@lucide/vue";
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import SheetDownloads from "@/components/control-desk/SheetDownloads.vue";
 import { Button } from "@/components/ui/button";
 import { index as controlDeskIndex } from "@/routes/control-desk";
@@ -95,6 +95,22 @@ type Report = {
 };
 
 const props = defineProps<{ report: Report }>();
+
+/* While a filter or another week loads: a clear «Cargando» over the page. */
+const loading = ref(false);
+const removeStart = router.on("start", (event) => {
+    if (!event.detail.visit.prefetch && !event.detail.visit.async) {
+        loading.value = true;
+    }
+});
+const removeFinish = router.on("finish", () => {
+    loading.value = false;
+});
+
+onUnmounted(() => {
+    removeStart();
+    removeFinish();
+});
 
 defineOptions({
     layout: {
@@ -352,7 +368,42 @@ const cards = computed(() => [
         :title="`${gestores ? 'Créditos autorizados' : 'Créditos de volantes'} · Mesa de control`"
     />
 
-    <div class="page-shell space-y-6">
+    <div
+        class="page-shell space-y-6"
+        :aria-busy="loading"
+        :class="{ 'pointer-events-none': loading }"
+    >
+        <Transition
+            enter-active-class="transition-opacity duration-150"
+            enter-from-class="opacity-0"
+            leave-active-class="transition-opacity duration-150"
+            leave-to-class="opacity-0"
+        >
+            <div
+                v-if="loading"
+                class="fixed inset-0 z-50 grid place-items-center bg-background/60 backdrop-blur-[2px]"
+                role="status"
+                aria-live="polite"
+            >
+                <div
+                    class="flex items-center gap-3 rounded-2xl border border-border bg-card px-6 py-4 shadow-lg"
+                >
+                    <span
+                        class="size-6 animate-spin rounded-full border-[3px] border-[#80D8E8] border-t-[#1E6672]"
+                        aria-hidden="true"
+                    />
+                    <div>
+                        <p class="text-sm font-bold text-foreground">
+                            Cargando créditos…
+                        </p>
+                        <p class="text-xs text-muted-foreground">
+                            Espera un momento
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </Transition>
+
         <!-- Header: the same as the exported sheet (logo, title, week) -->
         <header
             class="enter-rise overflow-hidden rounded-2xl bg-[#0F2F38] text-white shadow-md"
@@ -562,10 +613,15 @@ const cards = computed(() => [
                                 </tr>
                                 <tr
                                     v-else-if="line.kind === 'row'"
-                                    class="row-in group/row border-b border-border/60 transition-colors hover:bg-cyan-50/70 dark:hover:bg-cyan-500/5"
-                                    :style="{
-                                        animationDelay: `${200 + line.index * 40}ms`,
-                                    }"
+                                    class="group/row border-b border-border/60 transition-colors hover:bg-cyan-50/70 dark:hover:bg-cyan-500/5"
+                                    :class="{ 'row-in': line.index < 12 }"
+                                    :style="
+                                        line.index < 12
+                                            ? {
+                                                  animationDelay: `${120 + line.index * 30}ms`,
+                                              }
+                                            : undefined
+                                    "
                                 >
                                     <td
                                         v-if="line.branchSpan"

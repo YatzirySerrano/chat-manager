@@ -33,14 +33,14 @@ use Illuminate\Support\Facades\DB;
  *
  * Queries per board: the completed requests of the period (one row each,
  * aggregated here), their timeline stamps (RequestStamps, bounded), their
- * reprocess causes, the flow (one aggregate), the plan (ControlDeskPlan)
+ * retroalimentación causes, the flow (one aggregate), the plan (ControlDeskPlan)
  * and the findings. Everything is summed first and divided last: rates of
  * the team never average individual rates.
  *
  * @phpstan-import-type MetricArray from Metric
  * @phpstan-import-type AnalystPlan from ControlDeskPlan
  *
- * @phpstan-type Tally array{processed: int, approved: int, rejected: int, cancelled: int, without: int, amount: float, lead_sum: float, lead_sq: float, lead_n: int, leads: list<float>, sla_ok: int, queue_sum: float, queue_n: int, active_sum: float, active_n: int, reprocessed: int, ids: list<int>, days: array<string, array{processed: int, approved: int, rejected: int, cancelled: int}>}
+ * @phpstan-type Tally array{processed: int, approved: int, rejected: int, cancelled: int, without: int, amount: float, lead_sum: float, lead_sq: float, lead_n: int, leads: list<float>, sla_ok: int, queue_sum: float, queue_n: int, active_sum: float, active_n: int, reprocessed: int, feedback_total: int, buckets: array<string, int>, ids: list<int>, days: array<string, array{processed: int, approved: int, rejected: int, cancelled: int}>}
  */
 class ControlDeskMetrics
 {
@@ -242,6 +242,11 @@ class ControlDeskMetrics
             $this->constrainBranch($query, $reach, $filters->branch);
         }
 
+        // Calidad a la primera, con retro, o con 1, 2, 3 o más retros (RequestFeedback).
+        if ($filters->quality !== null) {
+            RequestFeedback::constrain($query, $filters->quality);
+        }
+
         return $query;
     }
 
@@ -364,7 +369,7 @@ class ControlDeskMetrics
             ->select(['conversations.id', 'conversations.outcome', 'conversations.outcome_amount', 'conversations.created_at', 'conversations.completed_at'])
             ->selectRaw(ControlDeskReach::ANALYST_SQL.' AS analyst_id')
             ->selectRaw("DATE_FORMAT({$local}, '%Y-%m-%d') AS local_day", $bindings)
-            ->selectRaw('(SELECT COUNT(*) FROM request_reprocesses WHERE request_reprocesses.conversation_id = conversations.id) AS reprocesses')
+            ->selectRaw(RequestFeedback::sql().' AS feedback')
             ->get();
     }
 
@@ -389,7 +394,8 @@ class ControlDeskMetrics
         $sla = $this->slaMinutes();
         $tally = ['processed' => 0, 'approved' => 0, 'rejected' => 0, 'cancelled' => 0, 'without' => 0, 'amount' => 0.0,
             'lead_sum' => 0.0, 'lead_sq' => 0.0, 'lead_n' => 0, 'leads' => [], 'sla_ok' => 0, 'queue_sum' => 0.0, 'queue_n' => 0,
-            'active_sum' => 0.0, 'active_n' => 0, 'reprocessed' => 0, 'ids' => [], 'days' => []];
+            'active_sum' => 0.0, 'active_n' => 0, 'reprocessed' => 0, 'feedback_total' => 0,
+            'buckets' => array_fill_keys(RequestFeedback::BUCKETS, 0), 'ids' => [], 'days' => []];
 
         foreach ($rows as $row) {
             $outcome = is_string($row->outcome) ? ConversationOutcome::tryFrom($row->outcome) : null;
@@ -413,7 +419,12 @@ class ControlDeskMetrics
                 $tally['amount'] += (float) $row->outcome_amount;
             }
 
-            if ((int) $row->reprocesses > 0) {
+            // Retroalimentación: how many times it went back to the field manager.
+            $feedback = (int) $row->feedback;
+            $tally['buckets'][RequestFeedback::bucket($feedback)]++;
+            $tally['feedback_total'] += $feedback;
+
+            if ($feedback > 0) {
                 $tally['reprocessed']++;
             }
 
@@ -501,6 +512,7 @@ class ControlDeskMetrics
             'productivity' => Metric::over($tally['processed'], $netHours),
             'sla_closures' => Metric::ratio($tally['sla_ok'], $tally['lead_n'], 100),
             'fpy' => Metric::ratio($tally['processed'] - $tally['reprocessed'], $tally['processed'], 100),
+            'with_feedback' => $tally['reprocessed'],
             'net_hours' => $netHours,
             'meets_goal' => $compliance['value'] === null ? null : $compliance['value'] >= 100,
         ];
@@ -631,9 +643,24 @@ class ControlDeskMetrics
             }
         }
 
+        $feedbackPct = Metric::ratio($tally['reprocessed'], $tally['processed'], 100);
+
         return [
+            // Calidad a la primera: processed without any retro ÷ processed.
             'fpy' => Metric::ratio($tally['processed'] - $tally['reprocessed'], $tally['processed'], 100),
-            'reprocess_pct' => Metric::ratio($tally['reprocessed'], $tally['processed'], 100),
+            'first_pass' => $tally['processed'] - $tally['reprocessed'],
+            'with_feedback' => $tally['reprocessed'],
+            'feedback_pct' => $feedbackPct,
+            'feedback_total' => $tally['feedback_total'],
+            // Every processed request in one bucket: calidad a la primera, 1, 2, 3 o más retros.
+            'feedback_distribution' => array_map(fn (string $bucket): array => [
+                'key' => $bucket,
+                'label' => RequestFeedback::label($bucket),
+                'count' => $tally['buckets'][$bucket],
+            ], RequestFeedback::BUCKETS),
+            // Former names, kept for the consumers of the API: the same figure as feedback_pct.
+            'reprocess_pct' => $feedbackPct,
+            // Causes of the retros registered by hand.
             'reprocess_by_cause' => array_map(fn (ReprocessCause $cause): array => [
                 'cause' => $cause->value,
                 'label' => $cause->label(),

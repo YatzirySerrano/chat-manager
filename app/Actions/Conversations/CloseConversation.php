@@ -11,12 +11,14 @@ use App\Models\User;
 use App\Notifications\ConversationCompletedNotification;
 use App\Notifications\NotificationRecipients;
 use App\Services\AuditLogger;
+use App\Services\ControlDesk\RequestCompleteness;
 use App\Services\Conversations\ConversationLifecycle;
 use App\Services\Conversations\RequestOutcomeSuggestions;
 use App\Services\Conversations\RequestResolutionCapture;
 use App\Services\PlatformSettings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Ends the attention. The agent who attended it is kept for history, and
@@ -34,6 +36,7 @@ class CloseConversation
         private AuditLogger $audit,
         private RequestResolutionCapture $resolution,
         private RequestOutcomeSuggestions $suggestions,
+        private RequestCompleteness $completeness,
     ) {}
 
     /**
@@ -66,6 +69,11 @@ class CloseConversation
             // Lock order step 2, before the event's foreign keys lock the user rows.
             $this->lifecycle->lockDepartment($conversation->department_id);
             $actor = $this->lifecycle->authorize($actor, 'close', $conversation, $expectedVersion);
+
+            // Without the basics (client and product) it is not a request: «No es solicitud».
+            if ($completed && ($missing = $this->completeness->missing($conversation)) !== []) {
+                throw ValidationException::withMessages(['conversation' => RequestCompleteness::message($missing)]);
+            }
 
             // Completed without a result: the one the team already announced, if any.
             $inferred = false;

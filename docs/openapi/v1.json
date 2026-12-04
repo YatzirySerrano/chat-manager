@@ -531,6 +531,21 @@
                                 "cancelled"
                             ]
                         }
+                    },
+                    {
+                        "name": "quality",
+                        "in": "query",
+                        "description": "Retroalimentación: first_pass (FPY, calidad a la primera: nunca regresó al gestor por falta de datos), feedback (con retro, cualquier número), feedback_1, feedback_2 o feedback_3_plus (3 o más).",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "first_pass",
+                                "feedback",
+                                "feedback_1",
+                                "feedback_2",
+                                "feedback_3_plus"
+                            ]
+                        }
                     }
                 ],
                 "responses": {
@@ -690,6 +705,21 @@
                                 "cancelled"
                             ]
                         }
+                    },
+                    {
+                        "name": "quality",
+                        "in": "query",
+                        "description": "Retroalimentación: first_pass (FPY, calidad a la primera: nunca regresó al gestor por falta de datos), feedback (con retro, cualquier número), feedback_1, feedback_2 o feedback_3_plus (3 o más).",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "first_pass",
+                                "feedback",
+                                "feedback_1",
+                                "feedback_2",
+                                "feedback_3_plus"
+                            ]
+                        }
                     }
                 ],
                 "responses": {
@@ -844,6 +874,21 @@
                                 "cancelled"
                             ]
                         }
+                    },
+                    {
+                        "name": "quality",
+                        "in": "query",
+                        "description": "Retroalimentación: first_pass (FPY, calidad a la primera: nunca regresó al gestor por falta de datos), feedback (con retro, cualquier número), feedback_1, feedback_2 o feedback_3_plus (3 o más).",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "first_pass",
+                                "feedback",
+                                "feedback_1",
+                                "feedback_2",
+                                "feedback_3_plus"
+                            ]
+                        }
                     }
                 ],
                 "responses": {
@@ -900,7 +945,7 @@
                     {
                         "name": "metric",
                         "in": "query",
-                        "description": "processed (por defecto), approved, rejected, cancelled, without_outcome, administrative, received, final_pending o day:YYYY-MM-DD.",
+                        "description": "processed (por defecto), approved, rejected, cancelled, without_outcome, administrative, received, final_pending, first_pass, feedback, feedback_1, feedback_2, feedback_3_plus o day:YYYY-MM-DD.",
                         "schema": {
                             "type": "string",
                             "maxLength": 20
@@ -1022,6 +1067,21 @@
                                 "approved",
                                 "rejected",
                                 "cancelled"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "quality",
+                        "in": "query",
+                        "description": "Retroalimentación: first_pass (FPY, calidad a la primera: nunca regresó al gestor por falta de datos), feedback (con retro, cualquier número), feedback_1, feedback_2 o feedback_3_plus (3 o más).",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "first_pass",
+                                "feedback",
+                                "feedback_1",
+                                "feedback_2",
+                                "feedback_3_plus"
                             ]
                         }
                     }
@@ -2047,6 +2107,11 @@
                 "type": "object",
                 "required": [
                     "fpy",
+                    "first_pass",
+                    "with_feedback",
+                    "feedback_pct",
+                    "feedback_total",
+                    "feedback_distribution",
                     "reprocess_pct",
                     "reprocess_by_cause"
                 ],
@@ -2054,8 +2119,52 @@
                     "fpy": {
                         "$ref": "#/components/schemas/ControlDeskMetric"
                     },
-                    "reprocess_pct": {
+                    "first_pass": {
+                        "type": "integer",
+                        "description": "Procesadas sin retro (calidad a la primera)."
+                    },
+                    "with_feedback": {
+                        "type": "integer",
+                        "description": "Procesadas que regresaron al gestor al menos una vez por falta de datos."
+                    },
+                    "feedback_pct": {
                         "$ref": "#/components/schemas/ControlDeskMetric"
+                    },
+                    "feedback_total": {
+                        "type": "integer",
+                        "description": "Total de retros de las procesadas."
+                    },
+                    "feedback_distribution": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": [
+                                "key",
+                                "label",
+                                "count"
+                            ],
+                            "properties": {
+                                "key": {
+                                    "type": "string",
+                                    "enum": [
+                                        "first_pass",
+                                        "feedback_1",
+                                        "feedback_2",
+                                        "feedback_3_plus"
+                                    ]
+                                },
+                                "label": {
+                                    "type": "string"
+                                },
+                                "count": {
+                                    "type": "integer"
+                                }
+                            }
+                        }
+                    },
+                    "reprocess_pct": {
+                        "$ref": "#/components/schemas/ControlDeskMetric",
+                        "description": "Nombre anterior de feedback_pct (mismo valor)."
                     },
                     "reprocess_by_cause": {
                         "type": "array",
@@ -2199,6 +2308,7 @@
                     "productivity",
                     "sla_closures",
                     "fpy",
+                    "with_feedback",
                     "net_hours",
                     "meets_goal"
                 ],
@@ -2233,6 +2343,10 @@
                     },
                     "fpy": {
                         "$ref": "#/components/schemas/ControlDeskMetric"
+                    },
+                    "with_feedback": {
+                        "type": "integer",
+                        "description": "Procesadas con retro."
                     },
                     "net_hours": {
                         "$ref": "#/components/schemas/ControlDeskMetric"
@@ -2641,7 +2755,10 @@
                     "lead_minutes",
                     "queue_minutes",
                     "active_minutes",
+                    "feedback",
+                    "feedback_label",
                     "reprocesses",
+                    "manager",
                     "url"
                 ],
                 "properties": {
@@ -2746,8 +2863,24 @@
                             "null"
                         ]
                     },
+                    "feedback": {
+                        "type": "integer",
+                        "description": "Veces que regresó al gestor por falta de datos (retroalimentación)."
+                    },
+                    "feedback_label": {
+                        "type": "string",
+                        "description": "«Calidad a la primera», «1 retro», «2 retros»…"
+                    },
                     "reprocesses": {
-                        "type": "integer"
+                        "type": "integer",
+                        "description": "Nombre anterior de feedback (mismo valor)."
+                    },
+                    "manager": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Gestor que envió la solicitud (contacto de WhatsApp)."
                     },
                     "url": {
                         "type": "string",
@@ -2765,6 +2898,7 @@
                     "products",
                     "types",
                     "outcomes",
+                    "qualities",
                     "periods",
                     "timezone"
                 ],
@@ -2834,6 +2968,31 @@
                             "properties": {
                                 "value": {
                                     "type": "string"
+                                },
+                                "label": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "qualities": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": [
+                                "value",
+                                "label"
+                            ],
+                            "properties": {
+                                "value": {
+                                    "type": "string",
+                                    "enum": [
+                                        "first_pass",
+                                        "feedback",
+                                        "feedback_1",
+                                        "feedback_2",
+                                        "feedback_3_plus"
+                                    ]
                                 },
                                 "label": {
                                     "type": "string"

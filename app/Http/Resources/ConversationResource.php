@@ -10,6 +10,7 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\Tag;
 use App\Models\User;
+use App\Services\ControlDesk\RequestCompleteness;
 use App\Services\Conversations\QueueRules;
 use App\Services\Sla\SlaSnapshot;
 use App\Services\WhatsAppWeb\WhatsAppWebContactProfiles;
@@ -120,6 +121,8 @@ class ConversationResource extends JsonResource
             ]),
             // «Datos de la solicitud» taken from the messages: list of {key, label, value, message_id, captured_at}.
             'request_fields' => RequestFieldCatalog::fromStored($this->request_fields),
+            // Basic data missing to complete it as a request (Cliente, Producto): without it, «No es solicitud» (RequestCompleteness).
+            'request_missing' => $this->status === ConversationStatus::Closed ? [] : app(RequestCompleteness::class)->missing($this->resource),
             // Preparation state, independent of the status: it only restrains the queue where the confirmation rule applies.
             // `tracked`: the confirmation rule applies to it right now, or a person marked it as needing information (otherwise the state is only informative).
             'readiness' => [

@@ -288,9 +288,9 @@ function stamp(value: string | null): string {
                                     <th
                                         scope="col"
                                         class="px-3 py-2 pr-5 text-right font-medium"
-                                        title="Reprocesos"
+                                        title="Retroalimentación: veces que regresó al gestor por falta de datos"
                                     >
-                                        Repr.
+                                        Retros
                                     </th>
                                 </tr>
                             </thead>
@@ -322,6 +322,12 @@ function stamp(value: string | null): string {
                                         <span class="block truncate">{{
                                             row.client ?? '—'
                                         }}</span>
+                                        <span
+                                            v-if="row.manager"
+                                            class="block truncate text-[0.6875rem] text-muted-foreground"
+                                            :title="`Gestor: ${row.manager}`"
+                                            >Gestor: {{ row.manager }}</span
+                                        >
                                         <span
                                             v-if="row.product || row.type"
                                             class="block truncate text-[0.6875rem] text-muted-foreground"
@@ -377,11 +383,13 @@ function stamp(value: string | null): string {
                                     <td
                                         class="px-3 py-2.5 pr-5 text-right tabular-nums"
                                         :class="
-                                            row.reprocesses > 0 &&
-                                            'font-semibold text-warning'
+                                            row.feedback > 0
+                                                ? 'font-semibold text-warning'
+                                                : 'text-success'
                                         "
+                                        :title="row.feedback_label"
                                     >
-                                        {{ count(row.reprocesses) }}
+                                        {{ count(row.feedback) }}
                                     </td>
                                 </tr>
                             </tbody>
@@ -468,10 +476,10 @@ function stamp(value: string | null): string {
                                 </div>
                                 <div>
                                     <dt class="text-muted-foreground">
-                                        Reprocesos
+                                        Retros
                                     </dt>
                                     <dd class="tabular-nums">
-                                        {{ count(row.reprocesses) }}
+                                        {{ row.feedback_label }}
                                     </dd>
                                 </div>
                             </dl>

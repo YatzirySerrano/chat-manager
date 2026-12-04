@@ -79,8 +79,8 @@ faltantes → `null` con `reason: "not_available"` («No disponible»). Nunca 0.
 | Tiempo en cola | toma − lista (≥ 0) |
 | Atención activa | resolución − toma − pausas dentro de ese intervalo |
 | SLA de cierres | procesadas con Lead Time ≤ `sla_minutes` ÷ procesadas con marcas válidas × 100 |
-| FPY | procesadas sin reproceso ÷ procesadas evaluables × 100 |
-| Reprocesos | procesadas con ≥ 1 reproceso ÷ procesadas × 100, con desglose por causa |
+| FPY (calidad a la primera) | procesadas sin retro ÷ procesadas × 100 |
+| Con retro | procesadas con ≥ 1 retro ÷ procesadas × 100, clasificadas en 1, 2, 3 o más retros |
 | analistas en meta | analistas con cumplimiento ≥ 100 ÷ analistas con meta > 0 |
 | horas disponibles | Σ minutos disponibles ÷ 60 |
 | Takt Time | (días de apertura × minutos de apertura) ÷ recibidas |
@@ -88,9 +88,21 @@ faltantes → `null` con `reason: "not_available"` («No disponible»). Nunca 0.
 Equipo: todo se suma (numeradores y denominadores) y luego se divide. Nunca se
 promedian porcentajes ni productividades individuales.
 
-**Reprocesos** (`request_reprocesses`): `conversation_id`, `cause`
-(`analyst` | `branch` | `customer` | `system`), `note`, `user_id`, `created_at`.
-Se registran desde la conversación («Registrar reproceso»).
+**Retroalimentación (retro)** (`App\Services\ControlDesk\RequestFeedback`):
+cada vez que la solicitud regresó al gestor porque le faltaba un dato. Se cuenta
+sola: cada evento `readiness_reverted` («Necesita información») más cada retro
+registrada a mano («Registrar retroalimentación», `request_reprocesses`:
+`conversation_id`, `cause`, `note`, `user_id`, `created_at`). Toda procesada cae
+en una clase: calidad a la primera (0), 1, 2, 3 o más retros. Filtro `quality`:
+`first_pass`, `feedback` (cualquier retro), `feedback_1`, `feedback_2`,
+`feedback_3_plus`; los mismos valores sirven de `metric` en el detalle. En la API
+`reprocess_pct` y `reprocesses` se conservan como nombres anteriores de
+`feedback_pct` y `feedback`.
+
+**Sin datos básicos no es solicitud** (`RequestCompleteness`): en los
+departamentos de Mesa de Control no se puede marcar «Solicitud completada» si
+«Datos de la solicitud» no tiene Cliente (o Grupo) y Producto; el diálogo avisa
+a la analista y ofrece «No es solicitud» (p. ej. «¿me checan si tiene adeudo?»).
 
 ## 4. Pareto (método único, `App\Support\Pareto\ParetoCalculator`)
 
@@ -113,7 +125,8 @@ Entrada: lista de `{key, label, value}`. Salida:
   operativo) | `range`; `date` (YYYY-MM-DD, ancla de day/week/month; default hoy);
   `from`/`to` para `range` (máximo 366 días). Zona horaria de la plataforma.
 - `analyst` (user id), `department`, `branch` (campo `sucursal` de la
-  solicitud), `product` (`producto`), `type` (`tipo`), `outcome`.
+  solicitud), `product` (`producto`), `type` (`tipo`), `outcome`, `quality`
+  (retroalimentación).
 - Opciones de sucursal, producto y tipo: se leen de las solicitudes del último
   año y se agrupan por una clave normalizada (espacios colapsados, sin acentos,
   mayúsculas, sin puntuación al inicio o al final); se descarta el ruido (menos

@@ -99,7 +99,7 @@ function submit(): void {
     }
 
     if (!form.cause) {
-        form.setError('cause', 'Elige la causa del reproceso.');
+        form.setError('cause', 'Elige la causa de la retro.');
 
         return;
     }
@@ -151,7 +151,7 @@ function undo(item: ConversationReprocessItem): void {
             class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1"
         >
             <p class="text-xs whitespace-nowrap text-muted-foreground">
-                Reprocesos
+                Retroalimentación
                 <span v-if="items.length > 0" class="tabular-nums"
                     >· {{ items.length }}</span
                 >
@@ -164,12 +164,12 @@ function undo(item: ConversationReprocessItem): void {
                 @click="open = true"
             >
                 <Plus class="size-3.5" aria-hidden="true" />
-                Registrar reproceso
+                Registrar retro
             </button>
         </div>
 
         <p v-if="items.length === 0" class="text-sm text-muted-foreground">
-            Sin reprocesos registrados
+            Sin retros registradas a mano
         </p>
         <ul v-else class="grid gap-1.5" data-request-reprocess-list>
             <li
@@ -200,8 +200,8 @@ function undo(item: ConversationReprocessItem): void {
                     type="button"
                     class="grid size-7 shrink-0 place-items-center rounded text-muted-foreground outline-none hover:bg-accent hover:text-destructive focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:opacity-50"
                     :disabled="removing !== null"
-                    :aria-label="`Deshacer el reproceso (causa: ${item.cause_label})`"
-                    title="Deshacer: eliminar este reproceso"
+                    :aria-label="`Deshacer la retro (causa: ${item.cause_label})`"
+                    title="Deshacer: eliminar esta retro"
                     data-request-reprocess-undo
                     @click="undo(item)"
                 >
@@ -220,11 +220,12 @@ function undo(item: ConversationReprocessItem): void {
             >
                 <form class="grid gap-4" novalidate @submit.prevent="submit">
                     <DialogHeader>
-                        <DialogTitle>Registrar reproceso</DialogTitle>
+                        <DialogTitle>Registrar retroalimentación</DialogTitle>
                         <DialogDescription>
-                            La solicitud tuvo que revisarse de nuevo. La causa
-                            cuenta para el FPY y los reprocesos de Mesa de
-                            Control; el cliente no lo ve.
+                            La solicitud regresó al gestor porque le faltaba
+                            algo, sin usar «Necesita información» (esas ya se
+                            cuentan solas). Cuenta para el FPY (calidad a la
+                            primera) de Mesa de Control; el cliente no lo ve.
                         </DialogDescription>
                     </DialogHeader>
                     <FormField
@@ -236,7 +237,7 @@ function undo(item: ConversationReprocessItem): void {
                             id="reprocess-cause"
                             v-model="form.cause"
                             :options="causes"
-                            aria-label="Causa del reproceso"
+                            aria-label="Causa de la retro"
                             class="[--col-min:12rem]"
                             :invalid="Boolean(form.errors.cause)"
                             :disabled="form.processing"
@@ -272,7 +273,7 @@ function undo(item: ConversationReprocessItem): void {
                             :loading="form.processing"
                             data-request-reprocess-confirm
                         >
-                            Registrar reproceso
+                            Registrar retro
                         </Button>
                     </DialogFooter>
                 </form>

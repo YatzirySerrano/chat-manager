@@ -7,6 +7,7 @@ import {
     Layers,
     MapPin,
     Package,
+    ShieldCheck,
     UserRound,
     X,
 } from '@lucide/vue';
@@ -24,7 +25,8 @@ import type {
  * Period and filters of a board, without calendars or selects: Día / Semana /
  * Mes / Rango as pills, the period written out between ‹ › (plus «Hoy»),
  * quick ranges, and the dimensions as filter pills (analyst on the team
- * panel, department, branch, product, type and outcome). Every change emits the full filter set; the page reloads only
+ * panel, department, branch, product, type, outcome and quality:
+ * calidad a la primera or with retroalimentación). Every change emits the full filter set; the page reloads only
  * the board with Inertia.
  */
 const props = withDefaults(
@@ -177,7 +179,13 @@ function applyPreset(days: number): void {
 }
 
 type DimensionKey =
-    'analyst' | 'department' | 'branch' | 'product' | 'type' | 'outcome';
+    | 'analyst'
+    | 'department'
+    | 'branch'
+    | 'product'
+    | 'type'
+    | 'outcome'
+    | 'quality';
 
 const dimensions = computed(() => {
     const list: {
@@ -263,6 +271,22 @@ const dimensions = computed(() => {
                 ...props.options.outcomes.map((outcome) => ({
                     value: outcome.value,
                     label: outcome.label,
+                })),
+            ],
+        });
+    }
+
+    // Retroalimentación: FPY (calidad a la primera) or with 1, 2, 3 or more retros.
+    if ((props.options.qualities ?? []).length > 0) {
+        list.push({
+            key: 'quality',
+            label: 'Calidad',
+            icon: ShieldCheck,
+            options: [
+                { value: null, label: 'Toda la calidad' },
+                ...props.options.qualities.map((quality) => ({
+                    value: quality.value,
+                    label: quality.label,
                 })),
             ],
         });

@@ -17,11 +17,11 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
  * The requests behind a figure of Mesa de Control (drill-down): the same
  * reach, period and filters as the board, plus the figure (`metric`).
  *
- * @phpstan-type DetailRow array{id: int, folio: string, client: string|null, branch: string|null, product: string|null, type: string|null, analyst: string|null, status: string, outcome: string|null, outcome_label: string|null, amount: float|null, received_at: string, taken_at: string|null, resolved_at: string|null, lead_minutes: float|null, queue_minutes: float|null, active_minutes: float|null, reprocesses: int, url: string}
+ * @phpstan-type DetailRow array{id: int, folio: string, client: string|null, branch: string|null, product: string|null, type: string|null, analyst: string|null, status: string, outcome: string|null, outcome_label: string|null, amount: float|null, received_at: string, taken_at: string|null, resolved_at: string|null, lead_minutes: float|null, queue_minutes: float|null, active_minutes: float|null, feedback: int, feedback_label: string, reprocesses: int, manager: string|null, url: string}
  */
 class ControlDeskDetail
 {
-    public const METRICS = ['processed', 'approved', 'rejected', 'cancelled', 'without_outcome', 'administrative', 'received', 'final_pending'];
+    public const METRICS = ['processed', 'approved', 'rejected', 'cancelled', 'without_outcome', 'administrative', 'received', 'final_pending', ...RequestFeedback::VALUES];
 
     public function __construct(
         private ControlDeskMetrics $metrics,
@@ -46,13 +46,16 @@ class ControlDeskDetail
     {
         $query = Conversation::query()
             ->with(['contact:id,name', 'assignee:id,name', 'closedBy:id,name'])
-            ->withCount('reprocesses');
+            ->select('conversations.*')
+            ->selectRaw(RequestFeedback::sql().' AS feedback_count');
         $base = $query->getQuery();
         $period = $filters->period;
         $closed = ConversationStatus::Closed->value;
 
         match (true) {
             in_array($metric, ['processed', 'approved', 'rejected', 'cancelled', 'without_outcome'], true) => $this->completed($base, $reach, $filters, $metric),
+            // Processed requests of one class of retroalimentación (calidad a la primera, 1, 2, 3 o más).
+            in_array($metric, RequestFeedback::VALUES, true) => RequestFeedback::constrain($this->completed($base, $reach, $filters, 'processed'), $metric),
             str_starts_with($metric, 'day:') => $this->day($base, $reach, $filters, substr($metric, 4)),
             $metric === 'administrative' => $this->metrics->constrain($base, $reach, $filters->withoutOutcome())
                 ->where('conversations.status', $closed)
@@ -72,11 +75,11 @@ class ControlDeskDetail
         return $query->orderByDesc('conversations.id');
     }
 
-    private function completed(QueryBuilder $query, ControlDeskReach $reach, ControlDeskFilters $filters, string $metric): void
+    private function completed(QueryBuilder $query, ControlDeskReach $reach, ControlDeskFilters $filters, string $metric): QueryBuilder
     {
         $outcome = ConversationOutcome::tryFrom($metric);
 
-        $this->metrics->completedQuery($reach, $filters, $query)
+        return $this->metrics->completedQuery($reach, $filters, $query)
             ->when($metric === 'without_outcome', fn (QueryBuilder $query) => $query->whereNull('conversations.outcome'))
             ->when($metric === 'processed', fn (QueryBuilder $query) => $query->whereNotNull('conversations.outcome'))
             ->when($outcome !== null, fn (QueryBuilder $query) => $query->where('conversations.outcome', $outcome?->value));
@@ -139,7 +142,12 @@ class ControlDeskDetail
                 'lead_minutes' => $durations['lead'],
                 'queue_minutes' => $durations['queue'],
                 'active_minutes' => $durations['active'],
-                'reprocesses' => (int) ($conversation->getAttribute('reprocesses_count') ?? 0),
+                // Times it went back to the field manager (RequestFeedback); `reprocesses` is its former name.
+                'feedback' => $feedback = (int) ($conversation->getAttribute('feedback_count') ?? 0),
+                'feedback_label' => $feedback === 0 ? 'Calidad a la primera' : ($feedback === 1 ? '1 retro' : "{$feedback} retros"),
+                'reprocesses' => $feedback,
+                // The field manager who sent it: the WhatsApp contact.
+                'manager' => self::text($conversation->contact?->name),
                 'url' => route('conversations.show', $conversation->id),
             ];
         }

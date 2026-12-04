@@ -121,6 +121,7 @@ class ControlDeskAccess
             'departments' => $departments,
             ...$this->requestFieldValues($reach),
             'outcomes' => ConversationOutcome::options(),
+            'qualities' => RequestFeedback::options(),
         ];
     }
 

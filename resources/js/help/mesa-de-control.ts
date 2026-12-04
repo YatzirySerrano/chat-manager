@@ -56,9 +56,9 @@ const help: ModuleHelp = {
                 'Procesadas con Lead Time dentro del SLA configurado ÷ procesadas con marcas válidas.',
         },
         {
-            name: 'FPY y reprocesos',
+            name: 'FPY y retroalimentación',
             description:
-                'FPY: procesadas sin reproceso ÷ evaluables. Reprocesos: procesadas con al menos un reproceso registrado, con su causa (analista, sucursal, cliente o sistema).',
+                'FPY (calidad a la primera): procesadas que nunca regresaron al gestor por falta de datos ÷ procesadas. Con retro: las que regresaron al menos una vez («Necesita información» o «Registrar retroalimentación»), clasificadas en 1, 2, 3 o más retros. El filtro «Calidad» muestra solo unas u otras.',
         },
         {
             name: 'Takt Time',

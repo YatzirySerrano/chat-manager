@@ -21,6 +21,7 @@ use App\Services\ControlDesk\ControlDeskDetail;
 use App\Services\ControlDesk\ControlDeskFilters;
 use App\Services\ControlDesk\ControlDeskMetrics;
 use App\Services\ControlDesk\ControlDeskReach;
+use App\Services\ControlDesk\RequestFeedback;
 use App\Services\ControlDesk\RequestStamps;
 use App\Support\ProtectedAccounts;
 use Carbon\CarbonImmutable;
@@ -185,6 +186,10 @@ abstract class ControlDeskReport extends ReportDefinition
             $described[] = 'Resultado: '.$filters->outcome->label();
         }
 
+        if ($filters->quality !== null) {
+            $described[] = 'Calidad: '.RequestFeedback::label($filters->quality);
+        }
+
         $described[] = 'Folio '.$this->folioOf($context);
 
         return $described;
@@ -198,7 +203,8 @@ abstract class ControlDeskReport extends ReportDefinition
     {
         $query = Conversation::query()
             ->with(['contact:id,name', 'assignee:id,name', 'closedBy:id,name'])
-            ->withCount('reprocesses');
+            ->select('conversations.*')
+            ->selectRaw(RequestFeedback::sql().' AS feedback_count');
         $this->metrics->completedQuery($this->reach($context), $this->boardFilters($context), $query->getQuery());
 
         return $query->orderByDesc('conversations.id');
@@ -230,7 +236,9 @@ abstract class ControlDeskReport extends ReportDefinition
             new Column('lead_minutes', 'Lead Time (min)', ColumnType::Number, width: 12, decimals: 2),
             new Column('queue_minutes', 'Tiempo en cola (min)', ColumnType::Number, width: 12, decimals: 2),
             new Column('active_minutes', 'Atención activa (min)', ColumnType::Number, width: 12, decimals: 2),
-            new Column('reprocesses', 'Reprocesos', ColumnType::Number, width: 10, total: ColumnTotal::Sum),
+            new Column('manager', 'Gestor', width: 22),
+            new Column('quality', 'Calidad', width: 20),
+            new Column('reprocesses', 'Retros', ColumnType::Number, width: 10, total: ColumnTotal::Sum),
         ];
     }
 
@@ -258,7 +266,9 @@ abstract class ControlDeskReport extends ReportDefinition
             'lead_minutes' => $row['lead_minutes'],
             'queue_minutes' => $row['queue_minutes'],
             'active_minutes' => $row['active_minutes'],
-            'reprocesses' => $row['reprocesses'],
+            'manager' => $row['manager'],
+            'quality' => $row['feedback_label'],
+            'reprocesses' => $row['feedback'],
         ];
     }
 

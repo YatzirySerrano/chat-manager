@@ -43,12 +43,12 @@ const chips = computed(() => [
     },
     {
         key: 'reprocess',
-        label: 'Reprocesos',
+        label: 'Con retro',
         value:
-            props.quality.reprocess_pct.value === null
-                ? metricText(props.quality.reprocess_pct, 'percent')
-                : percentFixed(props.quality.reprocess_pct.value, 1),
-        missing: props.quality.reprocess_pct.value === null,
+            props.quality.feedback_pct.value === null
+                ? metricText(props.quality.feedback_pct, 'percent')
+                : percentFixed(props.quality.feedback_pct.value, 1),
+        missing: props.quality.feedback_pct.value === null,
     },
 ]);
 </script>
@@ -71,7 +71,7 @@ const chips = computed(() => [
                 Tiempos y calidad
             </h2>
             <InfoTip
-                text="Lead Time: de la recepción a la resolución, con esperas. Atención activa: minutos dedicados a cada expediente. Cola: de que está lista a que se toma. P90: el 90 % se resolvió en ese tiempo o menos. Reprocesos: procesadas que repitieron una revisión."
+                text="Lead Time: de la recepción a la resolución, con esperas. Atención activa: minutos dedicados a cada expediente. Cola: de que está lista a que se toma. P90: el 90 % se resolvió en ese tiempo o menos. Con retro: procesadas que regresaron al gestor por falta de datos."
                 label="Acerca de tiempos y calidad"
             />
         </div>

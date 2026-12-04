@@ -16,6 +16,7 @@ use App\Services\ControlDesk\ControlDeskMetrics;
 use App\Services\ControlDesk\ControlDeskPeriod;
 use App\Services\ControlDesk\ControlDeskPlan;
 use App\Services\ControlDesk\ControlDeskReach;
+use App\Services\ControlDesk\RequestFeedback;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Pagination\Cursor;
 use Illuminate\Validation\ValidationException;
@@ -112,6 +113,8 @@ class ControlDeskController extends Controller
                 ->all(),
             ...$this->access->requestFieldValues($reach),
             'outcomes' => ConversationOutcome::options(),
+            // Retroalimentación: calidad a la primera, con retro, 1, 2, 3 o más (filtro `quality`).
+            'qualities' => RequestFeedback::options(),
             'periods' => ControlDeskPeriod::TYPES,
             'timezone' => $this->access->timezone(),
         ]]);

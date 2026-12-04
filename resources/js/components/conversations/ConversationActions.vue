@@ -489,6 +489,11 @@ function markNotRequest(): void {
     operate(markNotRequestRoute.url(id.value));
 }
 
+/* «Solicitud completada» found no request (no client nor product): «No es solicitud» instead. */
+function markNotRequestFromComplete(): void {
+    operate(markNotRequestRoute.url(id.value), {}, () => (completeDialogOpen.value = false));
+}
+
 function undoNotRequest(): void {
     router.delete(undoNotRequestRoute.url(id.value), {
         data: { version: props.conversation.version },
@@ -817,11 +822,14 @@ const secondary = computed<Action[]>(() => {
                     (field) => field.key === 'monto_autorizado',
                 )?.value ?? null
             "
+            :missing="conversation.request_missing ?? []"
+            :can-mark-not-request="Boolean(can.mark_not_request)"
             :processing="processing"
             :error="
                 errors.outcome_amount ?? errors.outcome ?? errors.conversation
             "
             @confirm="confirmCompleted"
+            @not-request="markNotRequestFromComplete"
         />
 
         <ConversationRouteDialog

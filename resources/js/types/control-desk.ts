@@ -72,8 +72,27 @@ export type ControlDeskTimes = {
     evaluable: number;
 };
 
+/** Retroalimentación: calidad a la primera, con retro, 1, 2, 3 o más. */
+export type ControlDeskFeedbackKey =
+    | 'first_pass'
+    | 'feedback'
+    | 'feedback_1'
+    | 'feedback_2'
+    | 'feedback_3_plus';
+
 export type ControlDeskQuality = {
+    /** Calidad a la primera: procesadas sin retro ÷ procesadas. */
     fpy: ControlDeskMetric;
+    first_pass: number;
+    with_feedback: number;
+    feedback_pct: ControlDeskMetric;
+    feedback_total: number;
+    feedback_distribution: {
+        key: ControlDeskFeedbackKey;
+        label: string;
+        count: number;
+    }[];
+    /** Former name of feedback_pct. */
     reprocess_pct: ControlDeskMetric;
     reprocess_by_cause: { cause: string; label: string; count: number }[];
 };
@@ -122,6 +141,7 @@ export type ControlDeskAnalystRow = {
     productivity: ControlDeskMetric;
     sla_closures: ControlDeskMetric;
     fpy: ControlDeskMetric;
+    with_feedback: number;
     net_hours: ControlDeskMetric;
     meets_goal: boolean | null;
 };
@@ -200,7 +220,13 @@ export type ControlDeskDetailRow = {
     lead_minutes: number | null;
     queue_minutes: number | null;
     active_minutes: number | null;
+    /** Times it went back to the field manager (retroalimentación). */
+    feedback: number;
+    feedback_label: string;
+    /** Former name of feedback. */
     reprocesses: number;
+    /** The field manager who sent it (the WhatsApp contact). */
+    manager: string | null;
     url: string;
 };
 
@@ -216,6 +242,7 @@ export type ControlDeskFilters = {
     product: string | null;
     type: string | null;
     outcome: string | null;
+    quality: ControlDeskFeedbackKey | null;
 };
 
 export type ControlDeskFilterOptions = {
@@ -225,6 +252,7 @@ export type ControlDeskFilterOptions = {
     products: string[];
     types: string[];
     outcomes: { value: string; label: string }[];
+    qualities: { value: ControlDeskFeedbackKey; label: string }[];
 };
 
 /** Drill-down: which list of requests sits behind a figure. */
@@ -237,6 +265,7 @@ export type ControlDeskDetailMetric =
     | 'administrative'
     | 'received'
     | 'final_pending'
+    | ControlDeskFeedbackKey
     | `day:${string}`;
 
 /* ---------- Configuration (control-desk/Settings) */

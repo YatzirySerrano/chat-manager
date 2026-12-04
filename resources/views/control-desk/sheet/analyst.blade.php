@@ -151,8 +151,8 @@
                     <div style="font-size: 13.5px; color: var(--muted); margin-top: 6px">FPY{{ $fpyFirst !== null ? ' · '.$fmt::count($fpyFirst).'/'.$fmt::count($results['processed']) : '' }}</div>
                 </div>
                 <div style="text-align: right; padding-top: 6px">
-                    <div @class(['na' => ! $fmt::has($quality['reprocess_pct'])]) style="font-size: 25px; font-weight: 800; color: var(--amber)">{{ $fmt::pct($quality['reprocess_pct'], 1) }}</div>
-                    <div style="font-size: 13.5px; color: var(--muted); margin-top: 6px">Reprocesos</div>
+                    <div @class(['na' => ! $fmt::has($quality['feedback_pct'])]) style="font-size: 25px; font-weight: 800; color: var(--amber)">{{ $fmt::pct($quality['feedback_pct'], 1) }}</div>
+                    <div style="font-size: 13.5px; color: var(--muted); margin-top: 6px">Con retro</div>
                 </div>
             </div>
             <div class="divider" style="margin: 12px 0 8px"></div>

@@ -7,7 +7,8 @@ import InfoTip from './InfoTip.vue';
 import StatRow from './StatRow.vue';
 
 /**
- * «Calidad y flujo»: first pass yield and reprocesses, then the flow of the
+ * «Calidad y flujo»: calidad a la primera (FPY) and retroalimentación
+ * (requests sent back to the field manager, by how many times), then the flow of the
  * period (initial, received, resolved, final pending). Requests closed
  * without outcome, administrative ones and any unexplained difference are
  * listed apart, only when there are any.
@@ -19,13 +20,16 @@ const props = defineProps<{
 
 const drill = useDrill();
 
-const reprocessHint = computed(() => {
-    const causes = props.quality.reprocess_by_cause.filter(
-        (cause) => cause.count > 0,
-    );
-
-    return `Procesadas que repitieron una revisión por una causa registrada.${causes.length > 0 ? ` Por causa: ${causes.map((cause) => `${cause.label} ${count(cause.count)}`).join(', ')}.` : ''}`;
-});
+/* Every processed request in one class: a la primera, 1, 2, 3 o más retros. */
+const distribution = computed(() =>
+    props.quality.feedback_distribution.map((bucket) => ({
+        ...bucket,
+        short:
+            bucket.key === 'first_pass'
+                ? 'A la primera'
+                : bucket.label.replace(/^Con /, ''),
+    })),
+);
 
 const linkClass =
     'rounded-sm underline decoration-border decoration-dotted underline-offset-4 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring';
@@ -53,7 +57,7 @@ const linkClass =
                 >
                     FPY
                     <InfoTip
-                        text="Correctas a la primera: procesadas sin reproceso ÷ procesadas evaluables."
+                        text="Calidad a la primera: procesadas que nunca regresaron al gestor por falta de datos ÷ procesadas."
                         label="Acerca de FPY"
                     />
                 </p>
@@ -62,28 +66,59 @@ const linkClass =
                 <p
                     class="font-display text-2xl leading-none font-bold tracking-tight tabular-nums"
                     :class="
-                        quality.reprocess_pct.value === null
+                        quality.feedback_pct.value === null
                             ? 'text-lg text-muted-foreground'
                             : 'text-desk-amber-ink'
                     "
                 >
                     {{
-                        quality.reprocess_pct.value === null
-                            ? metricText(quality.reprocess_pct, 'percent')
-                            : percentFixed(quality.reprocess_pct.value, 1)
+                        quality.feedback_pct.value === null
+                            ? metricText(quality.feedback_pct, 'percent')
+                            : percentFixed(quality.feedback_pct.value, 1)
                     }}
                 </p>
                 <p
                     class="mt-1.5 flex items-center justify-end gap-1 text-xs text-muted-foreground"
                 >
-                    Reprocesos
+                    Con retro
                     <InfoTip
-                        :text="reprocessHint"
-                        label="Acerca de reprocesos"
+                        text="Procesadas que regresaron al gestor al menos una vez porque les faltaba un dato («Necesita información» o retro registrada)."
+                        label="Acerca de retroalimentación"
                     />
                 </p>
             </div>
         </div>
+
+        <ul
+            class="mt-3 grid grid-cols-4 gap-1.5 text-center"
+            aria-label="Clasificación por retroalimentación"
+            data-feedback-distribution
+        >
+            <li v-for="bucket in distribution" :key="bucket.key">
+                <button
+                    type="button"
+                    class="w-full rounded-md border px-1 py-1.5 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none"
+                    :class="
+                        bucket.key === 'first_pass'
+                            ? 'border-[#7CC23A]/40'
+                            : 'border-border'
+                    "
+                    :disabled="drill === null || bucket.count === 0"
+                    :title="bucket.label"
+                    :data-feedback-bucket="bucket.key"
+                    @click="drill?.(bucket.key, bucket.label)"
+                >
+                    <span
+                        class="block text-base leading-tight font-bold tabular-nums"
+                        >{{ count(bucket.count) }}</span
+                    >
+                    <span
+                        class="block text-[11px] leading-tight text-muted-foreground"
+                        >{{ bucket.short }}</span
+                    >
+                </button>
+            </li>
+        </ul>
 
         <dl
             class="mt-3 flex flex-1 flex-col justify-between border-t pt-1"

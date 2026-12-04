@@ -2,19 +2,17 @@
 <div class="cd-cols-2" style="grid-template-columns: 1fr 1.6fr">
     <div class="cd-grid" style="grid-template-columns: 1fr 1fr">
         <div class="kpi neutral">
-            <div class="kpi-label">FPY (correctas a la primera)</div>
+            <div class="kpi-label">FPY (calidad a la primera)</div>
             <div @class(['kpi-value', 'is-text' => ! $fmt::has($quality['fpy'])])>{{ $fmt::metric($quality['fpy'], 'percent') }}</div>
-            <div class="kpi-sub">Sin reproceso ÷ evaluables</div>
+            <div class="kpi-sub">Sin retro ÷ procesadas</div>
         </div>
         <div class="kpi neutral">
-            <div class="kpi-label">Reprocesos</div>
-            <div @class(['kpi-value', 'is-text' => ! $fmt::has($quality['reprocess_pct'])])>{{ $fmt::metric($quality['reprocess_pct'], 'percent') }}</div>
+            <div class="kpi-label">Con retroalimentación</div>
+            <div @class(['kpi-value', 'is-text' => ! $fmt::has($quality['feedback_pct'])])>{{ $fmt::metric($quality['feedback_pct'], 'percent') }}</div>
             <ul class="causes">
-                @forelse ($quality['reprocess_by_cause'] as $cause)
-                    <li><span>{{ $cause['label'] }}</span><strong>{{ $fmt::count($cause['count']) }}</strong></li>
-                @empty
-                    <li><span class="muted">Sin reprocesos registrados</span></li>
-                @endforelse
+                @foreach ($quality['feedback_distribution'] as $bucket)
+                    <li><span>{{ $bucket['label'] }}</span><strong>{{ $fmt::count($bucket['count']) }}</strong></li>
+                @endforeach
             </ul>
         </div>
     </div>

@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { useHttp } from '@inertiajs/vue3';
-import { Ban, BadgeCheck, CircleSlash, Sparkles, XCircle } from '@lucide/vue';
+import {
+    Ban,
+    BadgeCheck,
+    CircleSlash,
+    MessageCircleQuestion,
+    Sparkles,
+    XCircle,
+} from '@lucide/vue';
 import { computed, nextTick, ref, watch } from 'vue';
 import FormField from '@/components/FormField.vue';
 import { Button } from '@/components/ui/button';
@@ -55,6 +62,15 @@ const props = defineProps<{
     authorizedAmount?: string | null;
     processing?: boolean;
     error?: string;
+    /**
+     * Complete mode: basic data of a request not detected («Cliente»,
+     * «Producto»). Then it is not a request («Buenas tardes, ¿me checan si
+     * tiene adeudo?»): it cannot be completed, and the dialog offers «No es
+     * solicitud» instead.
+     */
+    missing?: string[];
+    /** Whether the viewer may mark it «No es solicitud». */
+    canMarkNotRequest?: boolean;
 }>();
 
 const open = defineModel<boolean>('open', { required: true });
@@ -66,7 +82,13 @@ const emit = defineEmits<{
             outcome_amount: string | null;
         },
     ];
+    notRequest: [];
 }>();
+
+/* Not a request: completing is blocked until the data is captured. */
+const blocked = computed(
+    () => props.mode === 'complete' && (props.missing?.length ?? 0) > 0,
+);
 
 type Choice = ConversationOutcomeValue | 'none';
 
@@ -255,7 +277,7 @@ function quickClass(value: Choice): string[] {
 
 /* One click completes: an approval carries the known (or typed) amount. */
 function complete(value: Choice): void {
-    if (props.processing) {
+    if (props.processing || blocked.value) {
         return;
     }
 
@@ -365,7 +387,41 @@ function submit(): void {
                 </DialogHeader>
 
                 <div
-                    v-if="mode === 'complete'"
+                    v-if="blocked"
+                    class="grid gap-3 rounded-lg border border-warning/40 bg-warning-soft p-4 text-sm text-warning-soft-foreground"
+                    role="alert"
+                    data-request-missing
+                >
+                    <p class="flex items-start gap-2 font-semibold">
+                        <MessageCircleQuestion
+                            class="mt-0.5 size-4 shrink-0 text-warning"
+                            aria-hidden="true"
+                        />
+                        <span>
+                            No se detectó una solicitud: falta
+                            {{ missing?.join(' y ') }}.
+                        </span>
+                    </p>
+                    <p class="text-muted-foreground">
+                        Si es una consulta (por ejemplo, «¿me checan si tiene
+                        adeudo?»), márcala como «No es solicitud». Si sí es una
+                        solicitud, captura lo que falta en «Datos de la
+                        solicitud» y vuelve a completarla.
+                    </p>
+                    <Button
+                        v-if="canMarkNotRequest"
+                        type="button"
+                        class="justify-self-start"
+                        :disabled="processing"
+                        data-request-missing-not-request
+                        @click="emit('notRequest')"
+                    >
+                        Marcar «No es solicitud»
+                    </Button>
+                </div>
+
+                <div
+                    v-else-if="mode === 'complete'"
                     class="grid gap-2"
                     role="group"
                     aria-label="Resultado del crédito"

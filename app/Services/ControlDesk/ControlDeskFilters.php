@@ -9,7 +9,7 @@ use Illuminate\Validation\Rule;
  * Period and filters of Mesa de Control, the same in the web boards, the
  * exports and the API (docs/mesa-de-control.md, section 5).
  *
- * @phpstan-type FiltersArray array{period: string, date: string|null, from: string|null, to: string|null, analyst: int|null, department: int|null, branch: string|null, product: string|null, type: string|null, outcome: string|null}
+ * @phpstan-type FiltersArray array{period: string, date: string|null, from: string|null, to: string|null, analyst: int|null, department: int|null, branch: string|null, product: string|null, type: string|null, outcome: string|null, quality: string|null}
  */
 final readonly class ControlDeskFilters
 {
@@ -22,6 +22,8 @@ final readonly class ControlDeskFilters
         public ?string $product = null,
         public ?string $type = null,
         public ?ConversationOutcome $outcome = null,
+        /** Retroalimentación (RequestFeedback::VALUES): calidad a la primera, con retro, 1, 2, 3 o más. */
+        public ?string $quality = null,
     ) {}
 
     /**
@@ -42,6 +44,7 @@ final readonly class ControlDeskFilters
             'product' => ['nullable', 'string', 'max:160'],
             'type' => ['nullable', 'string', 'max:160'],
             'outcome' => ['nullable', Rule::enum(ConversationOutcome::class)],
+            'quality' => ['nullable', Rule::in(RequestFeedback::VALUES)],
         ];
     }
 
@@ -61,6 +64,7 @@ final readonly class ControlDeskFilters
             'product' => 'producto',
             'type' => 'tipo',
             'outcome' => 'resultado',
+            'quality' => 'calidad (retroalimentación)',
         ];
     }
 
@@ -87,6 +91,7 @@ final readonly class ControlDeskFilters
             product: $text('product'),
             type: $text('type'),
             outcome: ($outcome = $text('outcome')) !== null ? ConversationOutcome::tryFrom($outcome) : null,
+            quality: ($quality = $text('quality')) !== null && in_array($quality, RequestFeedback::VALUES, true) ? $quality : null,
         );
     }
 
@@ -95,7 +100,7 @@ final readonly class ControlDeskFilters
      */
     public function forAnalyst(?int $analyst): self
     {
-        return new self($this->period, $this->date, $analyst, $this->department, $this->branch, $this->product, $this->type, $this->outcome);
+        return new self($this->period, $this->date, $analyst, $this->department, $this->branch, $this->product, $this->type, $this->outcome, $this->quality);
     }
 
     /**
@@ -103,7 +108,7 @@ final readonly class ControlDeskFilters
      */
     public function withoutOutcome(): self
     {
-        return new self($this->period, $this->date, $this->analyst, $this->department, $this->branch, $this->product, $this->type, null);
+        return new self($this->period, $this->date, $this->analyst, $this->department, $this->branch, $this->product, $this->type, null, $this->quality);
     }
 
     /**
@@ -124,6 +129,7 @@ final readonly class ControlDeskFilters
             'product' => $this->product,
             'type' => $this->type,
             'outcome' => $this->outcome?->value,
+            'quality' => $this->quality,
         ];
     }
 }

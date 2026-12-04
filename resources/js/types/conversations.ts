@@ -199,6 +199,8 @@ export type ConversationSummary = {
     category?: ConversationCategoryRef | null;
     /** «Datos de la solicitud» taken from the messages (empty when none). */
     request_fields?: ConversationRequestField[];
+    /** Basic data missing to complete it as a request («Cliente», «Producto»); empty when it may be completed. */
+    request_missing?: string[];
     readiness?: {
         value: ConversationReadinessValue;
         label: string;

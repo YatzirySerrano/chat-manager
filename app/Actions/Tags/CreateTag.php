@@ -21,7 +21,7 @@ class CreateTag
     ) {}
 
     /**
-     * @param  array{name: string, description?: string|null, color: AppColor|ColorSwatch|string}  $data
+     * @param  array{name: string, description?: string|null, color: AppColor|ColorSwatch|string, is_branch?: bool}  $data
      */
     public function handle(array $data, User $actor): Tag
     {
@@ -31,6 +31,7 @@ class CreateTag
                 'slug' => $this->generateSlug->handle($data['name']),
                 'description' => $data['description'] ?? null,
                 'color' => $data['color'],
+                'is_branch' => (bool) ($data['is_branch'] ?? false),
             ]);
             $tag->created_by_user_id = $actor->id;
 
@@ -43,6 +44,7 @@ class CreateTag
 
             $this->audit->record(AuditAction::TagCreated, $tag, [
                 'color' => $tag->color->value,
+                'is_branch' => $tag->is_branch,
             ], $actor);
 
             return $tag;

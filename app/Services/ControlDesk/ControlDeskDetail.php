@@ -6,6 +6,7 @@ use App\Enums\ConversationOutcome;
 use App\Enums\ConversationStatus;
 use App\Models\Conversation;
 use App\Models\User;
+use App\Support\Branches\BranchResolver;
 use App\Support\ProtectedAccounts;
 use App\Support\RequestFields\RequestFieldCatalog;
 use Carbon\CarbonImmutable;
@@ -109,6 +110,7 @@ class ControlDeskDetail
     {
         $list = is_array($conversations) ? $conversations : iterator_to_array($conversations, false);
         $stamps ??= $this->stamps->load(array_values(array_map(fn (Conversation $conversation): int => $conversation->id, $list)));
+        $branchTags = BranchResolver::tagsFor(array_map(fn (Conversation $conversation): ?int => $conversation->contact_id, $list));
         $rows = [];
 
         foreach ($list as $conversation) {
@@ -122,7 +124,8 @@ class ControlDeskDetail
                 'id' => $conversation->id,
                 'folio' => (string) $conversation->id,
                 'client' => self::text($fields['cliente'] ?? null) ?? $conversation->contact?->name,
-                'branch' => self::text($fields['sucursal'] ?? null),
+                // The contact's sucursal etiqueta first (BranchResolver), the field as written without one.
+                'branch' => BranchResolver::resolve($branchTags[$conversation->contact_id] ?? [], $fields['sucursal'] ?? null),
                 'product' => self::text($fields['producto'] ?? null),
                 'type' => self::text($fields['tipo'] ?? null),
                 'analyst' => $this->accounts->nameFor($conversation->closedBy ?? $conversation->assignee, $viewer),

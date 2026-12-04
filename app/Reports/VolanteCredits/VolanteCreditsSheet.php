@@ -31,7 +31,7 @@ class VolanteCreditsSheet
 
         return $this->view->make('volante-credits.sheet', [
             'period' => $period,
-            'volantes' => array_values((array) $report['volantes']),
+            'branches' => array_values((array) $report['branches']),
             'totals' => (array) $report['totals'],
             'tagExists' => (bool) $report['tag_exists'],
             'weekLabel' => (string) $period['week_label'],

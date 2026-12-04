@@ -276,7 +276,8 @@ todos) **intersectados** con los `department_ids` del token si los tiene, y solo
 | `from`, `to` | `YYYY-MM-DD`, obligatorios con `range`; `to` incluido; 366 días como máximo (si no, 422)        |
 | `analyst`    | id de la analista responsable (quien cerró; si no, quien atiende)                               |
 | `department` | id de departamento                                                                              |
-| `branch`, `product`, `type` | valor exacto de los campos «Sucursal», «Producto» y «Tipo» de los datos de la solicitud |
+| `branch`     | sucursal: la etiqueta «Es sucursal» del contacto (p. ej. `MIACATLAN`); si el contacto no tiene, el campo «Sucursal» de la solicitud |
+| `product`, `type` | valor de los campos «Producto» y «Tipo» de los datos de la solicitud |
 | `outcome`    | `approved`, `rejected` o `cancelled` (acota las procesadas; el flujo no se acota)              |
 
 | Ruta                               | `data`                                                                                         |
@@ -286,6 +287,8 @@ todos) **intersectados** con los `department_ids` del token si los tiene, y solo
 | `/control-desk/pareto`             | `Pareto` de solicitudes procesadas por analista                                                |
 | `/control-desk/requests`           | `DetailRow[]` (`url` absoluta a la conversación en Chat Manager) + `meta`                     |
 | `/control-desk/filters`            | `{analysts, departments, branches, products, types, outcomes, periods, timezone}`              |
+
+**Sucursal.** Cada contacto lleva la etiqueta de su sucursal (etiqueta marcada «Es sucursal» en Etiquetas). Esa etiqueta identifica la sucursal en `DetailRow.branch`, en el filtro `branch`, en `/control-desk/filters` (`branches`) y en `branch` de `/conversations`: si el contacto tiene una sola, es esa aunque la solicitud diga otra; si tiene varias, la que nombre la solicitud (o todas, `A / B`); sin etiqueta, el campo «Sucursal» escrito. Siempre en mayúsculas. `/conversations` incluye además `tags[]` con `is_branch`.
 
 `/control-desk/requests` acepta además `metric` (`processed` por defecto, `approved`, `rejected`, `cancelled`,
 `without_outcome`, `administrative`, `received`, `final_pending` o `day:YYYY-MM-DD`) y pagina como las conversaciones:

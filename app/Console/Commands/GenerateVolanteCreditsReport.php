@@ -35,7 +35,7 @@ class GenerateVolanteCreditsReport extends Command
         $data = $report->build($report->period(is_string($anchor) ? $anchor : null));
         $week = (string) $data['period']['week_label'];
 
-        if ($data['volantes'] === []) {
+        if ($data['rows'] === []) {
             $this->info("Sin créditos de volantes en {$week}; no se generó archivo.");
 
             return self::SUCCESS;

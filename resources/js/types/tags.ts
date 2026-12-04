@@ -16,6 +16,8 @@ export type TagSummary = TagOption & {
     is_deleted: boolean;
     slug: string;
     description: string | null;
+    /** Names the sucursal of the contacts carrying it (Mesa de Control, reportes, API). */
+    is_branch: boolean;
     contacts_count?: number;
     conversations_count?: number;
     created_at: string | null;

@@ -75,7 +75,7 @@
         .vol { margin-bottom: 18px; break-inside: avoid; }
         .vol-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; background: var(--lime-soft); border-radius: 10px 10px 0 0; padding: 9px 14px; border-bottom: 2px solid var(--lime); }
         .vol-head .name { font-size: 15px; font-weight: 800; letter-spacing: .3px; color: var(--green-dark); }
-        .vol-head .name .ico { color: var(--lime-edge); }
+        .vol-head .name .lbl { font-size: 10.5px; font-weight: 700; letter-spacing: .6px; color: var(--muted); text-transform: uppercase; margin-right: 6px; }
         .vol-head .meta { font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; }
         .vol-head .meta b { color: var(--green-text); font-size: 13.5px; }
 
@@ -86,12 +86,12 @@
         }
         table.grid th.num, table.grid td.num { text-align: right; }
         table.grid td { padding: 7px 12px; border-bottom: 1px solid var(--line); color: #23292E; vertical-align: top; }
-        table.grid tbody tr:nth-child(even) td { background: #F7F9F6; }
+        table.grid td.gestor { font-weight: 700; color: var(--teal); background: #FAFBFA; border-right: 1px solid var(--line); vertical-align: middle; }
         table.grid td.money { font-weight: 800; color: var(--green-text); white-space: nowrap; font-variant-numeric: tabular-nums; }
         table.grid td.date { white-space: nowrap; color: var(--muted); font-weight: 600; }
         table.grid td.cliente { font-weight: 600; color: var(--ink); }
         .suc { display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: .4px; background: var(--cyan-soft); color: var(--teal); border-radius: 8px; padding: 2px 9px; text-transform: uppercase; }
-        .prod { display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: .3px; background: var(--grey-soft); color: var(--grey); border-radius: 8px; padding: 2px 9px; }
+        table.grid td.prod { font-weight: 700; color: var(--grey); font-variant-numeric: tabular-nums; }
         .pill { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .3px; border-radius: 10px; padding: 2px 10px; }
         .pill.green { background: var(--lime-soft); color: var(--green-text); }
         .pill.cyan { background: var(--cyan-soft); color: var(--teal); }
@@ -142,7 +142,7 @@
     </header>
     <div class="rule"></div>
 
-    @if (! empty($volantes))
+    @if (! empty($branches))
         <section class="chips">
             <div class="chip teal">
                 <div class="k">Monto autorizado</div>
@@ -153,22 +153,25 @@
                 <div class="v">{{ number_format((int) $totals['count'], 0, '.', ',') }}</div>
             </div>
             <div class="chip">
-                <div class="k">Asesores volante</div>
-                <div class="v">{{ number_format((int) $totals['volantes'], 0, '.', ',') }}</div>
+                <div class="k">Sucursales · Gestores</div>
+                <div class="v">{{ (int) ($totals['sucursales'] ?? 0) }} · {{ (int) $totals['volantes'] }}</div>
             </div>
         </section>
 
-        @foreach ($volantes as $vol)
+        @foreach ($branches as $branch)
             <section class="vol">
                 <div class="vol-head">
-                    <div class="name"><span class="ico">▸</span> {{ $vol['volante'] }}</div>
-                    <div class="meta">{{ $vol['count'] }} {{ $vol['count'] === 1 ? 'crédito' : 'créditos' }} · <b>{{ $money((float) $vol['amount']) }}</b></div>
+                    <div class="name"><span class="lbl">Sucursal</span> {{ $branch['sucursal'] }}</div>
+                    <div class="meta">{{ $branch['count'] }} {{ $branch['count'] === 1 ? 'crédito' : 'créditos' }} · <b>{{ $money((float) $branch['amount']) }}</b></div>
                 </div>
                 <table class="grid">
+                    <colgroup>
+                        <col style="width: 22%"><col style="width: 11%"><col><col style="width: 13%"><col style="width: 10%"><col style="width: 13%">
+                    </colgroup>
                     <thead>
                         <tr>
+                            <th>Gestor</th>
                             <th>Fecha</th>
-                            <th>Sucursal</th>
                             <th>Cliente</th>
                             <th>Tipo</th>
                             <th>Producto</th>
@@ -176,22 +179,26 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach ($vol['branches'] as $branch)
-                            @foreach ($branch['rows'] as $row)
+                        @foreach ($branch['volantes'] as $vol)
+                            @foreach ($vol['rows'] as $row)
                                 <tr>
+                                    @if ($loop->first)
+                                        <td class="gestor" rowspan="{{ count($vol['rows']) }}">{{ $vol['volante'] }}</td>
+                                    @endif
                                     <td class="date">{{ $row['date'] }}</td>
-                                    <td><span class="suc">{{ $row['sucursal'] }}</span></td>
                                     <td class="cliente">{{ $row['cliente'] }}</td>
                                     <td><span class="pill {{ $tipoTone($row['tipo']) }}">{{ $row['tipo'] }}</span></td>
-                                    <td><span class="prod">{{ $row['producto'] }}</span></td>
+                                    <td class="prod">{{ $row['producto'] }}</td>
                                     <td class="num money">{{ $money((float) $row['monto']) }}</td>
                                 </tr>
                             @endforeach
+                            @if (count($branch['volantes']) > 1)
+                                <tr class="subtotal">
+                                    <td colspan="5">Subtotal {{ $vol['volante'] }}</td>
+                                    <td class="num money">{{ $money((float) $vol['amount']) }}</td>
+                                </tr>
+                            @endif
                         @endforeach
-                        <tr class="subtotal">
-                            <td colspan="5">Subtotal {{ $vol['volante'] }}</td>
-                            <td class="num money">{{ $money((float) $vol['amount']) }}</td>
-                        </tr>
                     </tbody>
                 </table>
             </section>

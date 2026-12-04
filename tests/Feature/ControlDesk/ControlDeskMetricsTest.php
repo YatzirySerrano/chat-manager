@@ -3,6 +3,7 @@
 use App\Enums\ConversationEventType;
 use App\Models\Contact;
 use App\Models\RequestReprocess;
+use App\Models\Tag;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -208,8 +209,36 @@ test('branch, product and type filters read the request data', function () {
     $detail = $this->actingAs($analyst)->getJson(route('control-desk.detail', [...$this->week, 'branch' => 'Centro', 'metric' => 'approved']))->assertOk();
 
     expect($detail->json('meta.total'))->toBe(3)
-        ->and($detail->json('data.0.branch'))->toBe('Centro')
+        ->and($detail->json('data.0.branch'))->toBe('CENTRO')
         ->and($detail->json('data.0.amount'))->toEqual(1000);
+});
+
+test('the sucursal comes from the contact sucursal etiqueta, over what the request says', function () {
+    $analyst = User::factory()->agent()->create();
+    $fields = fn (string $branch): string => json_encode([['key' => 'sucursal', 'label' => 'Sucursal', 'value' => $branch]]);
+
+    $tagged = Contact::factory()->create();
+    $miacatlan = Tag::factory()->create(['name' => 'Miacatlán', 'slug' => 'miacatlan', 'is_branch' => true]);
+    $volante = Tag::factory()->create(['name' => 'VOLANTE', 'slug' => 'volante']);
+    $tagged->tags()->sync([$miacatlan->id, $volante->id]);
+
+    // Tagged MIACATLAN: the etiqueta wins over «Centro» written in the request.
+    ControlDeskFixtures::completed($analyst, ['approved' => 2], weekMoments(1), ['request_fields' => $fields('Centro'), 'contact_id' => $tagged->id]);
+    // Without a sucursal etiqueta: the field as written.
+    ControlDeskFixtures::completed($analyst, ['approved' => 1], weekMoments(1), ['request_fields' => $fields('Centro')]);
+
+    $page = $this->actingAs($analyst)->get(route('control-desk.mine', [...$this->week, 'branch' => 'MIACATLAN']))->viewData('page')['props'];
+
+    expect($page['board']['results']['processed'])->toBe(2)
+        ->and($page['filterOptions']['branches'])->toBe(['CENTRO', 'MIACATLÁN']);
+
+    $centro = $this->actingAs($analyst)->getJson(route('control-desk.detail', [...$this->week, 'branch' => 'Centro', 'metric' => 'approved']))->assertOk();
+    expect($centro->json('meta.total'))->toBe(1)
+        ->and($centro->json('data.0.branch'))->toBe('CENTRO');
+
+    $tagRows = $this->actingAs($analyst)->getJson(route('control-desk.detail', [...$this->week, 'branch' => 'miacatlan', 'metric' => 'approved']))->assertOk();
+    expect($tagRows->json('meta.total'))->toBe(2)
+        ->and($tagRows->json('data.0.branch'))->toBe('MIACATLÁN');
 });
 
 test('filter options group the spellings typed by field managers, drop the noise, and filter by every spelling', function () {

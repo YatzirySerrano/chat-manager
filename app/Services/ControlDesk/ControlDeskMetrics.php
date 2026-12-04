@@ -10,7 +10,9 @@ use App\Models\ControlDesk\ControlDeskFinding;
 use App\Models\User;
 use App\Services\Analytics\AnalyticsPeriod;
 use App\Services\PlatformSettings;
+use App\Support\Branches\BranchResolver;
 use App\Support\Pareto\ParetoCalculator;
+use App\Support\RequestFields\FilterOptionValue;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
@@ -199,31 +201,88 @@ class ControlDeskMetrics
         }
 
         // An option stands for every spelling the field managers typed of it («Grupal», «GRUPAL.»…).
-        foreach (['sucursal' => $filters->branch, 'producto' => $filters->product, 'tipo' => $filters->type] as $key => $value) {
+        foreach (['producto' => $filters->product, 'tipo' => $filters->type] as $key => $value) {
             if ($value !== null) {
                 $variants = $this->fieldValues->variants($reach, $key, $value, $this->fieldValuesBase($reach));
 
-                $query->where(function (Builder $query) use ($key, $variants): void {
-                    foreach ($variants as $variant) {
-                        // The JSON as Laravel stores it (\u escapes, which MariaDB compares literally) and as built by the server.
-                        $query->orWhereRaw('JSON_CONTAINS(conversations.request_fields, ?)', [(string) json_encode(['key' => $key, 'value' => $variant])])
-                            ->orWhereRaw("JSON_CONTAINS(conversations.request_fields, JSON_OBJECT('key', ?, 'value', ?))", [$key, $variant]);
-                    }
-                });
+                $query->where(fn (Builder $query) => $this->fieldMatches($query, $key, $variants));
             }
+        }
+
+        if ($filters->branch !== null) {
+            $this->constrainBranch($query, $reach, $filters->branch);
         }
 
         return $query;
     }
 
     /**
-     * The branches, products and types offered as filters within the reach.
+     * The sucursal filter, read as BranchResolver shows it: the contact's
+     * sucursal etiqueta (the only one, or the one the request names among
+     * several), or the «Sucursal» field when the contact has none.
+     */
+    private function constrainBranch(Builder $query, ControlDeskReach $reach, string $branch): void
+    {
+        $variants = $this->fieldValues->variants($reach, 'sucursal', $branch, $this->fieldValuesBase($reach));
+        $tagIds = BranchResolver::tagIdsMatching($branch);
+        $branchTags = '(SELECT COUNT(*) FROM contact_tag AS branch_ct JOIN tags AS branch_t ON branch_t.id = branch_ct.tag_id'
+            .' WHERE branch_t.is_branch = 1 AND branch_ct.contact_id = conversations.contact_id)';
+
+        $query->where(function (Builder $query) use ($variants, $tagIds, $branchTags): void {
+            if ($tagIds !== []) {
+                $query->orWhere(fn (Builder $tagged) => $tagged
+                    ->whereExists(fn (Builder $exists) => $exists->selectRaw('1')->from('contact_tag')
+                        ->whereColumn('contact_tag.contact_id', 'conversations.contact_id')
+                        ->whereIn('contact_tag.tag_id', $tagIds))
+                    ->where(fn (Builder $which) => $which
+                        ->whereRaw($branchTags.' = 1')
+                        ->orWhere(fn (Builder $named) => $this->fieldMatches($named, 'sucursal', $variants))));
+            }
+
+            $query->orWhere(fn (Builder $untagged) => $untagged
+                ->whereRaw($branchTags.' = 0')
+                ->where(fn (Builder $named) => $this->fieldMatches($named, 'sucursal', $variants)));
+        });
+    }
+
+    /**
+     * Whether the request field `$key` holds one of the spellings.
+     *
+     * @param  list<string>  $variants
+     */
+    private function fieldMatches(Builder $query, string $key, array $variants): void
+    {
+        foreach ($variants as $variant) {
+            // The JSON as Laravel stores it (\u escapes, which MariaDB compares literally) and as built by the server.
+            $query->orWhereRaw('JSON_CONTAINS(conversations.request_fields, ?)', [(string) json_encode(['key' => $key, 'value' => $variant])])
+                ->orWhereRaw("JSON_CONTAINS(conversations.request_fields, JSON_OBJECT('key', ?, 'value', ?))", [$key, $variant]);
+        }
+    }
+
+    /**
+     * The branches, products and types offered as filters within the reach;
+     * the sucursal etiquetas are branches too, merged with the spellings that
+     * mean the same sucursal.
      *
      * @return array{branches: list<string>, products: list<string>, types: list<string>}
      */
     public function fieldOptions(ControlDeskReach $reach): array
     {
-        return $this->fieldValues->options($reach, $this->fieldValuesBase($reach));
+        $options = $this->fieldValues->options($reach, $this->fieldValuesBase($reach));
+        $branches = [];
+
+        foreach ([...BranchResolver::allTags(), ...$options['branches']] as $label) {
+            $key = FilterOptionValue::key($label);
+
+            if ($key !== null && ! isset($branches[$key])) {
+                $branches[$key] = FilterOptionValue::label($label);
+            }
+        }
+
+        ksort($branches, SORT_STRING);
+        $options['branches'] = array_values($branches);
+
+        return $options;
     }
 
     /**

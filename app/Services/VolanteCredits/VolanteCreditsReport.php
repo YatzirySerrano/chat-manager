@@ -9,6 +9,7 @@ use App\Models\Conversation;
 use App\Models\Tag;
 use App\Services\ControlDesk\ControlDeskPeriod;
 use App\Services\PlatformSettings;
+use App\Support\Branches\BranchResolver;
 use App\Support\RequestFields\FilterOptionValue;
 use App\Support\RequestFields\RequestFieldCatalog;
 use Carbon\CarbonImmutable;
@@ -23,9 +24,10 @@ use Illuminate\Support\Str;
  * `outcome` / `outcome_amount` / `outcome_at`, and its data (cliente,
  * sucursal, producto, tipo) in `request_fields` (RequestFieldCatalog). The
  * volante is the CONTACT who wrote the request, included only when that
- * contact carries the «volante» tag (etiqueta). Grouped by volante and
- * sucursal, with a subtotal per volante and a grand total, like the sheet the
- * team sends by hand.
+ * contact carries the «volante» tag (etiqueta). The sucursal comes from the
+ * contact's sucursal etiqueta («MIACATLAN» next to «VOLANTE»), as everywhere
+ * else (BranchResolver). Grouped by sucursal and, within it, by volante, with
+ * subtotals and a grand total.
  *
  * The amount is the authorized one (`outcome_amount`); the date is when the
  * result was recorded (`outcome_at`, or the completion). The product shows
@@ -33,9 +35,9 @@ use Illuminate\Support\Str;
  * «S12 JUEVES» reads «S12».
  *
  * @phpstan-type Row array{folio: string, date: string, date_iso: string, sucursal: string, cliente: string, volante: string, tipo: string, monto: float, producto: string}
- * @phpstan-type BranchGroup array{sucursal: string, rows: list<Row>, count: int, amount: float}
- * @phpstan-type VolanteGroup array{volante: string, count: int, amount: float, branches: list<BranchGroup>}
- * @phpstan-type Report array{period: array<string, mixed>, tag_exists: bool, rows: list<Row>, volantes: list<VolanteGroup>, totals: array{count: int, amount: float, volantes: int}}
+ * @phpstan-type VolanteGroup array{volante: string, rows: list<Row>, count: int, amount: float}
+ * @phpstan-type BranchGroup array{sucursal: string, count: int, amount: float, volantes: list<VolanteGroup>}
+ * @phpstan-type Report array{period: array<string, mixed>, tag_exists: bool, rows: list<Row>, branches: list<BranchGroup>, totals: array{count: int, amount: float, volantes: int, sucursales: int}}
  */
 class VolanteCreditsReport
 {
@@ -99,9 +101,11 @@ class VolanteCreditsReport
             ->get();
 
         $rows = [];
+        $branchTags = BranchResolver::tagsFor($conversations->pluck('contact_id'));
 
         foreach ($conversations as $conversation) {
             $volante = self::clean($conversation->contact?->name);
+            $contactBranches = $branchTags[$conversation->contact_id] ?? [];
 
             // A split conversation contributes one row per approved sub-request
             // (each its own client and amount); a normal one, its single row.
@@ -114,7 +118,7 @@ class VolanteCreditsReport
                     $fields = RequestFieldCatalog::values($sub->request_fields);
                     $date = CarbonImmutable::instance($sub->outcome_at ?? $conversation->outcome_at ?? $conversation->completed_at)->setTimezone($timezone);
 
-                    $rows[] = $this->row($conversation->id.'-'.($sub->position + 1), $date, $fields, $volante, (float) ($sub->outcome_amount ?? 0));
+                    $rows[] = $this->row($conversation->id.'-'.($sub->position + 1), $date, $fields, $volante, (float) ($sub->outcome_amount ?? 0), $contactBranches);
                 }
 
                 continue;
@@ -127,7 +131,7 @@ class VolanteCreditsReport
             $fields = RequestFieldCatalog::values($conversation->request_fields);
             $date = CarbonImmutable::instance($conversation->outcome_at ?? $conversation->completed_at)->setTimezone($timezone);
 
-            $rows[] = $this->row((string) $conversation->id, $date, $fields, $volante, (float) ($conversation->outcome_amount ?? 0));
+            $rows[] = $this->row((string) $conversation->id, $date, $fields, $volante, (float) ($conversation->outcome_amount ?? 0), $contactBranches);
         }
 
         $rows = $this->sort($rows);
@@ -136,11 +140,12 @@ class VolanteCreditsReport
             'period' => $this->periodMeta($period),
             'tag_exists' => $this->tagExists(),
             'rows' => $rows,
-            'volantes' => $this->group($rows),
+            'branches' => $this->group($rows),
             'totals' => [
                 'count' => count($rows),
                 'amount' => round(array_sum(array_map(fn (array $row): float => $row['monto'], $rows)), 2),
                 'volantes' => count(array_unique(array_map(fn (array $row): string => $row['volante'], $rows))),
+                'sucursales' => count(array_unique(array_map(fn (array $row): string => $row['sucursal'], $rows))),
             ],
         ];
     }
@@ -173,43 +178,43 @@ class VolanteCreditsReport
     }
 
     /**
-     * Rows grouped by volante and, within each, by sucursal, with subtotals.
+     * Rows grouped by sucursal and, within each, by volante, with subtotals.
      *
      * @param  list<Row>  $rows
-     * @return list<VolanteGroup>
+     * @return list<BranchGroup>
      */
     private function group(array $rows): array
     {
-        $byVolante = [];
+        $bySucursal = [];
 
         foreach ($rows as $row) {
-            $byVolante[$row['volante']][$row['sucursal']][] = $row;
+            $bySucursal[$row['sucursal']][$row['volante']][] = $row;
         }
 
         $groups = [];
 
-        foreach ($byVolante as $volante => $branchesRaw) {
-            $branches = [];
-            $volanteAmount = 0.0;
-            $volanteCount = 0;
+        foreach ($bySucursal as $sucursal => $volantesRaw) {
+            $volantes = [];
+            $branchAmount = 0.0;
+            $branchCount = 0;
 
-            foreach ($branchesRaw as $sucursal => $branchRows) {
-                $amount = round(array_sum(array_map(fn (array $row): float => $row['monto'], $branchRows)), 2);
-                $branches[] = [
-                    'sucursal' => (string) $sucursal,
-                    'rows' => $branchRows,
-                    'count' => count($branchRows),
+            foreach ($volantesRaw as $volante => $volanteRows) {
+                $amount = round(array_sum(array_map(fn (array $row): float => $row['monto'], $volanteRows)), 2);
+                $volantes[] = [
+                    'volante' => (string) $volante,
+                    'rows' => $volanteRows,
+                    'count' => count($volanteRows),
                     'amount' => $amount,
                 ];
-                $volanteAmount += $amount;
-                $volanteCount += count($branchRows);
+                $branchAmount += $amount;
+                $branchCount += count($volanteRows);
             }
 
             $groups[] = [
-                'volante' => (string) $volante,
-                'count' => $volanteCount,
-                'amount' => round($volanteAmount, 2),
-                'branches' => $branches,
+                'sucursal' => (string) $sucursal,
+                'count' => $branchCount,
+                'amount' => round($branchAmount, 2),
+                'volantes' => $volantes,
             ];
         }
 
@@ -217,8 +222,8 @@ class VolanteCreditsReport
     }
 
     /**
-     * Ordered by volante, then sucursal, then date and client, so the groups
-     * come out stable.
+     * Ordered by sucursal (the unknown one last), then volante, then date and
+     * client, so the groups come out stable.
      *
      * @param  list<Row>  $rows
      * @return list<Row>
@@ -226,9 +231,9 @@ class VolanteCreditsReport
     private function sort(array $rows): array
     {
         usort($rows, fn (array $a, array $b): int => [
-            Str::lower($a['volante']), Str::lower($a['sucursal']), $a['date_iso'], Str::lower($a['cliente']),
+            $a['sucursal'] === self::FALLBACK, Str::lower($a['sucursal']), Str::lower($a['volante']), $a['date_iso'], Str::lower($a['cliente']),
         ] <=> [
-            Str::lower($b['volante']), Str::lower($b['sucursal']), $b['date_iso'], Str::lower($b['cliente']),
+            $b['sucursal'] === self::FALLBACK, Str::lower($b['sucursal']), Str::lower($b['volante']), $b['date_iso'], Str::lower($b['cliente']),
         ]);
 
         return $rows;
@@ -240,9 +245,10 @@ class VolanteCreditsReport
      * not name one.
      *
      * @param  array<string, string>  $fields  request_fields values by key
+     * @param  list<string>  $branchTags  the contact's sucursal etiquetas
      * @return Row
      */
-    private function row(string $folio, CarbonImmutable $date, array $fields, string $volante, float $monto): array
+    private function row(string $folio, CarbonImmutable $date, array $fields, string $volante, float $monto, array $branchTags): array
     {
         $cliente = self::clean($fields['cliente'] ?? null);
 
@@ -250,7 +256,7 @@ class VolanteCreditsReport
             'folio' => $folio,
             'date' => $date->format('d/m/Y'),
             'date_iso' => $date->toDateString(),
-            'sucursal' => self::clean($fields['sucursal'] ?? null),
+            'sucursal' => BranchResolver::resolve($branchTags, $fields['sucursal'] ?? null) ?? self::FALLBACK,
             'cliente' => $cliente !== self::FALLBACK ? $cliente : $volante,
             'volante' => $volante,
             'tipo' => self::clean($fields['tipo'] ?? null),

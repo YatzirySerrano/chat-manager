@@ -24,12 +24,13 @@ use Illuminate\Support\Carbon;
  * @property string $slug
  * @property AppColor $color
  * @property string|null $description
+ * @property bool $is_branch Names the sucursal of the contacts carrying it.
  * @property bool $is_active
  * @property int|null $created_by_user_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['name', 'slug', 'color', 'description'])]
+#[Fillable(['name', 'slug', 'color', 'description', 'is_branch'])]
 class Tag extends Model
 {
     /** @use HasFactory<TagFactory> */
@@ -42,6 +43,7 @@ class Tag extends Model
      */
     protected $attributes = [
         'is_active' => true,
+        'is_branch' => false,
     ];
 
     /**
@@ -54,6 +56,7 @@ class Tag extends Model
         return [
             'color' => AppColor::class,
             'is_active' => 'boolean',
+            'is_branch' => 'boolean',
         ];
     }
 

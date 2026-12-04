@@ -297,6 +297,11 @@ function usageLabel(
                         <template #badges>
                             <DeletedBadge v-if="tag.is_deleted" feminine />
                             <span
+                                v-if="tag.is_branch"
+                                class="rounded border border-border px-1.5 py-px text-[0.7rem] font-medium text-muted-foreground"
+                                >Sucursal</span
+                            >
+                            <span
                                 class="inline-flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground md:hidden"
                             >
                                 <span class="inline-flex items-center gap-1">
@@ -400,8 +405,16 @@ function usageLabel(
                                     class="max-w-full"
                                 />
                             </template>
-                            <template v-if="tag.is_deleted" #badges>
-                                <DeletedBadge feminine />
+                            <template
+                                v-if="tag.is_deleted || tag.is_branch"
+                                #badges
+                            >
+                                <DeletedBadge v-if="tag.is_deleted" feminine />
+                                <span
+                                    v-if="tag.is_branch"
+                                    class="rounded border border-border px-1.5 py-px text-[0.7rem] font-medium text-muted-foreground"
+                                    >Sucursal</span
+                                >
                             </template>
                             <p class="line-clamp-2 text-muted-foreground">
                                 {{ tag.description || 'Sin descripción.' }}

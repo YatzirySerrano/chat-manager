@@ -78,17 +78,45 @@ test('it lists only approved credits of volante-tagged contacts, grouped by vola
     $service = app(VolanteCreditsReport::class);
     $report = $service->build($service->period($this->anchor));
 
-    expect($report['totals'])->toMatchArray(['count' => 3, 'amount' => 15000.0, 'volantes' => 2])
-        ->and($report['volantes'])->toHaveCount(2);
+    expect($report['totals'])->toMatchArray(['count' => 3, 'amount' => 15000.0, 'volantes' => 2, 'sucursales' => 2])
+        ->and($report['branches'])->toHaveCount(2);
 
     // Products keep their code without the disbursement day.
     $products = collect($report['rows'])->pluck('producto')->unique()->sort()->values()->all();
     expect($products)->toBe(['S10', 'S12']);
 
-    // Grouped by volante with a subtotal each.
-    $oscar = collect($report['volantes'])->firstWhere('volante', 'OSCAR IVAN');
-    expect($oscar['count'])->toBe(2)
-        ->and($oscar['amount'])->toBe(10000.0);
+    // Grouped by sucursal first, then by volante, with a subtotal each.
+    $miacatlan = collect($report['branches'])->firstWhere('sucursal', 'MIACATLAN');
+    expect($miacatlan['count'])->toBe(2)
+        ->and($miacatlan['amount'])->toBe(10000.0)
+        ->and($miacatlan['volantes'][0]['volante'])->toBe('OSCAR IVAN');
+});
+
+test('the sucursal comes from the contact sucursal etiquetas, the request field only choosing among several', function () {
+    $approved = ConversationOutcome::Approved->value;
+    $miacatlan = Tag::factory()->create(['name' => 'Miacatlan', 'slug' => 'miacatlan', 'is_branch' => true]);
+    $huamantla = Tag::factory()->create(['name' => 'HUAMANTLA', 'slug' => 'huamantla', 'is_branch' => true]);
+    $cuautla = Tag::factory()->create(['name' => 'CUAUTLA', 'slug' => 'cuautla', 'is_branch' => true]);
+    // Not a sucursal: never taken as one.
+    $vip = Tag::factory()->create(['name' => 'VIP', 'slug' => 'vip']);
+
+    // No «Sucursal» in the request: the contact's other etiqueta fills it.
+    credit('OSCAR IVAN', ['cliente' => 'KARLA', 'tipo' => 'Nuevo', 'producto' => 'S12'], 4000, $approved, $this->tag, $this->moment)
+        ->contact->tags()->syncWithoutDetaching([$miacatlan->id, $vip->id]);
+
+    // Two sucursal etiquetas: the request names which one.
+    credit('ISAAC', ['cliente' => 'VICTOR', 'sucursal' => 'cuautla', 'tipo' => 'Nuevo', 'producto' => 'S12'], 5000, $approved, $this->tag, $this->moment)
+        ->contact->tags()->syncWithoutDetaching([$huamantla->id, $cuautla->id]);
+
+    // No other etiqueta: the request field as written.
+    credit('LUIS', ['cliente' => 'ANA', 'sucursal' => 'Jojutla', 'tipo' => 'Nuevo', 'producto' => 'S12'], 3000, $approved, $this->tag, $this->moment);
+
+    $service = app(VolanteCreditsReport::class);
+    $report = $service->build($service->period($this->anchor));
+
+    $bySucursal = collect($report['rows'])->pluck('sucursal', 'cliente')->all();
+    expect($bySucursal)->toBe(['VICTOR' => 'CUAUTLA', 'ANA' => 'JOJUTLA', 'KARLA' => 'MIACATLAN'])
+        ->and(collect($report['branches'])->pluck('sucursal')->all())->toBe(['CUAUTLA', 'JOJUTLA', 'MIACATLAN']);
 });
 
 test('a split conversation contributes one row per approved sub-request', function () {

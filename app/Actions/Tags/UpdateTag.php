@@ -23,7 +23,7 @@ class UpdateTag
     /**
      * Nothing is written (no save, no audit entry) when the data matches.
      *
-     * @param  array{name: string, description?: string|null, color: AppColor|ColorSwatch|string}  $data
+     * @param  array{name: string, description?: string|null, color: AppColor|ColorSwatch|string, is_branch?: bool}  $data
      * @return bool Whether anything changed.
      */
     public function handle(Tag $tag, array $data, User $actor): bool
@@ -33,6 +33,7 @@ class UpdateTag
                 'name' => $data['name'],
                 'description' => $data['description'] ?? null,
                 'color' => $data['color'],
+                'is_branch' => (bool) ($data['is_branch'] ?? $tag->is_branch),
             ]);
 
             if (! $tag->isDirty()) {

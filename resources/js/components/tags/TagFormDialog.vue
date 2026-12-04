@@ -8,6 +8,7 @@ import FormDialog from '@/components/FormDialog.vue';
 import FormField from '@/components/FormField.vue';
 import TagBadge from '@/components/tags/TagBadge.vue';
 import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useFormValidation } from '@/composables/useFormValidation';
 import { maxLength, normalizers, required } from '@/lib/validation';
@@ -27,10 +28,12 @@ const form = useForm<{
     name: string;
     description: string;
     color: AppColor;
+    is_branch: boolean;
 }>({
     name: '',
     description: '',
     color: 'blue',
+    is_branch: false,
 });
 
 const validation = useFormValidation(form, {
@@ -52,6 +55,7 @@ watch(open, (isOpen) => {
         name: props.tag?.name ?? '',
         description: props.tag?.description ?? '',
         color: props.tag?.color ?? 'blue',
+        is_branch: props.tag?.is_branch ?? false,
     });
 });
 
@@ -119,6 +123,29 @@ function submit(): void {
                     v-bind="validation.field('description', 'tag-description')"
                 />
             </FormField>
+
+            <label
+                for="tag-is-branch"
+                class="flex cursor-pointer items-start gap-3 rounded-lg border p-3"
+            >
+                <Switch
+                    id="tag-is-branch"
+                    v-model="form.is_branch"
+                    class="mt-0.5"
+                    aria-describedby="tag-is-branch-hint"
+                />
+                <span class="grid gap-0.5">
+                    <span class="text-sm font-medium">Es sucursal</span>
+                    <span
+                        id="tag-is-branch-hint"
+                        class="text-xs text-muted-foreground"
+                    >
+                        Los contactos con esta etiqueta pertenecen a esa
+                        sucursal. Mesa de Control, los reportes y la API toman
+                        la sucursal de aquí, aunque la solicitud diga otra.
+                    </span>
+                </span>
+            </label>
 
             <ColorPicker
                 v-model="form.color"

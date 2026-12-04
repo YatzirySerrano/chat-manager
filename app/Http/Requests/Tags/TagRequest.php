@@ -56,6 +56,7 @@ class TagRequest extends FormRequest
             ],
             'description' => ['nullable', 'string', 'max:255'],
             'color' => ['required', 'string', new AppColorValue],
+            'is_branch' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -82,11 +83,12 @@ class TagRequest extends FormRequest
             'name' => 'nombre',
             'description' => 'descripción',
             'color' => 'color',
+            'is_branch' => 'es sucursal',
         ];
     }
 
     /**
-     * @return array{name: string, description: string|null, color: AppColor}
+     * @return array{name: string, description: string|null, color: AppColor, is_branch: bool}
      */
     public function payload(): array
     {
@@ -94,6 +96,7 @@ class TagRequest extends FormRequest
             'name' => $this->string('name')->trim()->value(),
             'description' => $this->filled('description') ? $this->string('description')->trim()->value() : null,
             'color' => AppColor::tryFrom($this->input('color')) ?? AppColor::from(ColorSwatch::Slate),
+            'is_branch' => $this->boolean('is_branch'),
         ];
     }
 }

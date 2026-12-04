@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\ConversationOutcome;
-use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\Api\AuthenticateApiToken;
 use App\Http\Requests\Api\V1\ControlDeskRequest;
@@ -98,10 +97,7 @@ class ControlDeskController extends Controller
         $reach = $this->reach($request);
         $token = $this->token($request);
         $departmentIds = $this->metrics->departmentIds();
-        $analystIds = $reach->visibleAnalysts(array_values(array_unique([
-            ...$plan->configuredUserIds(),
-            ...User::query()->active()->withPermission(Permission::ViewOwnControlDesk)->pluck('id')->map(fn (mixed $id): int => (int) $id)->all(),
-        ])));
+        $analystIds = $reach->visibleAnalysts($plan->analystIds());
 
         return response()->json(['data' => [
             'analysts' => User::query()->whereKey($analystIds)->orderBy('name')->get(['id', 'name'])

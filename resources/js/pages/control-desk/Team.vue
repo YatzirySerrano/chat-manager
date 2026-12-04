@@ -136,83 +136,69 @@ const hasGoals = computed(() => props.board.goal.goal > 0);
         >
             <ResultsBlock :results="board.results" />
 
-            <CreditBreakdown :data="breakdown" />
-
             <div
-                class="grid gap-3 lg:grid-cols-2"
-                :class="
-                    hasGoals
-                        ? 'xl:grid-cols-[minmax(0,1.95fr)_minmax(15rem,0.95fr)_minmax(17rem,1.1fr)]'
-                        : 'xl:grid-cols-[minmax(0,1.9fr)_minmax(17rem,1fr)]'
-                "
+                class="grid gap-3 xl:grid-cols-[minmax(0,1.9fr)_minmax(17rem,1fr)]"
             >
                 <ParetoSection
-                    class="lg:col-span-2 xl:col-span-1"
-                    :class="{ 'order-3 xl:order-none': hasGoals }"
                     :pareto="board.pareto"
                     :png-url="paretoDownload('png')"
                     :pdf-url="paretoDownload('pdf')"
                 />
-                <DeskCard
-                    v-if="hasGoals"
-                    class="order-1 xl:order-none"
-                    title="Avance del equipo"
-                    :icon="Target"
-                    accent="cyan"
-                    hint="Suma de procesadas contra la suma de las metas individuales del periodo; nunca un promedio de porcentajes."
+                <div
+                    class="grid gap-3"
+                    :class="{ 'sm:grid-cols-2 xl:grid-cols-1': hasGoals }"
                 >
-                    <ProgressRing
-                        :goal="board.goal"
-                        label="Avance del equipo"
-                    />
-                </DeskCard>
-                <DeskCard
-                    :class="
-                        hasGoals
-                            ? 'order-2 xl:order-none'
-                            : 'lg:col-span-2 xl:col-span-1'
-                    "
-                    title="Capacidad y control"
-                    :icon="UsersRound"
-                    hint="Analistas en meta (con cumplimiento de 100 % o más, sobre las que tienen meta válida), demanda, pendientes, vencidas, Takt Time y horas disponibles del equipo."
-                >
-                    <CapacityCard
-                        :capacity="board.capacity"
-                        :flow="board.flow"
-                    />
-                </DeskCard>
+                    <DeskCard
+                        v-if="hasGoals"
+                        title="Avance del equipo"
+                        :icon="Target"
+                        accent="cyan"
+                        hint="Suma de procesadas contra la suma de las metas individuales del periodo; nunca un promedio de porcentajes."
+                    >
+                        <ProgressRing
+                            :goal="board.goal"
+                            label="Avance del equipo"
+                        />
+                    </DeskCard>
+                    <DeskCard
+                        title="Capacidad y control"
+                        :icon="UsersRound"
+                        hint="Analistas en meta (con cumplimiento de 100 % o más, sobre las que tienen meta válida), demanda, pendientes, vencidas, Takt Time y horas disponibles del equipo."
+                    >
+                        <CapacityCard
+                            :capacity="board.capacity"
+                            :flow="board.flow"
+                        />
+                    </DeskCard>
+                </div>
             </div>
 
-            <div
-                class="grid gap-3"
-                :class="{
-                    'xl:grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)]': hasGoals,
-                }"
+            <DeskCard
+                title="Comparativa entre analistas"
+                :icon="Table2"
+                hint="Ordena cualquier columna. El renglón Equipo divide sumas, nunca promedia porcentajes. El nombre abre el tablero individual con el mismo periodo y filtros."
+                flush
             >
-                <DeskCard
-                    v-if="hasGoals"
-                    title="Cumplimiento por analista"
-                    :icon="ChartBarBig"
-                    hint="Cada analista contra su propia meta del periodo. La línea marca el 100 %. El nombre abre su tablero con los mismos filtros."
-                >
-                    <ComplianceBars
-                        :analysts="board.analysts"
-                        :analyst-href="analystHref"
-                    />
-                </DeskCard>
-                <DeskCard
-                    title="Comparativa entre analistas"
-                    :icon="Table2"
-                    hint="Ordena cualquier columna. El renglón Equipo divide sumas, nunca promedia porcentajes. El nombre abre el tablero individual con el mismo periodo y filtros."
-                    flush
-                >
-                    <AnalystComparisonTable
-                        :rows="board.analysts"
-                        :team="board.team_row"
-                        :analyst-href="analystHref"
-                    />
-                </DeskCard>
-            </div>
+                <AnalystComparisonTable
+                    :rows="board.analysts"
+                    :team="board.team_row"
+                    :analyst-href="analystHref"
+                />
+            </DeskCard>
+
+            <DeskCard
+                v-if="hasGoals"
+                title="Cumplimiento por analista"
+                :icon="ChartBarBig"
+                hint="Cada analista contra su propia meta del periodo. La línea marca el 100 %. El nombre abre su tablero con los mismos filtros."
+            >
+                <ComplianceBars
+                    :analysts="board.analysts"
+                    :analyst-href="analystHref"
+                />
+            </DeskCard>
+
+            <CreditBreakdown :data="breakdown" />
 
             <TeamTimesStrip :times="board.times" :quality="board.quality" />
 

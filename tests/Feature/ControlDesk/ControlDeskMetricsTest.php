@@ -293,3 +293,16 @@ test('the credits breakdown fills on its own by sucursal, producto and tipo', fu
         ->and($props['by_product'][0])->toMatchArray(['total' => 3, 'approved' => 2, 'rejected' => 1])
         ->and(array_column($props['by_type'], 'total'))->toBe([2, 1]);
 });
+
+test('every agent is an analyst of the team board, even without a schedule or requests; managers are not', function () {
+    $working = User::factory()->agent()->create(['name' => 'Ana']);
+    ControlDeskFixtures::completed($working, ['approved' => 2], weekMoments(1));
+    User::factory()->agent()->create(['name' => 'Beatriz']);
+
+    $board = $this->actingAs($this->admin)->get(route('control-desk.team', $this->week))
+        ->assertOk()
+        ->viewData('page')['props']['board'];
+
+    expect(array_column($board['analysts'], 'name'))->toBe(['Ana', 'Beatriz'])
+        ->and($board['analysts'][1]['processed'])->toBe(0);
+});

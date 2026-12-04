@@ -2,8 +2,10 @@
 
 namespace App\Services\ControlDesk;
 
+use App\Enums\Permission;
 use App\Models\ControlDesk\ControlDeskDayOverride;
 use App\Models\ControlDesk\ControlDeskSchedule;
+use App\Models\User;
 
 /**
  * Goals and minutes of each analyst on each elapsed day of a period: the
@@ -96,5 +98,22 @@ class ControlDeskPlan
             ->pluck('user_id')
             ->map(fn (mixed $id): int => (int) $id)
             ->all());
+    }
+
+    /**
+     * Who counts as an analyst of Mesa de Control: every active user who can see
+     * their own board but not the team's (agents are analysts automatically;
+     * managers are not) plus whoever has a schedule. The same list feeds the filter, the team board and its charts.
+     *
+     * @return list<int>
+     */
+    public function analystIds(): array
+    {
+        return array_values(array_unique([
+            ...User::query()->whereKey($this->configuredUserIds())->active()->pluck('id')->map(fn (mixed $id): int => (int) $id)->all(),
+            ...User::query()->active()->withPermission(Permission::ViewOwnControlDesk)
+                ->whereNotIn('id', User::query()->withPermission(Permission::ViewTeamControlDesk)->select('id'))
+                ->pluck('id')->map(fn (mixed $id): int => (int) $id)->all(),
+        ]));
     }
 }

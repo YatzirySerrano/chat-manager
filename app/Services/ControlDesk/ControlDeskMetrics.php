@@ -681,8 +681,9 @@ class ControlDeskMetrics
     }
 
     /**
-     * Analysts of the team panel within the reach, id => name: whoever has a
-     * schedule and is active, plus whoever processed requests of the period.
+     * Analysts of the team panel within the reach, id => name: the same list as
+     * the filter (ControlDeskPlan::analystIds()) plus whoever processed
+     * requests of the period. Those without activity show in zeros.
      * The analyst filter keeps only that one.
      *
      * @param  Collection<int, \stdClass>  $rows
@@ -695,8 +696,7 @@ class ControlDeskMetrics
         if ($filters->analyst !== null) {
             $candidates = [$filters->analyst];
         } else {
-            $configured = User::query()->whereKey($this->plan->configuredUserIds())->active()->pluck('id')->map(fn (mixed $id): int => (int) $id)->all();
-            $candidates = array_values(array_unique([...$configured, ...$producing]));
+            $candidates = array_values(array_unique([...$this->plan->analystIds(), ...$producing]));
         }
 
         $visible = $reach->visibleAnalysts($candidates);

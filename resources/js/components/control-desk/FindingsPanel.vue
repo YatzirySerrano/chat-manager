@@ -123,7 +123,27 @@ function confirmDelete(): void {
 </script>
 
 <template>
+    <div
+        v-if="findings.length === 0"
+        class="flex min-h-11 items-center justify-between gap-3 rounded-xl border bg-card px-4 py-1.5"
+        data-findings
+    >
+        <p class="flex items-center gap-2.5 text-sm text-muted-foreground">
+            <span
+                class="inline-flex size-7 items-center justify-center rounded-md bg-muted"
+                aria-hidden="true"
+            >
+                <NotebookPen class="size-4" />
+            </span>
+            Sin hallazgos en el periodo
+        </p>
+        <Button v-if="canEdit" size="sm" variant="outline" @click="startCreate">
+            <Plus class="size-4" aria-hidden="true" />
+            Agregar hallazgo
+        </Button>
+    </div>
     <DeskCard
+        v-else
         title="Hallazgos y plan de acción"
         :icon="NotebookPen"
         hint="Lo encontrado en el periodo, la acción correctiva o de mejora, quién la atiende y la fecha compromiso. Aparecen en el tablero descargable."
@@ -136,14 +156,7 @@ function confirmDelete(): void {
             </Button>
         </template>
 
-        <p
-            v-if="findings.length === 0"
-            class="rounded-lg border border-dashed px-3 py-3 text-sm text-muted-foreground"
-        >
-            Sin hallazgos en este periodo.
-        </p>
-
-        <div v-else class="flex flex-col">
+        <div class="flex flex-col">
             <div
                 class="hidden grid-cols-[minmax(0,1.1fr)_minmax(0,1.1fr)_minmax(0,0.8fr)_4.5rem] gap-4 border-b pb-2 text-[0.6875rem] font-bold tracking-[0.05em] text-muted-foreground uppercase lg:grid"
                 aria-hidden="true"
@@ -231,78 +244,78 @@ function confirmDelete(): void {
                 </li>
             </ul>
         </div>
-
-        <FormDialog
-            v-model:open="open"
-            size="lg"
-            :title="editing ? 'Editar hallazgo' : 'Nuevo hallazgo'"
-            description="Lo que encontraste en el periodo y el plan para atenderlo."
-            :processing="form.processing"
-            :dirty="form.isDirty"
-            :submit-label="editing ? 'Guardar cambios' : 'Agregar hallazgo'"
-            :submit-disabled="form.finding.trim() === ''"
-            @submit="submit"
-        >
-            <div class="grid gap-4">
-                <FormField
-                    id="finding-text"
-                    label="Hallazgo"
-                    :error="form.errors.finding"
-                >
-                    <Textarea
-                        id="finding-text"
-                        v-model="form.finding"
-                        rows="3"
-                        maxlength="2000"
-                        placeholder="Ej. Se procesaron 98 de 99 solicitudes y hay dos pendientes fuera del SLA."
-                        required
-                    />
-                </FormField>
-                <FormField
-                    id="finding-action"
-                    label="Acción"
-                    :error="form.errors.action"
-                >
-                    <Textarea
-                        id="finding-action"
-                        v-model="form.action"
-                        rows="3"
-                        maxlength="2000"
-                        placeholder="Ej. Regularizar las pendientes y revisar las causas de la brecha."
-                    />
-                </FormField>
-                <div class="grid gap-4 sm:grid-cols-2">
-                    <FormField
-                        id="finding-responsible"
-                        label="Responsable"
-                        :error="form.errors.responsible"
-                    >
-                        <Input
-                            id="finding-responsible"
-                            v-model="form.responsible"
-                            maxlength="160"
-                            placeholder="Nombre de quien la atiende"
-                        />
-                    </FormField>
-                    <FormField
-                        id="finding-due"
-                        label="Fecha compromiso"
-                        :error="form.errors.due_date"
-                    >
-                        <DatePicker id="finding-due" v-model="form.due_date" />
-                    </FormField>
-                </div>
-            </div>
-        </FormDialog>
-
-        <ConfirmDialog
-            v-model:open="removingOpen"
-            title="¿Eliminar este hallazgo?"
-            description="Se quitará del tablero y del reporte del periodo. Esta acción queda registrada."
-            confirm-label="Eliminar"
-            destructive
-            :processing="deleting"
-            @confirm="confirmDelete"
-        />
     </DeskCard>
+
+    <FormDialog
+        v-model:open="open"
+        size="lg"
+        :title="editing ? 'Editar hallazgo' : 'Nuevo hallazgo'"
+        description="Lo que encontraste en el periodo y el plan para atenderlo."
+        :processing="form.processing"
+        :dirty="form.isDirty"
+        :submit-label="editing ? 'Guardar cambios' : 'Agregar hallazgo'"
+        :submit-disabled="form.finding.trim() === ''"
+        @submit="submit"
+    >
+        <div class="grid gap-4">
+            <FormField
+                id="finding-text"
+                label="Hallazgo"
+                :error="form.errors.finding"
+            >
+                <Textarea
+                    id="finding-text"
+                    v-model="form.finding"
+                    rows="3"
+                    maxlength="2000"
+                    placeholder="Ej. Se procesaron 98 de 99 solicitudes y hay dos pendientes fuera del SLA."
+                    required
+                />
+            </FormField>
+            <FormField
+                id="finding-action"
+                label="Acción"
+                :error="form.errors.action"
+            >
+                <Textarea
+                    id="finding-action"
+                    v-model="form.action"
+                    rows="3"
+                    maxlength="2000"
+                    placeholder="Ej. Regularizar las pendientes y revisar las causas de la brecha."
+                />
+            </FormField>
+            <div class="grid gap-4 sm:grid-cols-2">
+                <FormField
+                    id="finding-responsible"
+                    label="Responsable"
+                    :error="form.errors.responsible"
+                >
+                    <Input
+                        id="finding-responsible"
+                        v-model="form.responsible"
+                        maxlength="160"
+                        placeholder="Nombre de quien la atiende"
+                    />
+                </FormField>
+                <FormField
+                    id="finding-due"
+                    label="Fecha compromiso"
+                    :error="form.errors.due_date"
+                >
+                    <DatePicker id="finding-due" v-model="form.due_date" />
+                </FormField>
+            </div>
+        </div>
+    </FormDialog>
+
+    <ConfirmDialog
+        v-model:open="removingOpen"
+        title="¿Eliminar este hallazgo?"
+        description="Se quitará del tablero y del reporte del periodo. Esta acción queda registrada."
+        confirm-label="Eliminar"
+        destructive
+        :processing="deleting"
+        @confirm="confirmDelete"
+    />
 </template>

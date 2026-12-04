@@ -100,10 +100,7 @@ class ControlDeskAccess
 
         $analysts = $team
             ? array_values(User::query()
-                ->whereKey($reach->visibleAnalysts(array_values(array_unique([
-                    ...$this->plan->configuredUserIds(),
-                    ...User::query()->active()->withPermission(Permission::ViewOwnControlDesk)->pluck('id')->map(fn (mixed $id): int => (int) $id)->all(),
-                ]))))
+                ->whereKey($reach->visibleAnalysts($this->plan->analystIds()))
                 ->orderBy('name')
                 ->get(['id', 'name'])
                 ->map(fn (User $user): array => ['id' => $user->id, 'name' => $user->name])

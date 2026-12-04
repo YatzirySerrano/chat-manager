@@ -31,7 +31,7 @@ final class BranchResolver
     public const VOLANTE_SLUG = 'volante';
 
     /** Etiquetas that are never a sucursal (role of the contact). */
-    public const NOT_BRANCH_SLUGS = ['volante', 'gerente', 'sub-gerente', 'subgerente'];
+    public const NOT_BRANCH_SLUGS = ['volante', 'gerente', 'sub-gerente', 'subgerente', 'gerente-regional', 'sub-gerente-regional', 'subgerente-regional'];
 
     private const MODE_CACHE = 'branch-resolver:marked';
 

@@ -51,8 +51,8 @@ class VolanteCreditsReport
     /** Everyone else: gestores, and gerentes / subgerentes apart. */
     public const SEGMENT_GESTORES = 'gestores';
 
-    /** Etiquetas of a higher position (normalized name => section). */
-    private const ROLE_TAGS = ['GERENTE' => 'gerentes', 'SUBGERENTE' => 'subgerentes'];
+    /** Sucursal etiquetas in use (normalized key => name), loaded once per report. */
+    private ?array $knownBranches = null;
 
     /** Sections in order: label of the section and of one person. */
     private const SECTIONS = [
@@ -338,7 +338,7 @@ class VolanteCreditsReport
             'url' => route('conversations.show', $conversationId),
             'date' => $date->format('d/m/Y'),
             'date_iso' => $date->toDateString(),
-            'sucursal' => BranchResolver::resolve($branchTags, $fields['sucursal'] ?? null) ?? self::FALLBACK,
+            'sucursal' => $this->branch($section, $branchTags, $fields['sucursal'] ?? null),
             'cliente' => $cliente !== self::FALLBACK ? $cliente : $volante,
             'volante' => $volante,
             'tipo' => self::clean($fields['tipo'] ?? null),
@@ -371,7 +371,7 @@ class VolanteCreditsReport
                 ->get(['contact_tag.contact_id', 'tags.name']);
 
             foreach ($pairs as $pair) {
-                $section = self::ROLE_TAGS[self::roleKey((string) $pair->name)] ?? null;
+                $section = self::roleSection((string) $pair->name);
 
                 // Gerente outranks subgerente when a contact carries both.
                 if ($section !== null && ($roles[(int) $pair->contact_id] ?? null) !== 'gerentes') {
@@ -383,10 +383,51 @@ class VolanteCreditsReport
         return $roles;
     }
 
+    /**
+     * The section of a position etiqueta: «GERENTE», «GERENTE REGIONAL» =>
+     * gerentes; «SUB-GERENTE», «SUBGERENTE REGIONAL» => subgerentes.
+     */
+    public static function roleSection(string $name): ?string
+    {
+        $key = self::roleKey($name);
+
+        if (! str_contains($key, 'GERENTE')) {
+            return null;
+        }
+
+        return str_starts_with($key, 'SUB') ? 'subgerentes' : 'gerentes';
+    }
+
     /** «Sub-Gerente» => «SUBGERENTE». */
     public static function roleKey(string $name): string
     {
         return (string) preg_replace('/[^A-Z]/', '', Str::upper(Str::ascii($name)));
+    }
+
+    /**
+     * Gerentes and subgerentes work every sucursal: the credit goes to the
+     * sucursal the request names (where it was placed); their own etiqueta
+     * (their home sucursal, e.g. TULA) only when the request names none.
+     * Everyone else: the contact's etiqueta, as everywhere (BranchResolver).
+     *
+     * @param  list<string>  $branchTags
+     */
+    private function branch(string $section, array $branchTags, ?string $field): string
+    {
+        $field = $field === null ? '' : trim($field);
+
+        if (in_array($section, ['gerentes', 'subgerentes'], true) && $field !== '') {
+            $this->knownBranches ??= collect(BranchResolver::allTags())
+                ->mapWithKeys(fn (string $name): array => [(string) FilterOptionValue::key($name) => Str::upper($name)])
+                ->all();
+            $key = FilterOptionValue::key($field);
+
+            if ($key !== null) {
+                return $this->knownBranches[$key] ?? Str::upper($field);
+            }
+        }
+
+        return BranchResolver::resolve($branchTags, $field) ?? self::FALLBACK;
     }
 
     private static function clean(?string $value): string

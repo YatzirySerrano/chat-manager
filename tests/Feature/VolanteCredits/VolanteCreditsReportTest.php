@@ -224,3 +224,26 @@ test('the filters narrow the screen and the exported sheet to the same rows', fu
         ->get(route('authorized-credits.sheet', ['date' => $this->anchor, 'branch' => 'TULA']))
         ->assertOk()->assertSee('PEPE GESTOR')->assertDontSee('JUAN GESTOR')->assertSee('Sucursal: TULA');
 });
+
+test('regional gerentes and subgerentes: the credit goes to the sucursal where it was placed, their home sucursal otherwise', function () {
+    $approved = ConversationOutcome::Approved->value;
+    $tula = Tag::factory()->create(['name' => 'TULA', 'slug' => 'tula', 'is_branch' => true]);
+    Tag::factory()->create(['name' => 'ORIZABA', 'slug' => 'orizaba', 'is_branch' => true])
+        ->contacts()->attach(Contact::factory()->create()->id);
+    $regional = Tag::factory()->create(['name' => 'GERENTE REGIONAL', 'slug' => 'gerente-regional']);
+    $sub = Tag::factory()->create(['name' => 'SUB-GERENTE', 'slug' => 'sub-gerente']);
+
+    $placed = credit('JOSE ISRAEL', ['cliente' => 'ANA', 'sucursal' => 'Orizaba', 'tipo' => 'Nuevo', 'producto' => 'S12'], 5000, $approved, $tula, $this->moment);
+    $placed->contact->tags()->syncWithoutDetaching([$sub->id]);
+    $home = credit('JOSE ISRAEL 2', ['cliente' => 'EVA', 'tipo' => 'Nuevo', 'producto' => 'S12'], 4000, $approved, $tula, $this->moment);
+    $home->contact->tags()->syncWithoutDetaching([$sub->id]);
+    credit('MONICA GARCIA', ['cliente' => 'LUZ', 'tipo' => 'Nuevo', 'producto' => 'S12'], 3000, $approved, $regional, $this->moment);
+
+    $service = app(VolanteCreditsReport::class);
+    $report = $service->build($service->period($this->anchor), VolanteCreditsReport::SEGMENT_GESTORES);
+    $sections = collect($report['sections'])->keyBy('key');
+
+    expect($sections->keys()->all())->toBe(['gerentes', 'subgerentes'])
+        ->and($sections['gerentes']['branches'][0]['volantes'][0]['volante'])->toBe('MONICA GARCIA')
+        ->and(array_column($sections['subgerentes']['branches'], 'sucursal'))->toBe(['ORIZABA', 'TULA']);
+});

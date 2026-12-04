@@ -484,8 +484,9 @@ const cards = computed(() => [
         </header>
 
         <!-- Filters -->
+        <div class="-mt-2 flex flex-wrap items-center gap-2">
         <section
-            class="-mt-2 flex flex-wrap items-center gap-2"
+            class="flex flex-1 flex-wrap items-center gap-2"
             aria-label="Filtros del reporte"
         >
             <FilterPill
@@ -508,7 +509,7 @@ const cards = computed(() => [
             </button>
         </section>
 
-        <div class="-mt-3 flex flex-wrap items-center justify-end gap-2">
+        <div class="ml-auto flex flex-wrap items-center gap-2">
             <Button variant="outline" as-child>
                 <a :href="sheetUrl" target="_blank" rel="noopener">
                     <ExternalLink class="size-4" aria-hidden="true" />
@@ -520,6 +521,7 @@ const cards = computed(() => [
                 :pdf-url="pdfUrl"
                 :name="gestores ? 'creditos-autorizados' : 'creditos-volantes'"
             />
+        </div>
         </div>
 
         <template v-if="hasData">

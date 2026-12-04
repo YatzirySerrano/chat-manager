@@ -50,6 +50,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $queued_at When it entered the queue it waits in (clock of the minimum wait and the chronological order).
  * @property ConversationOutcome|null $outcome Credit result of a completed request (only an approval commissions).
  * @property string|null $outcome_amount Authorized amount of an approved request (decimal 12,2).
+ * @property int|null $feedback_confirmed «¿Tuvo retro?»: retros confirmed by the analyst on completion; null = counted from the timeline (RequestFeedback).
  * @property Carbon|null $outcome_at When the result was recorded (date of the result in the reports).
  * @property int|null $outcome_by_user_id Who recorded the result.
  * @property Carbon|null $awaiting_info_at Since when a request returned for missing information waits for the customer, outside «Pendientes» (ResumeAwaitingInformation).
@@ -109,6 +110,7 @@ class Conversation extends Model
             'request_fields' => 'array',
             'outcome' => ConversationOutcome::class,
             'outcome_amount' => 'decimal:2',
+            'feedback_confirmed' => 'integer',
             'outcome_at' => 'datetime',
             'awaiting_info_at' => 'datetime',
             'not_request_at' => 'datetime',

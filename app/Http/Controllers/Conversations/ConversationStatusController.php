@@ -28,7 +28,7 @@ class ConversationStatusController extends ConversationOperationController
         // Optional credit result («Crédito aprobado» / «Rechazada»), completion only.
         $outcome = $completed ? $request->outcome() : null;
 
-        $close->handle($conversation, $request->user(), $request->reason(), $request->version(), $completed, $farewell, $outcome, $request->outcomeAmount());
+        $close->handle($conversation, $request->user(), $request->reason(), $request->version(), $completed, $farewell, $outcome, $request->outcomeAmount(), $completed ? $request->feedbackCount() : null);
 
         return $this->done($conversation, $request->user(), ($completed
             ? 'Solicitud completada'.($outcome === null ? '' : ' · '.OutcomeText::of($conversation->refresh())).'. Si el cliente vuelve a escribir, entrará como solicitud nueva a «Pendientes».'

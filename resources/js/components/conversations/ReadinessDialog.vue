@@ -257,9 +257,10 @@ function post(
                 <DialogHeader>
                     <DialogTitle>Marcar que necesita información</DialogTitle>
                     <DialogDescription>
-                        La solicitud quedará como «Necesita información». Donde
-                        la confirmación es obligatoria no podrá tomarse de la
-                        cola hasta que se confirme como completa.
+                        La solicitud quedará como «Necesita información» y
+                        cuenta como una retro. Si la estás atendiendo, se queda
+                        contigo en «Mías» y vuelve a «Lista» cuando el gestor
+                        mande lo que falta.
                     </DialogDescription>
                 </DialogHeader>
 

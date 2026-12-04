@@ -3,6 +3,7 @@
 namespace App\Services\ControlDesk;
 
 use App\Enums\ConversationEventType;
+use App\Models\Conversation;
 use Illuminate\Database\Query\Builder;
 
 /**
@@ -12,7 +13,9 @@ use Illuminate\Database\Query\Builder;
  * needed no retro is «Calidad a la primera» (FPY) and one that needed it is
  * classified by how many times: 1, 2, 3 or more.
  *
- * A retro is counted from what already happened, nothing to capture:
+ * The analyst confirms it when completing the request («¿Tuvo retro?»,
+ * `conversations.feedback_confirmed`); while not confirmed, it is counted
+ * from what already happened:
  *
  * - each «Necesita información» a person gave the request (the
  *   `readiness_reverted` event: returned to the field manager, out of the
@@ -83,11 +86,21 @@ final class RequestFeedback
      */
     public static function sql(): string
     {
-        return '((SELECT COUNT(*) FROM conversation_events AS feedback_events'
+        return 'COALESCE(conversations.feedback_confirmed, (SELECT COUNT(*) FROM conversation_events AS feedback_events'
             .' WHERE feedback_events.conversation_id = conversations.id'
             ." AND feedback_events.type = '".ConversationEventType::ReadinessReverted->value."')"
             .' + (SELECT COUNT(*) FROM request_reprocesses AS feedback_manual'
             .' WHERE feedback_manual.conversation_id = conversations.id))';
+    }
+
+    /**
+     * The retros counted from the timeline of one request (what «¿Tuvo
+     * retro?» offers before the analyst confirms it).
+     */
+    public static function automatic(Conversation $conversation): int
+    {
+        return $conversation->events()->where('type', ConversationEventType::ReadinessReverted->value)->count()
+            + $conversation->reprocesses()->count();
     }
 
     /**

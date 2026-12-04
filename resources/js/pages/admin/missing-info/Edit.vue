@@ -37,7 +37,7 @@ const steps = [
     {
         icon: Undo2,
         title: 'La solicitud espera',
-        text: 'Regresa a Pendientes hasta que esté completa.',
+        text: 'Se queda con la analista que la atiende hasta que esté completa.',
     },
 ];
 </script>

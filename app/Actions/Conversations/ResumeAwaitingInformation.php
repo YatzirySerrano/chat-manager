@@ -5,6 +5,7 @@ namespace App\Actions\Conversations;
 use App\Enums\AuditAction;
 use App\Enums\ConversationEventType;
 use App\Enums\ConversationReadiness;
+use App\Enums\ConversationStatus;
 use App\Models\Conversation;
 use App\Services\AuditLogger;
 use App\Services\Conversations\ConversationLifecycle;
@@ -41,6 +42,8 @@ class ResumeAwaitingInformation
     public const TRIGGER = 'customer_info';
 
     public const NOTE = 'El cliente envió más información; la solicitud regresó a Pendientes.';
+
+    public const NOTE_ATTENDED = 'El cliente envió más información; la solicitud sigue con su analista.';
 
     public function __construct(
         private ConversationLifecycle $lifecycle,
@@ -92,7 +95,16 @@ class ResumeAwaitingInformation
      */
     public function handle(Conversation $conversation): bool
     {
-        if (! self::applies($conversation) || ! $this->queueRules->inQueue($conversation)) {
+        if (! self::applies($conversation)) {
+            return false;
+        }
+
+        // In attention: it stays with its analyst («Mías»), ready again.
+        if ($conversation->status === ConversationStatus::Open && $conversation->assigned_user_id !== null) {
+            return $this->resumeWithAnalyst($conversation);
+        }
+
+        if (! $this->queueRules->inQueue($conversation)) {
             return false;
         }
 
@@ -122,6 +134,38 @@ class ResumeAwaitingInformation
         ]);
 
         $this->assignAutomatically->distributeDepartmentAfterCommit($conversation->department_id);
+
+        return true;
+    }
+
+    /**
+     * The field manager sent the missing data of a request someone attends:
+     * it is ready again, with the same analyst and without touching the queue.
+     */
+    private function resumeWithAnalyst(Conversation $conversation): bool
+    {
+        $conversation->forceFill([
+            'readiness' => ConversationReadiness::Ready,
+            'readiness_changed_at' => now(),
+            'readiness_changed_by_user_id' => null,
+            'awaiting_info_at' => null,
+            'version' => $conversation->version + 1,
+        ])->save();
+
+        $this->lifecycle->record($conversation, ConversationEventType::ReadinessConfirmed, null, [
+            'note' => self::NOTE_ATTENDED,
+            'metadata' => [
+                'previous' => ConversationReadiness::NeedsInfo->value,
+                'new' => ConversationReadiness::Ready->value,
+                'trigger' => self::TRIGGER,
+            ],
+        ]);
+
+        $this->audit->record(AuditAction::ConversationReadinessConfirmed, $conversation, [
+            'previous_readiness' => ConversationReadiness::NeedsInfo->value,
+            'new_readiness' => ConversationReadiness::Ready->value,
+            'reason' => self::NOTE_ATTENDED,
+        ]);
 
         return true;
     }

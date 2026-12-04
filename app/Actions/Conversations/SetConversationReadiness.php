@@ -34,10 +34,8 @@ use Illuminate\Validation\ValidationException;
  *   (`queued_at`): the minimum wait and the chronological order count from
  *   the confirmation. Returning it takes it out of the ready queue while the
  *   confirmation rule applies to it. An open conversation (in attention)
- *   goes back to «Pendiente» in its department queue, without agent: while
- *   information is missing nobody attends it and, where the confirmation
- *   rule applies, nobody takes it until it is confirmed complete. The
- *   agent's freed room is offered to their other queues.
+ *   stays with its analyst («Mías»), waiting for the field manager
+ *   (returnToQueue()); it never goes back to «Pendientes».
  * - «Esperando información del cliente»: whenever a person returns a
  *   request waiting in a queue (or the open one that goes back to it), it
  *   is stamped `awaiting_info_at = now()`. While stamped, the request is out
@@ -74,36 +72,27 @@ class SetConversationReadiness
     }
 
     /**
-     * A conversation in attention that needs information goes back to
-     * «Pendiente» in its department queue, without agent. Nothing happens
-     * when it is not open or no longer needs information.
+     * A conversation in attention that needs information stays with its
+     * analyst («Mías»), never back in «Pendientes»: it is stamped as waiting
+     * for the field manager (`awaiting_info_at`) and, when the missing data
+     * arrives, it is ready again with the same analyst
+     * (ResumeAwaitingInformation). The retro is already counted by the
+     * «Necesita información» event. Nothing happens when it is not open or
+     * no longer needs information. (The name is kept for its callers.)
      */
     public function returnToQueue(Conversation $conversation, User $actor): Conversation
     {
-        return DB::transaction(function () use ($conversation, $actor): Conversation {
+        return DB::transaction(function () use ($conversation): Conversation {
             $conversation = $this->lifecycle->lock($conversation);
 
             if ($conversation->readiness !== ConversationReadiness::NeedsInfo || $conversation->status !== ConversationStatus::Open) {
                 return $conversation;
             }
 
-            $releasedFrom = $conversation->assigned_user_id;
-            $this->lifecycle->lockDepartment($conversation->department_id, exclusive: true);
-            // Out of «Pendientes» until the customer writes again or someone
-            // confirms it complete (ResumeAwaitingInformation).
-            $this->lifecycle->apply($conversation, ConversationStatus::Pending, [
-                ...$this->lifecycle->queued($conversation),
-                'awaiting_info_at' => now(),
-            ]);
-            $this->lifecycle->record($conversation, ConversationEventType::Unassigned, $actor, [
-                'from_user_id' => $releasedFrom,
-                'from_department_id' => $conversation->department_id,
-                'note' => 'Necesita información',
-            ]);
-
-            if ($releasedFrom !== null) {
-                $this->assignAutomatically->distributeForAgentAfterCommit($releasedFrom, [$conversation->id]);
-            }
+            $conversation->forceFill([
+                'awaiting_info_at' => $conversation->awaiting_info_at ?? now(),
+                'version' => $conversation->version + 1,
+            ])->save();
 
             return $conversation;
         });

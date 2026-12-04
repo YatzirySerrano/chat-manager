@@ -99,6 +99,16 @@ en una clase: calidad a la primera (0), 1, 2, 3 o más retros. Filtro `quality`:
 `reprocess_pct` y `reprocesses` se conservan como nombres anteriores de
 `feedback_pct` y `feedback`.
 
+**«¿Tuvo retro?» al completar**: la ventana de «Solicitud completada» trae
+el conteo automático y la analista lo confirma o corrige (No / 1–5 / número).
+Se guarda en `conversations.feedback_confirmed` y manda sobre el conteo
+automático; nulo = se cuenta de la línea de tiempo.
+
+**«Necesita información» se queda con la analista**: una solicitud en atención
+ya no regresa a Pendientes; sigue en «Mías» (sello `awaiting_info_at`) y, cuando
+el gestor escribe, vuelve sola a «Lista» con la misma analista. La retro se cuenta
+igual (evento `readiness_reverted`).
+
 **Sin datos básicos no es solicitud** (`RequestCompleteness`): en los
 departamentos de Mesa de Control no se puede marcar «Solicitud completada» si
 «Datos de la solicitud» no tiene Cliente (o Grupo) y Producto; el diálogo avisa

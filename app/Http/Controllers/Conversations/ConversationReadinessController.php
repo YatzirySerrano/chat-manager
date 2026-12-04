@@ -15,7 +15,7 @@ use Illuminate\Http\RedirectResponse;
  * Marking that information is missing may also send the customer the list
  * (SendMissingInformation): a message that cannot be sent never undoes the
  * change, the toast says why it was not sent. A conversation in attention
- * then goes back to «Pendiente» in its queue (SetConversationReadiness).
+ * then stays with its analyst («Mías») until the data arrives (SetConversationReadiness).
  */
 class ConversationReadinessController extends ConversationOperationController
 {
@@ -37,7 +37,7 @@ class ConversationReadinessController extends ConversationOperationController
 
         $notSent = $sendMissing->handle($conversation, $request->user(), $request->missingList(), $request->clientReference());
 
-        // Sent (or not) while still in attention; now it waits as pending.
+        // Sent (or not) while still in attention; it stays with its analyst, waiting for the data.
         $setReadiness->returnToQueue($conversation, $request->user());
 
         return $notSent === null

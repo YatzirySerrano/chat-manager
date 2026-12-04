@@ -21,6 +21,8 @@ class CloseConversationRequest extends ConversationOperationRequest
         return [
             ...parent::rules(),
             ...self::outcomeRules(),
+            // «¿Tuvo retro?»: how many times it went back to the field manager (completion only).
+            'feedback_count' => ['nullable', 'integer', 'min:0', 'max:50'],
         ];
     }
 
@@ -78,6 +80,14 @@ class CloseConversationRequest extends ConversationOperationRequest
     public function outcome(): ?ConversationOutcome
     {
         return $this->filled('outcome') ? ConversationOutcome::tryFrom($this->string('outcome')->value()) : null;
+    }
+
+    /**
+     * «¿Tuvo retro?» as the analyst confirmed it; null when not sent.
+     */
+    public function feedbackCount(): ?int
+    {
+        return $this->filled('feedback_count') ? $this->integer('feedback_count') : null;
     }
 
     public function outcomeAmount(): ?string

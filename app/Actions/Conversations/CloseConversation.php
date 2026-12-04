@@ -57,14 +57,14 @@ class CloseConversation
      * The authorized amount is also kept as «Monto autorizado» in the
      * request data (RequestResolutionCapture), so both always agree.
      */
-    public function handle(Conversation $conversation, User $actor, ?string $reason = null, ?int $expectedVersion = null, bool $completed = false, bool $farewell = true, ?ConversationOutcome $outcome = null, ?string $outcomeAmount = null): Conversation
+    public function handle(Conversation $conversation, User $actor, ?string $reason = null, ?int $expectedVersion = null, bool $completed = false, bool $farewell = true, ?ConversationOutcome $outcome = null, ?string $outcomeAmount = null, ?int $feedbackCount = null): Conversation
     {
         $reason = $reason === null || trim($reason) === '' ? null : trim($reason);
         $outcome = $completed ? $outcome : null;
         // Only an approval carries an amount.
         $outcomeAmount = $outcome === ConversationOutcome::Approved && $outcomeAmount !== null ? number_format((float) $outcomeAmount, 2, '.', '') : null;
 
-        return DB::transaction(function () use ($conversation, $actor, $reason, $expectedVersion, $completed, $farewell, $outcome, $outcomeAmount): Conversation {
+        return DB::transaction(function () use ($conversation, $actor, $reason, $expectedVersion, $completed, $farewell, $outcome, $outcomeAmount, $feedbackCount): Conversation {
             $conversation = $this->lifecycle->lock($conversation);
             // Lock order step 2, before the event's foreign keys lock the user rows.
             $this->lifecycle->lockDepartment($conversation->department_id);
@@ -100,6 +100,8 @@ class CloseConversation
                 'outcome_amount' => $outcomeAmount,
                 'outcome_at' => $outcome === null ? null : now(),
                 'outcome_by_user_id' => $outcome === null ? null : $actor->id,
+                // «¿Tuvo retro?» confirmed on completion (null: counted from the timeline).
+                'feedback_confirmed' => $completed ? $feedbackCount : null,
             ]);
             $this->lifecycle->record($conversation, ConversationEventType::Closed, $actor, [
                 'from_user_id' => $conversation->assigned_user_id,
@@ -112,6 +114,7 @@ class CloseConversation
                     // The result recorded with the completion, as it was then.
                     'outcome' => $outcome?->value,
                     'outcome_amount' => $outcomeAmount,
+                    'feedback' => $completed ? $feedbackCount : null,
                 ], fn (mixed $value): bool => $value !== null)] : []),
             ]);
 

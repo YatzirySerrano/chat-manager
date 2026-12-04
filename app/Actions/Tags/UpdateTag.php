@@ -9,6 +9,7 @@ use App\Models\Tag;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Support\AppColor;
+use App\Support\Branches\BranchResolver;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -63,6 +64,8 @@ class UpdateTag
             } catch (UniqueConstraintViolationException) {
                 throw ValidationException::withMessages(['name' => TagRequest::DUPLICATE_NAME_MESSAGE]);
             }
+
+            BranchResolver::flush();
 
             $this->audit->record(AuditAction::TagUpdated, $tag, ['changes' => $changes], $actor);
 

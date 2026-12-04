@@ -226,7 +226,7 @@ class ControlDeskMetrics
         $variants = $this->fieldValues->variants($reach, 'sucursal', $branch, $this->fieldValuesBase($reach));
         $tagIds = BranchResolver::tagIdsMatching($branch);
         $branchTags = '(SELECT COUNT(*) FROM contact_tag AS branch_ct JOIN tags AS branch_t ON branch_t.id = branch_ct.tag_id'
-            .' WHERE branch_t.is_branch = 1 AND branch_ct.contact_id = conversations.contact_id)';
+            .' WHERE '.BranchResolver::tagsSql('branch_t').' AND branch_ct.contact_id = conversations.contact_id)';
 
         $query->where(function (Builder $query) use ($variants, $tagIds, $branchTags): void {
             if ($tagIds !== []) {

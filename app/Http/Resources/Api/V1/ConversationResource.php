@@ -4,8 +4,11 @@ namespace App\Http\Resources\Api\V1;
 
 use App\Enums\ConversationReadiness;
 use App\Models\Conversation;
+use App\Models\Tag;
+use App\Support\Branches\BranchResolver;
 use App\Support\Features;
 use App\Support\ProtectedAccounts;
+use App\Support\RequestFields\RequestFieldCatalog;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -42,6 +45,13 @@ class ConversationResource extends JsonResource
                 // False while the customer is a provisional contact, not saved into the directory.
                 'is_saved' => $this->contact?->isSaved() ?? false,
             ],
+            // Sucursal of the request: the contact's sucursal etiqueta, the «Sucursal» field without one (BranchResolver).
+            'branch' => $this->whenLoaded('tags', fn (): ?string => BranchResolver::resolve(
+                $this->tags->filter(fn (Tag $tag): bool => BranchResolver::isBranchTag($tag))
+                    ->map(fn (Tag $tag): string => trim((string) $tag->name))->filter()->unique()
+                    ->sort(SORT_NATURAL | SORT_FLAG_CASE)->values()->all(),
+                RequestFieldCatalog::values($this->request_fields)['sucursal'] ?? null,
+            )),
             // A protected account (root role) is presented as the system
             // administration, without its id (an integration token is never
             // the root authority).

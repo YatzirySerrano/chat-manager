@@ -34,7 +34,7 @@ use Illuminate\Support\Str;
  * without the disbursement day field managers append (FilterOptionValue), so
  * «S12 JUEVES» reads «S12».
  *
- * @phpstan-type Row array{folio: string, date: string, date_iso: string, sucursal: string, cliente: string, volante: string, tipo: string, monto: float, producto: string}
+ * @phpstan-type Row array{folio: string, conversation_id: int, url: string, date: string, date_iso: string, sucursal: string, cliente: string, volante: string, tipo: string, monto: float, producto: string}
  * @phpstan-type VolanteGroup array{volante: string, rows: list<Row>, count: int, amount: float}
  * @phpstan-type BranchGroup array{sucursal: string, count: int, amount: float, volantes: list<VolanteGroup>}
  * @phpstan-type Report array{period: array<string, mixed>, tag_exists: bool, rows: list<Row>, branches: list<BranchGroup>, totals: array{count: int, amount: float, volantes: int, sucursales: int}}
@@ -118,7 +118,7 @@ class VolanteCreditsReport
                     $fields = RequestFieldCatalog::values($sub->request_fields);
                     $date = CarbonImmutable::instance($sub->outcome_at ?? $conversation->outcome_at ?? $conversation->completed_at)->setTimezone($timezone);
 
-                    $rows[] = $this->row($conversation->id.'-'.($sub->position + 1), $date, $fields, $volante, (float) ($sub->outcome_amount ?? 0), $contactBranches);
+                    $rows[] = $this->row($conversation->id, $conversation->id.'-'.($sub->position + 1), $date, $fields, $volante, (float) ($sub->outcome_amount ?? 0), $contactBranches);
                 }
 
                 continue;
@@ -131,7 +131,7 @@ class VolanteCreditsReport
             $fields = RequestFieldCatalog::values($conversation->request_fields);
             $date = CarbonImmutable::instance($conversation->outcome_at ?? $conversation->completed_at)->setTimezone($timezone);
 
-            $rows[] = $this->row((string) $conversation->id, $date, $fields, $volante, (float) ($conversation->outcome_amount ?? 0), $contactBranches);
+            $rows[] = $this->row($conversation->id, (string) $conversation->id, $date, $fields, $volante, (float) ($conversation->outcome_amount ?? 0), $contactBranches);
         }
 
         $rows = $this->sort($rows);
@@ -248,12 +248,15 @@ class VolanteCreditsReport
      * @param  list<string>  $branchTags  the contact's sucursal etiquetas
      * @return Row
      */
-    private function row(string $folio, CarbonImmutable $date, array $fields, string $volante, float $monto, array $branchTags): array
+    private function row(int $conversationId, string $folio, CarbonImmutable $date, array $fields, string $volante, float $monto, array $branchTags): array
     {
         $cliente = self::clean($fields['cliente'] ?? null);
 
         return [
             'folio' => $folio,
+            // The conversation the credit was taken from (opens it in Conversaciones).
+            'conversation_id' => $conversationId,
+            'url' => route('conversations.show', $conversationId),
             'date' => $date->format('d/m/Y'),
             'date_iso' => $date->toDateString(),
             'sucursal' => BranchResolver::resolve($branchTags, $fields['sucursal'] ?? null) ?? self::FALLBACK,

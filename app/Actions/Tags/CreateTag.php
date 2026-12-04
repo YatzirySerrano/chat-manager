@@ -9,6 +9,7 @@ use App\Models\Tag;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Support\AppColor;
+use App\Support\Branches\BranchResolver;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -41,6 +42,8 @@ class CreateTag
                 // Another request created a tag with the same name after validation passed.
                 throw ValidationException::withMessages(['name' => TagRequest::DUPLICATE_NAME_MESSAGE]);
             }
+
+            BranchResolver::flush();
 
             $this->audit->record(AuditAction::TagCreated, $tag, [
                 'color' => $tag->color->value,

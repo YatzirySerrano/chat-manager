@@ -141,17 +141,11 @@ class ConversationResource extends JsonResource
             'messages_count' => $this->whenCounted('messages'),
             // Reworks registered on the request (Mesa de Control); present where they were counted (the open conversation).
             'reprocesses' => $this->whenCounted('reprocesses'),
-            // Sucursal of the request: the contact's sucursal etiqueta, the «Sucursal» field without one (BranchResolver).
-            'branch' => $this->whenLoaded('tags', fn (): ?string => BranchResolver::resolve(
-                $this->tags->filter(fn (Tag $tag): bool => (bool) $tag->is_branch)->map(fn (Tag $tag): string => trim($tag->name))->filter()->unique()->sort(SORT_NATURAL | SORT_FLAG_CASE)->values()->all(),
-                RequestFieldCatalog::values($this->request_fields)['sucursal'] ?? null,
-            )),
             'tags' => $this->whenLoaded('tags', fn (): array => $this->tags->map(fn (Tag $tag): array => [
                 'id' => $tag->id,
                 'name' => $tag->name,
                 'color' => $tag->color->value,
                 'is_active' => $tag->is_active,
-                'is_branch' => (bool) $tag->is_branch,
             ])->values()->all()),
             'unread_count' => $this->when($this->resource->getAttribute('unread_count') !== null, fn (): int => (int) $this->resource->getAttribute('unread_count')),
             'last_message' => $this->whenLoaded('lastMessage', fn (): ?array => $this->lastMessagePreview()),

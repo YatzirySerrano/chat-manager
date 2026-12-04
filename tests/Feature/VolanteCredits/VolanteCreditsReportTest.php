@@ -155,3 +155,17 @@ test('a page needs the management permission and renders the report', function (
     expect($props['report']['totals']['count'])->toBe(1)
         ->and($props['report']['tag_exists'])->toBeTrue();
 });
+
+test('with no etiqueta marked as sucursal, any etiqueta but VOLANTE is the sucursal, and each row links its conversation', function () {
+    $miacatlan = Tag::factory()->create(['name' => 'MIACATLAN', 'slug' => 'miacatlan']);
+
+    $conversation = credit('OSCAR IVAN ANGEL NAVARRO', ['cliente' => 'ANGELICA CARDENAS', 'tipo' => 'Nuevo', 'producto' => 'S12'], 3000, ConversationOutcome::Approved->value, $this->tag, $this->moment);
+    $conversation->contact->tags()->syncWithoutDetaching([$miacatlan->id]);
+
+    $service = app(VolanteCreditsReport::class);
+    $report = $service->build($service->period($this->anchor));
+
+    expect($report['rows'][0]['sucursal'])->toBe('MIACATLAN')
+        ->and($report['rows'][0]['conversation_id'])->toBe($conversation->id)
+        ->and($report['rows'][0]['url'])->toBe(route('conversations.show', $conversation->id));
+});

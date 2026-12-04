@@ -288,7 +288,7 @@ todos) **intersectados** con los `department_ids` del token si los tiene, y solo
 | `/control-desk/requests`           | `DetailRow[]` (`url` absoluta a la conversación en Chat Manager) + `meta`                     |
 | `/control-desk/filters`            | `{analysts, departments, branches, products, types, outcomes, periods, timezone}`              |
 
-**Sucursal.** Cada contacto lleva la etiqueta de su sucursal (etiqueta marcada «Es sucursal» en Etiquetas). Esa etiqueta identifica la sucursal en `DetailRow.branch`, en el filtro `branch`, en `/control-desk/filters` (`branches`) y en `branch` de `/conversations`: si el contacto tiene una sola, es esa aunque la solicitud diga otra; si tiene varias, la que nombre la solicitud (o todas, `A / B`); sin etiqueta, el campo «Sucursal» escrito. Siempre en mayúsculas. `/conversations` incluye además `tags[]` con `is_branch`.
+**Sucursal.** Cada contacto lleva la etiqueta de su sucursal (etiqueta marcada «Es sucursal» en Etiquetas). Esa etiqueta identifica la sucursal en `DetailRow.branch`, en el filtro `branch`, en `/control-desk/filters` (`branches`) y en `branch` de `/conversations`: si el contacto tiene una sola, es esa aunque la solicitud diga otra; si tiene varias, la que nombre la solicitud (o todas, `A / B`); sin etiqueta, el campo «Sucursal» escrito. Siempre en mayúsculas.
 
 `/control-desk/requests` acepta además `metric` (`processed` por defecto, `approved`, `rejected`, `cancelled`,
 `without_outcome`, `administrative`, `received`, `final_pending` o `day:YYYY-MM-DD`) y pagina como las conversaciones:

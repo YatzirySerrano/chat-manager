@@ -2,15 +2,21 @@
 
 namespace App\Support\Branches;
 
+use App\Models\Tag;
 use App\Support\RequestFields\FilterOptionValue;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
  * The sucursal of a request. Every contact carries the etiqueta of its
- * sucursal (a tag marked «Es sucursal», see Tag::$is_branch), and that
- * etiqueta is what Mesa de Control, the reports and the API identify the
- * request by:
+ * sucursal, and that etiqueta is what Mesa de Control, the reports and the
+ * API identify the request by.
+ *
+ * Which etiquetas are sucursales: the ones marked «Es sucursal»
+ * (Tag::$is_branch) once any is marked; until then, every etiqueta except
+ * «VOLANTE», so the sucursal shows right away without configuring anything.
  *
  * - one sucursal etiqueta: that one, whatever the request says;
  * - several: the one the request's «Sucursal» field names, or all of them
@@ -21,6 +27,11 @@ use Illuminate\Support\Str;
  */
 final class BranchResolver
 {
+    /** The etiqueta of the field managers: never a sucursal. */
+    public const VOLANTE_SLUG = 'volante';
+
+    private const MODE_CACHE = 'branch-resolver:marked';
+
     /**
      * @param  list<string>  $branchTags  Names of the contact's sucursal etiquetas.
      */
@@ -48,6 +59,50 @@ final class BranchResolver
     }
 
     /**
+     * Whether some etiqueta is marked «Es sucursal» (then only those count).
+     */
+    public static function usesMarkedTags(): bool
+    {
+        return (bool) Cache::remember(self::MODE_CACHE, 60, fn (): bool => DB::table('tags')->where('is_branch', true)->exists());
+    }
+
+    /**
+     * Forget the cached mode (a tag was created, edited or marked).
+     */
+    public static function flush(): void
+    {
+        Cache::forget(self::MODE_CACHE);
+    }
+
+    /**
+     * Whether a tag counts as a sucursal etiqueta.
+     */
+    public static function isBranchTag(Tag $tag): bool
+    {
+        return self::usesMarkedTags() ? (bool) $tag->is_branch : $tag->slug !== self::VOLANTE_SLUG;
+    }
+
+    /**
+     * Restrict a query over `tags` (aliased as `$alias`) to sucursal etiquetas.
+     */
+    public static function constrainTags(Builder $query, string $alias = 'tags'): Builder
+    {
+        return self::usesMarkedTags()
+            ? $query->where($alias.'.is_branch', true)
+            : $query->where($alias.'.slug', '<>', self::VOLANTE_SLUG);
+    }
+
+    /**
+     * The same restriction as raw SQL, for subqueries written by hand.
+     */
+    public static function tagsSql(string $alias): string
+    {
+        return self::usesMarkedTags()
+            ? $alias.'.is_branch = 1'
+            : $alias.".slug <> '".self::VOLANTE_SLUG."'";
+    }
+
+    /**
      * The sucursal etiquetas of each contact, in one query.
      *
      * @param  iterable<int|null>  $contactIds
@@ -70,9 +125,7 @@ final class BranchResolver
         $map = [];
 
         foreach (array_chunk(array_keys($ids), 1000) as $chunk) {
-            DB::table('contact_tag')
-                ->join('tags', 'tags.id', '=', 'contact_tag.tag_id')
-                ->where('tags.is_branch', true)
+            self::constrainTags(DB::table('contact_tag')->join('tags', 'tags.id', '=', 'contact_tag.tag_id'))
                 ->whereIn('contact_tag.contact_id', $chunk)
                 ->get(['contact_tag.contact_id', 'tags.name'])
                 ->each(function (object $row) use (&$map): void {
@@ -94,13 +147,15 @@ final class BranchResolver
     }
 
     /**
-     * Names of every sucursal etiqueta, for the filter options.
+     * Names of the sucursal etiquetas in use, for the filter options.
      *
      * @return list<string>
      */
     public static function allTags(): array
     {
-        return DB::table('tags')->where('is_branch', true)->orderBy('name')->pluck('name')
+        return self::constrainTags(DB::table('tags'))
+            ->whereExists(fn (Builder $used) => $used->selectRaw('1')->from('contact_tag')->whereColumn('contact_tag.tag_id', 'tags.id'))
+            ->orderBy('name')->pluck('name')
             ->map(fn ($name): string => trim((string) $name))->filter()->values()->all();
     }
 
@@ -118,7 +173,7 @@ final class BranchResolver
             return [];
         }
 
-        return DB::table('tags')->where('is_branch', true)->get(['id', 'name'])
+        return self::constrainTags(DB::table('tags'))->get(['id', 'name'])
             ->filter(fn (object $tag): bool => FilterOptionValue::key((string) $tag->name) === $wanted)
             ->map(fn (object $tag): int => (int) $tag->id)->values()->all();
     }

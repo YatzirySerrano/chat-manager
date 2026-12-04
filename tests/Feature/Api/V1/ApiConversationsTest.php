@@ -106,7 +106,7 @@ test('a conversation shows its attention data without contact details', function
         ->assertJsonPath('data.category', null)
         ->assertJsonPath('data.readiness', 'ready');
 
-    expect(array_keys($response->json('data')))->toBe(['id', 'status', 'status_label', 'connection', 'department', 'contact', 'assigned_agent', 'category', 'readiness', 'queued_at', 'last_message_at', 'created_at', 'updated_at', 'closed_at']);
+    expect(array_keys($response->json('data')))->toBe(['id', 'status', 'status_label', 'connection', 'department', 'contact', 'branch', 'assigned_agent', 'category', 'readiness', 'queued_at', 'last_message_at', 'created_at', 'updated_at', 'closed_at']);
 
     foreach (['laura@example.com', '5512345678', 'Nota interna', $agent->email] as $private) {
         expect($response->getContent())->not->toContain($private);

@@ -67,7 +67,7 @@ class ConversationController extends Controller
         'contact:id,name,saved_at',
         'assignee:id,name',
         // The contact's etiquetas: the sucursal one names the request's `branch`.
-        'tags:id,name,color,is_active,is_branch',
+        'tags:tags.id,tags.name,tags.slug,tags.is_branch',
     ];
 
     /**

@@ -2798,6 +2798,7 @@
                     "connection",
                     "department",
                     "contact",
+                    "branch",
                     "assigned_agent",
                     "category",
                     "readiness",
@@ -2859,6 +2860,10 @@
                                 "description": "False while the customer is a provisional contact (wrote in, but nobody saved it into the contacts directory)."
                             }
                         }
+                    },
+                    "branch": {
+                        "type": ["string", "null"],
+                        "description": "Sucursal de la solicitud, en mayúsculas: la etiqueta de sucursal del contacto (p. ej. MIACATLAN); sin ella, el campo «Sucursal» escrito en la solicitud; null si no hay ninguna."
                     },
                     "assigned_agent": {
                         "type": ["object", "null"],

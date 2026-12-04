@@ -3,6 +3,7 @@ import { Link } from '@inertiajs/vue3';
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import type { ControlDeskAnalystRow, ControlDeskMetric } from '@/types';
+import { useDrill } from './drill';
 import { count, decimal, percentFixed, reasonLabel } from './format';
 
 function complianceClass(value: number | null): string {
@@ -75,7 +76,7 @@ const allColumns: {
         label: 'SLA',
         hint: 'Cierres dentro del SLA',
     },
-    { key: 'fpy', label: 'FPY', hint: 'Correctas a la primera' },
+    { key: 'fpy', label: 'FPY', hint: 'Calidad a la primera (sin retro)' },
 ];
 
 const columns = computed(() =>
@@ -149,6 +150,8 @@ function metric(
         ? percentFixed(value.value, 1)
         : decimal(value.value);
 }
+
+const drill = useDrill();
 </script>
 
 <template>
@@ -267,6 +270,20 @@ function metric(
                         class="rounded-r-md bg-card px-2.5 py-1.5 pr-3 text-right tabular-nums"
                     >
                         {{ metric(row.fpy, 'percent') }}
+                        <button
+                            v-if="drill && row.with_feedback > 0"
+                            type="button"
+                            class="block w-full text-right text-[0.6875rem] font-semibold text-desk-amber-ink underline decoration-dotted underline-offset-2 outline-none hover:decoration-solid focus-visible:ring-2 focus-visible:ring-ring"
+                            :title="`Ver las solicitudes con retro de ${row.name}`"
+                            data-analyst-feedback
+                            @click="
+                                drill('feedback', `Con retro · ${row.name}`, {
+                                    analyst: row.id,
+                                })
+                            "
+                        >
+                            {{ count(row.with_feedback) }} con retro
+                        </button>
                     </td>
                 </tr>
                 <tr v-if="rows.length === 0">

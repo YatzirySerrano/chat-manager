@@ -429,6 +429,12 @@ function stamp(value: string | null): string {
                             <p class="mt-1 truncate text-sm">
                                 {{ row.client ?? 'Sin cliente' }}
                             </p>
+                            <p
+                                v-if="row.manager"
+                                class="truncate text-xs text-muted-foreground"
+                            >
+                                Gestor: {{ row.manager }}
+                            </p>
                             <dl
                                 class="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs"
                             >

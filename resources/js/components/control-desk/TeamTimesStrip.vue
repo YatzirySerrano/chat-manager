@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { Clock4 } from '@lucide/vue';
+import { Clock4, ExternalLink } from '@lucide/vue';
 import { computed } from 'vue';
 import type { ControlDeskQuality, ControlDeskTimes } from '@/types';
 import { accentChip } from './accents';
-import { metricText, percentFixed } from './format';
+import { useDrill } from './drill';
+import { count, metricText, percentFixed } from './format';
 import InfoTip from './InfoTip.vue';
 
 /**
@@ -51,6 +52,29 @@ const chips = computed(() => [
         missing: props.quality.feedback_pct.value === null,
     },
 ]);
+
+const drill = useDrill();
+
+/*
+ * Retroalimentación as links: each opens the requests behind it (folio with
+ * its link to the conversation, cliente and gestor).
+ */
+const feedbackLinks = computed(() => [
+    {
+        key: 'first_pass' as const,
+        label: 'A la primera',
+        title: 'FPY · Calidad a la primera',
+        count: props.quality.first_pass,
+    },
+    ...props.quality.feedback_distribution
+        .filter((bucket) => bucket.key !== 'first_pass')
+        .map((bucket) => ({
+            key: bucket.key,
+            label: bucket.label.replace(/^Con /, ''),
+            title: `Solicitudes ${bucket.label.toLowerCase()}`,
+            count: bucket.count,
+        })),
+]);
 </script>
 
 <template>
@@ -92,5 +116,45 @@ const chips = computed(() => [
                 </dd>
             </div>
         </dl>
+    </section>
+    <section
+        class="flex flex-wrap items-center gap-2 rounded-xl border bg-card px-4 py-2.5"
+        aria-label="Retroalimentación: ver las solicitudes"
+        data-team-feedback
+    >
+        <h2 class="mr-1 text-sm font-semibold">Retroalimentación</h2>
+        <span class="mr-2 text-xs text-muted-foreground"
+            >Clic para ver folio, cliente y gestor</span
+        >
+        <button
+            v-for="link in feedbackLinks"
+            :key="link.key"
+            type="button"
+            class="inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold transition outline-none hover:border-[#1E6672]/50 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-45"
+            :class="
+                link.key === 'first_pass'
+                    ? 'text-success'
+                    : 'text-desk-amber-ink'
+            "
+            :disabled="drill === null || link.count === 0"
+            :data-feedback-link="link.key"
+            @click="drill?.(link.key, link.title)"
+        >
+            <span class="tabular-nums">{{ count(link.count) }}</span>
+            <span class="font-medium text-foreground">{{ link.label }}</span>
+            <ExternalLink
+                class="size-3 text-muted-foreground"
+                aria-hidden="true"
+            />
+        </button>
+        <button
+            type="button"
+            class="ml-auto inline-flex h-8 items-center gap-1.5 rounded-full bg-[#1E6672] px-3.5 text-sm font-semibold text-white outline-none hover:bg-[#1E6672]/90 focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-45"
+            :disabled="drill === null || quality.with_feedback === 0"
+            data-feedback-link="feedback"
+            @click="drill?.('feedback', 'Solicitudes con retro')"
+        >
+            Ver todas con retro ({{ count(quality.with_feedback) }})
+        </button>
     </section>
 </template>

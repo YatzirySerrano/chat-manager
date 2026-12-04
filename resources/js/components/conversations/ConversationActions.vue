@@ -441,7 +441,6 @@ function openCompleted(farewell = true): void {
 function confirmCompleted(payload: {
     outcome: string | null;
     outcome_amount: string | null;
-    feedback_count?: number;
 }): void {
     operate(
         close.url(id.value),

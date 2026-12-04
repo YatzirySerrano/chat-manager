@@ -8,7 +8,6 @@ use App\Http\Requests\Conversations\CloseConversationRequest;
 use App\Models\Conversation;
 use App\Models\User;
 use App\Policies\ConversationPolicy;
-use App\Services\ControlDesk\RequestFeedback;
 use App\Services\Conversations\ConversationLifecycle;
 use App\Services\Conversations\RequestOutcomeSuggestions;
 use App\Support\OutcomeText;
@@ -42,11 +41,6 @@ class ConversationOutcomeController extends ConversationOperationController
         return response()->json([
             'suggestion' => $suggestions->for($conversation),
             'options' => ConversationOutcome::options(),
-            // «¿Tuvo retro?»: counted from the timeline, and what was confirmed before (if reopened).
-            'feedback' => [
-                'automatic' => RequestFeedback::automatic($conversation),
-                'confirmed' => $conversation->feedback_confirmed,
-            ],
         ]);
     }
 

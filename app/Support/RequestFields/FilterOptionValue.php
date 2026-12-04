@@ -100,6 +100,13 @@ final class FilterOptionValue
             return '';
         }
 
+        // The disbursement date typed after it: «S12. 07-12-2026» => «S12».
+        $clean = self::clean((string) preg_replace('/[\s.,]*\d{1,2}[-\/]\d{1,2}[-\/]\d{2,4}$/u', '', $clean));
+
+        if ($clean === '') {
+            return '';
+        }
+
         $words = explode(' ', $clean);
 
         while (count($words) > 1 && in_array(Str::ascii(mb_strtolower(end($words))), self::WEEKDAYS, true)) {

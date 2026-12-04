@@ -147,7 +147,8 @@ const hasGoals = computed(() => props.board.goal.goal > 0);
                 "
             >
                 <ParetoSection
-                    class="order-3 lg:col-span-2 xl:order-none xl:col-span-1"
+                    class="lg:col-span-2 xl:col-span-1"
+                    :class="{ 'order-3 xl:order-none': hasGoals }"
                     :pareto="board.pareto"
                     :png-url="paretoDownload('png')"
                     :pdf-url="paretoDownload('pdf')"
@@ -166,7 +167,11 @@ const hasGoals = computed(() => props.board.goal.goal > 0);
                     />
                 </DeskCard>
                 <DeskCard
-                    class="order-2 xl:order-none"
+                    :class="
+                        hasGoals
+                            ? 'order-2 xl:order-none'
+                            : 'lg:col-span-2 xl:col-span-1'
+                    "
                     title="Capacidad y control"
                     :icon="UsersRound"
                     hint="Analistas en meta (con cumplimiento de 100 % o más, sobre las que tienen meta válida), demanda, pendientes, vencidas, Takt Time y horas disponibles del equipo."

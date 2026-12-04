@@ -39,10 +39,13 @@ type SortKey =
     | 'sla_closures'
     | 'fpy';
 
-const sortKey = ref<SortKey>('compliance');
+/** Without goals in the period, «Meta» and «Cumpl.» would only say «—». */
+const hasGoals = computed(() => props.team.goal > 0);
+
+const sortKey = ref<SortKey>(props.team.goal > 0 ? 'compliance' : 'processed');
 const descending = ref(true);
 
-const columns: {
+const allColumns: {
     key: Exclude<SortKey, 'name'>;
     label: string;
     hint: string;
@@ -74,6 +77,13 @@ const columns: {
     },
     { key: 'fpy', label: 'FPY', hint: 'Correctas a la primera' },
 ];
+
+const columns = computed(() =>
+    allColumns.filter(
+        (column) =>
+            hasGoals.value || (column.key !== 'goal' && column.key !== 'compliance'),
+    ),
+);
 
 function sortValue(
     row: ControlDeskAnalystRow,
@@ -235,11 +245,13 @@ function metric(
                         {{ count(row.processed) }}
                     </td>
                     <td
+                        v-if="hasGoals"
                         class="bg-card px-2.5 py-1.5 text-right text-muted-foreground tabular-nums"
                     >
                         {{ row.goal > 0 ? count(row.goal) : '—' }}
                     </td>
                     <td
+                        v-if="hasGoals"
                         class="bg-card px-2.5 py-1.5 text-right font-bold tabular-nums"
                         :class="complianceClass(row.compliance.value)"
                     >
@@ -259,7 +271,7 @@ function metric(
                 </tr>
                 <tr v-if="rows.length === 0">
                     <td
-                        colspan="7"
+                        :colspan="hasGoals ? 7 : 5"
                         class="px-3 py-5 text-sm text-muted-foreground"
                     >
                         Sin analistas con actividad o meta en este periodo.
@@ -280,11 +292,13 @@ function metric(
                         {{ count(team.processed) }}
                     </td>
                     <td
+                        v-if="hasGoals"
                         class="bg-desk-total px-2.5 py-2 text-right tabular-nums"
                     >
                         {{ team.goal > 0 ? count(team.goal) : '—' }}
                     </td>
                     <td
+                        v-if="hasGoals"
                         class="bg-desk-total px-2.5 py-2 text-right tabular-nums"
                         :class="complianceClass(team.compliance.value)"
                     >

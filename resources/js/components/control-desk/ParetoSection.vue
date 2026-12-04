@@ -52,11 +52,8 @@ const description = computed(() =>
         : `Pareto de ${count(props.pareto.total)} solicitudes procesadas entre ${count(props.pareto.items.length)} ${noun(props.pareto.items.length)}. ${props.pareto.reading}`,
 );
 
-const hint = computed(() => {
-    const zero = props.pareto.reconciliation.zero_count;
-
-    return `Qué parte de las analistas concentra el 80 % de las solicitudes procesadas. Es una lectura de concentración, no un ranking de productividad.${zero > 0 ? ` ${count(zero)} ${noun(zero)} sin procesadas no ${zero === 1 ? 'aparece' : 'aparecen'} en la gráfica.` : ''}`;
-});
+const hint =
+    'Qué parte de las analistas concentra el 80 % de las solicitudes procesadas. Las que no procesaron aparecen al final, en ceros. Es una lectura de concentración, no un ranking de productividad.';
 
 const showTable = ref(false);
 

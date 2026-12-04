@@ -173,7 +173,35 @@ class ControlDeskMetrics
      */
     private function paretoOf(array $rows): array
     {
-        return ParetoCalculator::calculate(array_map(fn (array $row): array => ['key' => (string) $row['id'], 'label' => (string) $row['name'], 'value' => (int) $row['processed']], $rows));
+        $pareto = ParetoCalculator::calculate(array_map(fn (array $row): array => ['key' => (string) $row['id'], 'label' => (string) $row['name'], 'value' => (int) $row['processed']], $rows));
+
+        // Every analyst shows in the chart: those without processed requests
+        // go last, in zeros, as part of the rest.
+        $idle = array_values(array_filter($rows, fn (array $row): bool => (int) $row['processed'] === 0));
+        if ($idle === []) {
+            return $pareto;
+        }
+
+        usort($idle, fn (array $a, array $b): int => strnatcasecmp((string) $a['name'], (string) $b['name']));
+        $position = count($pareto['items']);
+        $cumulative = $pareto['no_base'] ? 0.0 : 100.0;
+        foreach ($idle as $row) {
+            $pareto['items'][] = [
+                'key' => (string) $row['id'],
+                'label' => (string) $row['name'],
+                'value' => 0,
+                'share' => 0.0,
+                'cumulative' => $cumulative,
+                'in_group' => false,
+                'position' => ++$position,
+            ];
+        }
+
+        $pareto['rest']['count'] += count($idle);
+        $pareto['group']['categories_pct'] = $pareto['group']['count'] / $position * 100;
+        $pareto['rest']['categories_pct'] = $pareto['rest']['count'] / $position * 100;
+
+        return $pareto;
     }
 
     /**

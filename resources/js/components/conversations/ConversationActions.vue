@@ -58,14 +58,15 @@ import {
     destroy as undoNotRequestRoute,
     store as markNotRequestRoute,
 } from '@/routes/conversations/not-request';
+import type { CompleteRequestPayload } from '@/components/conversations/requestFields';
 import type { ConversationSummary, TransferOptions } from '@/types';
 
 // Loaded the first time it is shown: it is not needed to paint the page.
 const ConversationRouteDialog = defineAsyncComponent(
     () => import('@/components/conversations/ConversationRouteDialog.vue'),
 );
-const CompleteRequestDialog = defineAsyncComponent(
-    () => import('@/components/conversations/CompleteRequestDialog.vue'),
+const CompleteRequestPanel = defineAsyncComponent(
+    () => import('@/components/conversations/CompleteRequestPanel.vue'),
 );
 
 /**
@@ -111,7 +112,11 @@ function closeDialogsForConflict(message: string): void {
  */
 const queueException = ref<{ rule: string } | null>(null);
 
-function showFirstError(bag: Record<string, string>): void {
+/**
+ * `quiet`: the form that sent it shows every error under its field
+ * (CompleteRequestPanel), so no toast repeats the first one.
+ */
+function showFirstError(bag: Record<string, string>, quiet = false): void {
     const conflict = conversationConflictFromErrors(bag);
     const queueConflict = queueConflictFromErrors(bag);
 
@@ -131,7 +136,7 @@ function showFirstError(bag: Record<string, string>): void {
     errors.value = withoutConflictCode(bag);
     const message = Object.values(errors.value)[0];
 
-    if (message) {
+    if (message && !quiet) {
         toast.error(message);
     }
 }
@@ -140,6 +145,7 @@ function operate(
     url: string,
     data: Record<string, unknown> = {},
     onSuccess?: () => void,
+    options: { quietErrors?: boolean } = {},
 ): void {
     router.post(
         url,
@@ -152,7 +158,7 @@ function operate(
                 errors.value = {};
             },
             onSuccess: () => onSuccess?.(),
-            onError: showFirstError,
+            onError: (bag) => showFirstError(bag, options.quietErrors),
             onFinish: () => (processing.value = false),
         },
     );
@@ -221,6 +227,21 @@ function confirmReason(reason: string, completed = false): void {
     const operation = reasonDialog.value;
 
     if (operation === null) {
+        return;
+    }
+
+    /*
+     * Closing «as completed» in Mesa de Control goes through the mandatory
+     * completion form, never a plain close the server would refuse.
+     */
+    if (
+        operation === 'close' &&
+        completed &&
+        props.conversation.request_form !== false
+    ) {
+        reasonDialog.value = null;
+        openCompleted(true);
+
         return;
     }
 
@@ -423,30 +444,31 @@ const completeAsButton = computed(
 );
 
 /**
- * No comment to write: the dialog only asks for the credit result
- * («Crédito aprobado» with its amount, «Rechazada», or none), already
- * pre-selected from the conversation, and Enter completes it. The request
- * is done and leaves the list. With a farewell configured on the
- * connection, «Sin despedida» skips it.
+ * One floating form completes the request (CompleteRequestPanel): whether
+ * it was more than one, the request data, the credit result and whether it
+ * was reworked. It does not cover the chat, so the analyst checks the data
+ * against the field manager's messages. With a farewell configured on the
+ * connection, «Sin despedida» skips it. The request is done and leaves the
+ * list; the server's objections come back under each field.
  */
 const completeDialogOpen = ref(false);
+/* Loaded the first time it is opened (it is not needed to paint the page). */
+const completeDialogMounted = ref(false);
 const completeFarewell = ref(true);
 
 function openCompleted(farewell = true): void {
     errors.value = {};
     completeFarewell.value = farewell;
+    completeDialogMounted.value = true;
     completeDialogOpen.value = true;
 }
 
-function confirmCompleted(payload: {
-    outcome: string | null;
-    outcome_amount: string | null;
-    feedback_count?: number;
-}): void {
+function confirmCompleted(payload: CompleteRequestPayload): void {
     operate(
         close.url(id.value),
         { completed: true, farewell: completeFarewell.value, ...payload },
         () => (completeDialogOpen.value = false),
+        { quietErrors: true },
     );
 }
 
@@ -492,7 +514,11 @@ function markNotRequest(): void {
 
 /* «Solicitud completada» found no request (no client nor product): «No es solicitud» instead. */
 function markNotRequestFromComplete(): void {
-    operate(markNotRequestRoute.url(id.value), {}, () => (completeDialogOpen.value = false));
+    operate(
+        markNotRequestRoute.url(id.value),
+        {},
+        () => (completeDialogOpen.value = false),
+    );
 }
 
 function undoNotRequest(): void {
@@ -504,7 +530,7 @@ function undoNotRequest(): void {
             processing.value = true;
             errors.value = {};
         },
-        onError: showFirstError,
+        onError: (bag) => showFirstError(bag),
         onFinish: () => (processing.value = false),
     });
 }
@@ -810,25 +836,16 @@ const secondary = computed<Action[]>(() => {
             @confirm="confirmReason"
         />
 
-        <CompleteRequestDialog
-            v-if="can.close"
+        <CompleteRequestPanel
+            v-if="can.close && completeDialogMounted"
             v-model:open="completeDialogOpen"
-            mode="complete"
-            :conversation-id="conversation.id"
+            :conversation="conversation"
             :farewell="
                 completeFarewell && Boolean(conversation.connection.farewell)
             "
-            :authorized-amount="
-                conversation.request_fields?.find(
-                    (field) => field.key === 'monto_autorizado',
-                )?.value ?? null
-            "
-            :missing="conversation.request_missing ?? []"
             :can-mark-not-request="Boolean(can.mark_not_request)"
             :processing="processing"
-            :error="
-                errors.outcome_amount ?? errors.outcome ?? errors.conversation
-            "
+            :errors="errors"
             @confirm="confirmCompleted"
             @not-request="markNotRequestFromComplete"
         />

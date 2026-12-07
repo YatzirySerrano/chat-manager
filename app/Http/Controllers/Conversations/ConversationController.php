@@ -187,6 +187,8 @@ class ConversationController extends Controller
         // Read once per request: the filter options and the details panel
         // share them (one Connection query, one Tag catalog query).
         $connections = $this->memoize(fn (): Collection => Connection::query()->visibleTo($actor)->hidingDeletedFrom($actor)->orderBy('name')->get(['id', 'name', 'display_phone_number', 'channel']));
+        // «Sin leer» and «Esperando respuesta» counters, in one query.
+        $quickCounts = $this->memoize(fn (): array => $inbox->quickCounts($actor, $filters));
         $tagCatalog = $this->memoize(fn (): array => $this->tagOptions(Tag::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'color', 'is_active'])));
 
         // Resolved once and only when a selection prop is requested, so list
@@ -249,11 +251,12 @@ class ConversationController extends Controller
             // Conversations with messages unread for the viewer in the current
             // view, filters and status (never closed ones): what the "Unread"
             // filter would list.
-            'unreadCount' => fn (): int => $inbox->handle($actor, [...$filters, 'unread' => true])->reorder()->count(),
+            'unreadCount' => fn (): int => $quickCounts()['unread'],
             // Conversations where the customer wrote last and nobody answered
             // yet, in the same view, filters and status: what the «Esperando
-            // respuesta» filter would list.
-            'awaitingCount' => fn (): int => $inbox->handle($actor, [...$filters, 'awaiting' => true])->reorder()->count(),
+            // respuesta» filter would list. Both counters come from one
+            // aggregate query (quickCounts()), read once per request.
+            'awaitingCount' => fn (): int => $quickCounts()['awaiting'],
             // The control of pending conversations for whoever may accept
             // (PendingAttention): why "Aceptar" is disabled and when the state
             // changes by itself. Reloaded with the list after every signal.

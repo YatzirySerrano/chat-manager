@@ -149,7 +149,7 @@ test('it is outside the metrics, the dashboard and the service level', function 
     expect(ConversationMetric::query()->where('conversation_id', $thanks->id)->exists())->toBeTrue();
 
     markNotRequest($this->agent, $thanks)->assertSessionHasNoErrors();
-    $this->actingAs($this->agent)->post(route('conversations.close', $request), ['version' => $request->refresh()->version, 'completed' => true])->assertSessionHasNoErrors();
+    $this->actingAs($this->agent)->post(route('conversations.close', $request), ['version' => $request->refresh()->version, ...completionForm()])->assertSessionHasNoErrors();
 
     $filters = AnalyticsFilters::from(['period' => '7d'], $admin, app(AnalyticsScope::class), 'America/Mexico_City');
 

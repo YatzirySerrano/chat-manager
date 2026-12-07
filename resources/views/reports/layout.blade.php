@@ -13,7 +13,7 @@
             @include('reports.partials.logo')
             <div>
                 <div class="brand-name">{{ $context->platformName }}</div>
-                <div class="brand-tagline">Centro de atención · Reporte institucional</div>
+                <div class="brand-tagline">Sistema de mensajes Mr Lana · Reporte institucional</div>
             </div>
         </div>
         <div class="masthead-meta">

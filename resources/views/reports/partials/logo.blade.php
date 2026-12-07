@@ -1,10 +1,19 @@
 {{--
-    Institutional mark. There is no configurable logo yet: when one exists,
-    pass it as $logo (a data: URI, never a remote URL, so rendering stays
-    offline) and it replaces the default MessagesSquare mark.
+    Institutional mark: the Mr Lana logo (public/images/brand/mr-lana-logo.png)
+    embedded as a data: URI, because reports load nothing from the network
+    (their CSP only allows data: images). A $logo passed in (also a data: URI)
+    takes precedence; if the file is missing, the default MessagesSquare mark.
 --}}
-@if (filled($logo ?? null))
-    <img class="brand-logo" src="{{ $logo }}" alt="">
+@php
+    if (blank($logo ?? null)) {
+        $brandLogoPath = public_path('images/brand/mr-lana-logo.png');
+        $logo = is_file($brandLogoPath)
+            ? 'data:image/png;base64,'.base64_encode((string) file_get_contents($brandLogoPath))
+            : null;
+    }
+@endphp
+@if (filled($logo))
+    <img class="brand-logo" src="{{ $logo }}" alt="Mr Lana">
 @else
     <span class="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

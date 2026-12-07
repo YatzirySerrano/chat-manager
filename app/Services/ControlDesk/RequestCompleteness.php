@@ -21,6 +21,18 @@ class RequestCompleteness
     public function __construct(private ControlDeskMetrics $metrics) {}
 
     /**
+     * Whether the conversation belongs to Mesa de Control (its department is
+     * in control_desk.department_ids; empty = all): its completion must carry
+     * the request data, the result and «¿Fue reproceso?» (the completion form).
+     */
+    public function applies(Conversation $conversation): bool
+    {
+        $departments = $this->metrics->departmentIds();
+
+        return $departments === [] || in_array((int) $conversation->department_id, $departments, true);
+    }
+
+    /**
      * Labels of the basic data missing to complete it as a request (empty:
      * it may be completed).
      *
@@ -28,9 +40,7 @@ class RequestCompleteness
      */
     public function missing(Conversation $conversation): array
     {
-        $departments = $this->metrics->departmentIds();
-
-        if ($departments !== [] && ! in_array((int) $conversation->department_id, $departments, true)) {
+        if (! $this->applies($conversation)) {
             return [];
         }
 

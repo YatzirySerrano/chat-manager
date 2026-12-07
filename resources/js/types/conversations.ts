@@ -201,6 +201,12 @@ export type ConversationSummary = {
     request_fields?: ConversationRequestField[];
     /** Basic data missing to complete it as a request («Cliente», «Producto»); empty when it may be completed. */
     request_missing?: string[];
+    /**
+     * Completing asks for the request data (Cliente, Sucursal, Producto,
+     * Monto solicitado) and whether it was reworked: Mesa de Control
+     * departments. False elsewhere: only the optional credit result.
+     */
+    request_form?: boolean;
     readiness?: {
         value: ConversationReadinessValue;
         label: string;

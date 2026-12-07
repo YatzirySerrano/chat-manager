@@ -492,7 +492,7 @@ function submit(): void {
                             title="Datos de la solicitud"
                             :help="{
                                 description:
-                                    'Los datos que el analista tomó del mensaje del gestor con «Tomar datos de la solicitud» (Cliente, Producto, Monto solicitado…).',
+                                    'Los datos de la solicitud que se toman del mensaje del gestor y se confirman al completarla (Cliente, Producto, Monto solicitado…).',
                                 howTo: 'Inserta la variable donde quieras el dato. También basta con dejar una línea «Etiqueta:» vacía, por ejemplo «Producto:» o «Monto solicitado: $»: al insertar la respuesta en una conversación se completa con el dato del mismo nombre.',
                                 example: 'Producto: {solicitud.producto}',
                                 warning:

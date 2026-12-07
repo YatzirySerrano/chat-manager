@@ -41,7 +41,7 @@ const help: ModuleHelp = {
         {
             name: 'Datos de la solicitud',
             description:
-                'Variables como {solicitud.cliente}, {solicitud.producto} o {solicitud.monto_solicitado} toman los datos guardados en la conversación con «Tomar datos de la solicitud». {solicitud.monto_autorizado}, {solicitud.desembolso} y {solicitud.cantidad_a_pagar} toman la «Resolución» de «Detalles». Además, una línea «Etiqueta:» vacía (por ejemplo «Producto:», «Monto autorizado: $» o «Desembolso: $») se completa con el dato del mismo nombre, aunque la etiqueta tenga faltas o no lleve acentos; en una autorización, «Monto: $» es el monto autorizado. Si no hay dato, la línea queda igual.',
+                'Variables como {solicitud.cliente}, {solicitud.producto} o {solicitud.monto_solicitado} toman los datos de la solicitud guardados en la conversación (se leen solos del mensaje del gestor y se confirman al completarla). {solicitud.monto_autorizado}, {solicitud.desembolso} y {solicitud.cantidad_a_pagar} toman la «Resolución» de «Detalles». Además, una línea «Etiqueta:» vacía (por ejemplo «Producto:», «Monto autorizado: $» o «Desembolso: $») se completa con el dato del mismo nombre, aunque la etiqueta tenga faltas o no lleve acentos; en una autorización, «Monto: $» es el monto autorizado. Si no hay dato, la línea queda igual.',
         },
         {
             name: 'Disponibilidad',

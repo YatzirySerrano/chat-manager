@@ -100,7 +100,7 @@ defineProps<{ platform: string }>();
         </div>
 
         <p class="relative text-sm text-muted-foreground">
-            {{ platform }}, centro de atención
+            {{ platform }} · Mr Lana
         </p>
     </aside>
 </template>

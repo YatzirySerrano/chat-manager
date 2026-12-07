@@ -18,6 +18,8 @@ use App\Support\OutcomeText;
 */
 
 beforeEach(function () {
+    // Outside Mesa de Control: the result and the request data stay optional (CloseConversationRequest).
+    outsideControlDesk();
     $this->department = Department::factory()->create();
     $this->agent = User::factory()->agent()->inDepartments($this->department)->create();
     $this->conversation = Conversation::factory()->inDepartment($this->department)->assignedTo($this->agent)->create();

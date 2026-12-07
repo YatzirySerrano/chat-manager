@@ -56,19 +56,32 @@ class CloseConversation
      * previous result: a plain close has none, a completion has the new one.
      * The authorized amount is also kept as «Monto autorizado» in the
      * request data (RequestResolutionCapture), so both always agree.
+     *
+     * `$requestFields` (key => value: «cliente», «sucursal», «producto»...):
+     * the request data of the completion form, merged into «Datos de la
+     * solicitud» (a value replaces the stored one of its key, the rest are
+     * kept), and `$requestFieldsIfMissing` only fill the empty ones. Both are
+     * written under the same lock and transaction as the close, before the
+     * completeness check: a refused close saves nothing.
+     *
+     * @param  array<string, string>  $requestFields
+     * @param  array<string, string>  $requestFieldsIfMissing
      */
-    public function handle(Conversation $conversation, User $actor, ?string $reason = null, ?int $expectedVersion = null, bool $completed = false, bool $farewell = true, ?ConversationOutcome $outcome = null, ?string $outcomeAmount = null, ?int $feedbackCount = null): Conversation
+    public function handle(Conversation $conversation, User $actor, ?string $reason = null, ?int $expectedVersion = null, bool $completed = false, bool $farewell = true, ?ConversationOutcome $outcome = null, ?string $outcomeAmount = null, ?int $feedbackCount = null, array $requestFields = [], array $requestFieldsIfMissing = []): Conversation
     {
         $reason = $reason === null || trim($reason) === '' ? null : trim($reason);
         $outcome = $completed ? $outcome : null;
         // Only an approval carries an amount.
         $outcomeAmount = $outcome === ConversationOutcome::Approved && $outcomeAmount !== null ? number_format((float) $outcomeAmount, 2, '.', '') : null;
 
-        return DB::transaction(function () use ($conversation, $actor, $reason, $expectedVersion, $completed, $farewell, $outcome, $outcomeAmount, $feedbackCount): Conversation {
+        return DB::transaction(function () use ($conversation, $actor, $reason, $expectedVersion, $completed, $farewell, $outcome, $outcomeAmount, $feedbackCount, $requestFields, $requestFieldsIfMissing): Conversation {
             $conversation = $this->lifecycle->lock($conversation);
             // Lock order step 2, before the event's foreign keys lock the user rows.
             $this->lifecycle->lockDepartment($conversation->department_id);
             $actor = $this->lifecycle->authorize($actor, 'close', $conversation, $expectedVersion);
+
+            // The request data of the completion form, before it is checked.
+            $this->resolution->merge($conversation, self::filled($requestFields), self::filled($requestFieldsIfMissing), null, $actor, 'completion');
 
             // Without the basics (client and product) it is not a request: «No es solicitud».
             if ($completed && ($missing = $this->completeness->missing($conversation)) !== []) {
@@ -141,6 +154,27 @@ class CloseConversation
 
             return $conversation;
         });
+    }
+
+    /**
+     * The values worth writing (an empty one is ignored), trimmed.
+     *
+     * @param  array<string, string>  $fields
+     * @return array<string, string>
+     */
+    private static function filled(array $fields): array
+    {
+        $filled = [];
+
+        foreach ($fields as $key => $value) {
+            $value = trim((string) preg_replace('/\s+/u', ' ', $value));
+
+            if ($value !== '') {
+                $filled[$key] = $value;
+            }
+        }
+
+        return $filled;
     }
 
     /**

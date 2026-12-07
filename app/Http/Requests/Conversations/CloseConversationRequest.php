@@ -3,27 +3,130 @@
 namespace App\Http\Requests\Conversations;
 
 use App\Enums\ConversationOutcome;
+use App\Enums\ConversationStatus;
+use App\Models\Conversation;
+use App\Services\ControlDesk\RequestCompleteness;
+use App\Services\Conversations\ConversationLifecycle;
+use App\Support\RequestOutcomeEvidence;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
 
 /**
  * Closing a conversation, usually as «Solicitud completada». On top of the
- * common input it may carry the credit result (optional: clients that do
- * not send it keep completing exactly as before).
+ * common input it may carry the credit result, «¿Fue reproceso?» and the
+ * request data (Cliente, Sucursal, Producto, Tipo, Monto solicitado).
+ *
+ * In Mesa de Control (RequestCompleteness::applies()) completing an open
+ * conversation is the completion form: the request data, the result (with
+ * the authorized amount of an approval) and «¿Fue reproceso?» are all
+ * mandatory. Anywhere else, or on a plain close, they stay optional and
+ * clients that do not send them keep closing exactly as before.
  */
 class CloseConversationRequest extends ConversationOperationRequest
 {
+    /** Amounts without separators, up to two decimals: «3000» or «3000.50». */
+    public const AMOUNT_REGEX = '/^\d{1,10}(\.\d{1,2})?$/';
+
+    /** The request data the completion form carries, in the order of a request. */
+    public const FORM_FIELDS = ['cliente', 'grupo', 'sucursal', 'producto', 'tipo', 'monto_solicitado'];
+
+    /**
+     * Visibility first (404), then, when the completion form is mandatory,
+     * the permission to close (403): a refusal never turns into the form's
+     * validation errors.
+     */
+    public function authorize(): Response
+    {
+        $visible = parent::authorize();
+
+        if ($visible->denied() || ! $this->requiresForm()) {
+            return $visible;
+        }
+
+        /** @var Conversation $conversation */
+        $conversation = $this->route('conversation');
+
+        try {
+            app(ConversationLifecycle::class)->ensurePermitted($this->user(), 'close', $conversation);
+        } catch (AuthorizationException $exception) {
+            return Response::deny($exception->getMessage());
+        }
+
+        return $visible;
+    }
+
+    /**
+     * Amounts as people write them («$3,000.50», «3 000») read without
+     * symbols nor separators before they are validated.
+     */
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('outcome_amount'))) {
+            $this->merge(['outcome_amount' => self::plainAmount($this->input('outcome_amount'))]);
+        }
+
+        $fields = $this->input('request_fields');
+
+        if (is_array($fields) && is_string($fields['monto_solicitado'] ?? null)) {
+            $fields['monto_solicitado'] = self::plainAmount($fields['monto_solicitado']);
+            $this->merge(['request_fields' => $fields]);
+        }
+    }
+
+    /**
+     * «$3,000.50» → «3000.50».
+     */
+    public static function plainAmount(string $value): string
+    {
+        return (string) preg_replace('/[\s$,]+/u', '', trim($value));
+    }
+
     /**
      * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
+        if ($this->requiresForm()) {
+            return [
+                ...parent::rules(),
+                'request_fields' => ['required', 'array'],
+                'request_fields.cliente' => ['nullable', 'required_without:request_fields.grupo', 'string', 'max:255'],
+                'request_fields.grupo' => ['nullable', 'string', 'max:255'],
+                'request_fields.sucursal' => ['required', 'string', 'max:255'],
+                'request_fields.producto' => ['required', 'string', 'max:255'],
+                'request_fields.tipo' => ['nullable', 'string', 'max:255'],
+                'request_fields.monto_solicitado' => ['required', 'string', 'regex:'.self::AMOUNT_REGEX],
+                'outcome' => ['required', 'string', Rule::enum(ConversationOutcome::class)],
+                'outcome_amount' => ['nullable', 'required_if:outcome,'.ConversationOutcome::Approved->value, 'regex:'.self::AMOUNT_REGEX],
+                'feedback_count' => ['required', 'integer', 'min:0', 'max:50'],
+            ];
+        }
+
         return [
             ...parent::rules(),
             ...self::outcomeRules(),
             // «¿Tuvo retro?»: how many times it went back to the field manager (completion only).
             'feedback_count' => ['nullable', 'integer', 'min:0', 'max:50'],
+            'request_fields' => ['nullable', 'array'],
+            ...array_fill_keys(array_map(fn (string $key): string => "request_fields.{$key}", array_diff(self::FORM_FIELDS, ['monto_solicitado'])), ['nullable', 'string', 'max:255']),
+            'request_fields.monto_solicitado' => ['nullable', 'string', 'regex:'.self::AMOUNT_REGEX],
         ];
+    }
+
+    /**
+     * Whether this request is the mandatory completion form: completing an
+     * open conversation of Mesa de Control.
+     */
+    public function requiresForm(): bool
+    {
+        $conversation = $this->route('conversation');
+
+        return $this->boolean('completed')
+            && $conversation instanceof Conversation
+            && $conversation->status !== ConversationStatus::Closed
+            && app(RequestCompleteness::class)->applies($conversation);
     }
 
     /**
@@ -36,7 +139,7 @@ class CloseConversationRequest extends ConversationOperationRequest
     {
         return [
             'outcome' => ['nullable', 'string', Rule::enum(ConversationOutcome::class)],
-            'outcome_amount' => ['nullable', 'regex:/^\d{1,10}(\.\d{1,2})?$/'],
+            'outcome_amount' => ['nullable', 'regex:'.self::AMOUNT_REGEX],
         ];
     }
 
@@ -66,7 +169,17 @@ class CloseConversationRequest extends ConversationOperationRequest
      */
     public function attributes(): array
     {
-        return [...parent::attributes(), ...self::outcomeAttributes()];
+        return [
+            ...parent::attributes(),
+            ...self::outcomeAttributes(),
+            'request_fields.cliente' => 'cliente',
+            'request_fields.grupo' => 'grupo',
+            'request_fields.sucursal' => 'sucursal',
+            'request_fields.producto' => 'producto',
+            'request_fields.tipo' => 'tipo',
+            'request_fields.monto_solicitado' => 'monto solicitado',
+            'feedback_count' => 'reproceso',
+        ];
     }
 
     /**
@@ -74,7 +187,24 @@ class CloseConversationRequest extends ConversationOperationRequest
      */
     public function messages(): array
     {
-        return self::outcomeMessages();
+        $outcome = 'Elige el resultado: crédito aprobado, rechazada o cancelada.';
+
+        return [
+            ...self::outcomeMessages(),
+            'request_fields.required' => 'Faltan los datos de la solicitud.',
+            'request_fields.cliente.required_without' => 'Falta el cliente.',
+            'request_fields.sucursal.required' => 'Falta la sucursal.',
+            'request_fields.producto.required' => 'Falta el producto.',
+            'request_fields.monto_solicitado.required' => 'Falta el monto solicitado.',
+            'request_fields.monto_solicitado.regex' => 'Escribe el monto solicitado solo con números, por ejemplo 3000.',
+            'outcome.required' => $outcome,
+            'outcome.enum' => $outcome,
+            'outcome_amount.required_if' => 'Falta el monto autorizado.',
+            'feedback_count.required' => 'Indica si fue reproceso.',
+            'feedback_count.integer' => 'Indica cuántas veces fue reproceso, con número.',
+            'feedback_count.min' => 'Indica cuántas veces fue reproceso, de 0 a 50.',
+            'feedback_count.max' => 'Indica cuántas veces fue reproceso, de 0 a 50.',
+        ];
     }
 
     public function outcome(): ?ConversationOutcome
@@ -83,7 +213,7 @@ class CloseConversationRequest extends ConversationOperationRequest
     }
 
     /**
-     * «¿Tuvo retro?» as the analyst confirmed it; null when not sent.
+     * «¿Fue reproceso?» as the analyst confirmed it (0: a la primera); null when not sent.
      */
     public function feedbackCount(): ?int
     {
@@ -93,5 +223,32 @@ class CloseConversationRequest extends ConversationOperationRequest
     public function outcomeAmount(): ?string
     {
         return $this->filled('outcome_amount') ? $this->string('outcome_amount')->value() : null;
+    }
+
+    /**
+     * The request data sent (key => value; empty ones left out), the amount
+     * requested as people read it («$3,000»).
+     *
+     * @return array<string, string>
+     */
+    public function requestFields(): array
+    {
+        $sent = $this->input('request_fields');
+
+        if (! is_array($sent)) {
+            return [];
+        }
+
+        $fields = [];
+
+        foreach (self::FORM_FIELDS as $key) {
+            $value = is_scalar($sent[$key] ?? null) ? trim((string) $sent[$key]) : '';
+
+            if ($value !== '') {
+                $fields[$key] = $key === 'monto_solicitado' ? RequestOutcomeEvidence::display($value) : $value;
+            }
+        }
+
+        return $fields;
     }
 }

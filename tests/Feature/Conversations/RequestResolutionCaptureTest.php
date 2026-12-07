@@ -24,6 +24,8 @@ use Illuminate\Support\Str;
 */
 
 beforeEach(function () {
+    // Outside Mesa de Control: the result and the request data stay optional (CloseConversationRequest).
+    outsideControlDesk();
     Queue::fake([DeliverOutboundMessage::class]);
     $this->department = Department::factory()->create();
     $this->agent = User::factory()->agent()->inDepartments($this->department)->create();

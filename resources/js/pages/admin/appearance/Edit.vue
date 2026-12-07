@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3';
-import { Check, Eye, Lock, MessagesSquare, RotateCcw } from '@lucide/vue';
+import { Check, Eye, Lock, RotateCcw } from '@lucide/vue';
 import '@/components/admin/admin.css';
 import { onBeforeUnmount, watch } from 'vue';
+import AppLogoIcon from '@/components/AppLogoIcon.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import StatusNote from '@/components/StatusNote.vue';
 import SurfaceCard from '@/components/SurfaceCard.vue';
@@ -96,7 +97,7 @@ function save(): void {
                         :class="
                             form.palette === option.value
                                 ? 'border-primary shadow-glow ring-2 ring-primary/60'
-                                : 'hover-lift border-border/80'
+                                : 'border-border/80 hover-lift'
                         "
                         @click="form.palette = option.value"
                     >
@@ -193,19 +194,12 @@ function save(): void {
                     </Badge>
                 </template>
                 <div class="flex items-center gap-3">
-                    <span
-                        class="flex size-10 items-center justify-center rounded-xl accent-gradient shadow-glow"
+                    <AppLogoIcon class-name="h-8 w-auto shrink-0" />
+                    <p
+                        class="border-l pl-3 font-display text-base font-semibold"
                     >
-                        <MessagesSquare class="size-4.5" />
-                    </span>
-                    <div>
-                        <p class="font-display text-base font-semibold">
-                            {{ $page.props.platform.name }}
-                        </p>
-                        <p class="text-xs text-muted-foreground">
-                            Centro de atención
-                        </p>
-                    </div>
+                        {{ $page.props.platform.name }}
+                    </p>
                 </div>
                 <div class="space-y-1 rounded-xl border bg-card p-1.5 text-sm">
                     <p

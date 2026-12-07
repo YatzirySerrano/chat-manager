@@ -91,8 +91,8 @@ promedian porcentajes ni productividades individuales.
 **Retroalimentación (retro)** (`App\Services\ControlDesk\RequestFeedback`):
 la solicitud se tuvo que volver a trabajar (no pasó el crédito y la volvieron a
 mandar, temas de análisis…). Solo cuenta lo que confirma la analista al
-completarla: la ventana «Solicitud completada» pregunta «¿Tuvo retro?» (No / 1–5
-/ número) y se guarda en `conversations.feedback_confirmed`; sin confirmar = 0.
+completarla: el formulario obligatorio «Solicitud completada» pregunta «¿Fue
+reproceso?» (No = calidad a la primera / Sí → cuántas: 1–5 o número) y se guarda en `conversations.feedback_confirmed`; sin confirmar = 0.
 Marcar «Necesita información» **no** es retro. Toda procesada cae en una clase:
 calidad a la primera (0), 1, 2, 3 o más retros. Filtro `quality`: `first_pass`,
 `feedback` (cualquier retro), `feedback_1`, `feedback_2`, `feedback_3_plus`; los

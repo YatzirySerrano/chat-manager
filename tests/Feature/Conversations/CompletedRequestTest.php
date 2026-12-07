@@ -21,7 +21,7 @@ test('closing as completed records it and a plain close does not', function (boo
 
     $this->actingAs($agent)
         ->from(route('conversations.show', $conversation))
-        ->post(route('conversations.close', $conversation), ['version' => 0, 'completed' => $completed])
+        ->post(route('conversations.close', $conversation), ['version' => 0, ...($completed ? completionForm() : ['completed' => false])])
         ->assertRedirect()
         ->assertSessionHasNoErrors();
 
@@ -63,7 +63,7 @@ test('reopening a completed request by hand clears the mark', function () {
     $admin = User::factory()->administrator()->create();
     $conversation = Conversation::factory()->inDepartment($department)->assignedTo($agent)->create();
 
-    $this->actingAs($agent)->post(route('conversations.close', $conversation), ['version' => 0, 'completed' => true])->assertSessionHasNoErrors();
+    $this->actingAs($agent)->post(route('conversations.close', $conversation), ['version' => 0, ...completionForm()])->assertSessionHasNoErrors();
     $this->actingAs($admin)->post(route('conversations.reopen', $conversation), ['version' => 1])->assertSessionHasNoErrors();
 
     expect($conversation->refresh())

@@ -119,6 +119,15 @@ function dockedBar(viewportHeight: number): HTMLElement | null {
     return null;
 }
 
+function inViewTransition(): boolean {
+    try {
+        return document.documentElement.matches(':active-view-transition');
+    } catch {
+        // A browser without the selector has no view transitions either.
+        return false;
+    }
+}
+
 function measure(): void {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
@@ -133,6 +142,15 @@ function measure(): void {
         // and the help button would jump over the send button and stay
         // there after the layer closes: keep the last result meanwhile.
         if (document.body.style.pointerEvents === 'none') {
+            return;
+        }
+
+        // During a page change's view transition the snapshots take every
+        // hit test, so a save bar would look covered: try again once the
+        // new page is really on screen.
+        if (inViewTransition()) {
+            measure();
+
             return;
         }
 

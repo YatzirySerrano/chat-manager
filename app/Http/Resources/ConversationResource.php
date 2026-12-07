@@ -123,6 +123,8 @@ class ConversationResource extends JsonResource
             'request_fields' => RequestFieldCatalog::fromStored($this->request_fields),
             // Basic data missing to complete it as a request (Cliente, Producto): without it, «No es solicitud» (RequestCompleteness).
             'request_missing' => $this->status === ConversationStatus::Closed ? [] : app(RequestCompleteness::class)->missing($this->resource),
+            // Mesa de Control: completing it takes the completion form (request data, result, «¿Fue reproceso?»), all mandatory.
+            'request_form' => app(RequestCompleteness::class)->applies($this->resource),
             // Preparation state, independent of the status: it only restrains the queue where the confirmation rule applies.
             // `tracked`: the confirmation rule applies to it right now, or a person marked it as needing information (otherwise the state is only informative).
             'readiness' => [

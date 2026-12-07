@@ -11,7 +11,7 @@ const help: ModuleHelp = {
         'Transferir la conversación a otro departamento o agente, o devolverla a «Pendientes» de su departamento.',
         'Cerrar la conversación cuando la atención terminó y reabrirla si el cliente necesita seguimiento.',
         'Aplicar etiquetas a la conversación desde la bandeja o desde el panel de detalles.',
-        'Tomar los datos de una solicitud de crédito (Cliente, Producto, Monto solicitado…) desde el mensaje del gestor con «Tomar datos de la solicitud»; quedan a la vista bajo el encabezado del chat y completan las respuestas rápidas.',
+        'Ver los datos de una solicitud de crédito (Cliente, Sucursal, Producto, Monto solicitado…), que se leen solos del mensaje del gestor: quedan a la vista bajo el encabezado del chat, completan las respuestas rápidas y se confirman al completar la solicitud.',
         'Guardar al cliente en el directorio de Contactos con «Guardar contacto» cuando aún no está registrado.',
         'Ponerle a un contacto un alias privado (solo lo ves tú) y personalizar los colores de tus chats.',
         'Enviar una plantilla aprobada de WhatsApp, solo si eres administrador con ese permiso.',
@@ -21,7 +21,7 @@ const help: ModuleHelp = {
         'Revisa «Pendientes» y pulsa «Aceptar». A partir de ese momento tú eres el responsable y la conversación pasa a «En atención». Si solo es un «gracias» o un emoji de una solicitud ya atendida, pulsa «No es solicitud»: se cierra sin enviar nada y no cuenta en los reportes.',
         'Responde desde el compositor. Usa «Nota interna» para dejar contexto al equipo sin que el cliente lo vea.',
         'Si otra área debe atenderla, usa «Más acciones» → «Transferir». Se conservan mensajes, notas, etiquetas y procedencia, y no se envía nada al cliente.',
-        'Al terminar, «Solicitud completada» (envía la despedida) o «Completada sin despedida». Al completarla pulsas un solo botón con el resultado del crédito y se completa: «Crédito aprobado · $3,000» (el monto sale de «Resolución»), «Rechazada» o «Sin resultado». El sugerido por tu mensaje «Se autoriza…» o «Solicitud rechazada» viene resaltado, así que basta con Enter. Su historial se conserva en «Cerradas» y, si la persona vuelve a escribir, entra como solicitud nueva a «Pendientes».',
+        'Al terminar, «Solicitud completada» (envía la despedida) o «Completada sin despedida». Se abre un solo formulario flotante, sin oscurecer el chat: arrástralo por su encabezado para seguir leyendo y copiando los mensajes del gestor detrás. Primero responde «¿Fue más de una solicitud?» (N / S); con «No, una sola» confirma los datos de la solicitud (Cliente, Sucursal, Producto, Tipo y Monto solicitado, ya llenos con lo que se leyó del mensaje: «del mensaje»), elige el resultado (Crédito aprobado con su monto autorizado, Rechazada o Cancelada; el sugerido por tu mensaje «Se autoriza…» o «Solicitud rechazada» ya viene elegido) y responde «¿Fue reproceso?». Es obligatorio: si falta algo, se dice qué. Enter pasa al siguiente campo y en el último completa; Esc lo cierra. En departamentos fuera de Mesa de Control solo se pide el resultado, y es opcional. Su historial se conserva en «Cerradas» y, si la persona vuelve a escribir, entra como solicitud nueva a «Pendientes».',
         'Si el cliente vuelve a escribir después del cierre, la conversación regresa a la bandeja para atenderla de nuevo.',
     ],
     fields: [
@@ -210,7 +210,8 @@ const help: ModuleHelp = {
     ],
     tips: [
         'Escribe «/» en el compositor para buscar respuestas rápidas; se insertan para revisarlas y nunca se envían solas.',
-        '«Tomar datos de la solicitud» es opcional: aparece bajo los mensajes que parecen una solicitud (o junto al mensaje, al pasar el cursor). Marca los datos que quieres, corrige el valor y elige qué es cada uno. Un clic en un dato de la franja lo copia; el lápiz permite corregir o quitar.',
+        'Los datos de la solicitud se leen solos del mensaje del gestor y se confirman al completarla. Un clic en un dato de la franja lo copia; el lápiz permite corregir o quitar.',
+        'Si el gestor mandó la plantilla para varios clientes, responde «Sí, varias» al completar (o usa «¿Más de una solicitud?» en el encabezado del chat): cada mensaje que parece solicitud ya llega como una solicitud con sus datos. Con el cursor sobre un mensaje pulsa 1–9 para dárselo a esa solicitud (0 lo quita) y «Guardar y completar» las completa todas.',
         'Usa los chips de filtro aplicados para saber siempre qué estás viendo y quítalos con un clic.',
         'Antes de transferir, deja una nota interna con el contexto para que la siguiente persona no tenga que preguntar de nuevo.',
         'Los contactos que escriben por primera vez no aparecen en el directorio hasta que alguien los guarda con «Guardar contacto».',

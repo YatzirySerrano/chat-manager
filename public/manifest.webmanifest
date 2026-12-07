@@ -2,7 +2,7 @@
     "id": "/",
     "name": "Chat Manager",
     "short_name": "Chat Manager",
-    "description": "Centro de atención: conversaciones de WhatsApp, Messenger, Instagram y chat web, contactos y equipo en un solo lugar.",
+    "description": "Sistema de mensajes de Mr Lana: conversaciones de WhatsApp, Messenger, Instagram y chat web, contactos y equipo en un solo lugar.",
     "lang": "es-MX",
     "dir": "ltr",
     "start_url": "/dashboard?source=pwa",

@@ -21,6 +21,8 @@ use App\Models\User;
 */
 
 beforeEach(function () {
+    // Outside Mesa de Control: the result and the request data stay optional (CloseConversationRequest).
+    outsideControlDesk();
     $this->department = Department::factory()->create();
     $this->agent = User::factory()->agent()->inDepartments($this->department)->create();
     $this->conversation = Conversation::factory()->inDepartment($this->department)->assignedTo($this->agent)->create();
@@ -85,7 +87,7 @@ test('a plain close ignores a result and an invalid result is refused', function
         ->post(route('conversations.close', $other), ['version' => 0, 'completed' => true, 'outcome' => 'maybe'])
         ->assertSessionHasErrors('outcome');
     $this->actingAs($this->agent)
-        ->post(route('conversations.close', $other), ['version' => 0, 'completed' => true, 'outcome' => 'approved', 'outcome_amount' => '$3,000'])
+        ->post(route('conversations.close', $other), ['version' => 0, 'completed' => true, 'outcome' => 'approved', 'outcome_amount' => 'tres mil'])
         ->assertSessionHasErrors('outcome_amount');
 
     expect($other->refresh()->completed_at)->toBeNull();

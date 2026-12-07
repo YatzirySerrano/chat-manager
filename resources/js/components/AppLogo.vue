@@ -1,25 +1,27 @@
 <script setup lang="ts">
 import { usePage } from '@inertiajs/vue3';
-import { MessagesSquare } from '@lucide/vue';
 import { computed } from 'vue';
+import AppLogoIcon from '@/components/AppLogoIcon.vue';
 
 const page = usePage();
 const name = computed(() => page.props.platform?.name ?? page.props.name);
 </script>
 
 <template>
+    <!-- Expanded: the Mr Lana wordmark; collapsed to icons: only the "mr." mark. -->
+    <AppLogoIcon
+        class-name="h-7 w-auto shrink-0 group-data-[collapsible=icon]:hidden"
+    />
+    <AppLogoIcon
+        variant="mark"
+        class-name="hidden size-8 shrink-0 p-0.5 group-data-[collapsible=icon]:block"
+    />
     <div
-        class="flex aspect-square size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs"
+        class="ml-1 grid flex-1 border-l border-sidebar-border pl-2.5 text-left text-sm"
     >
-        <MessagesSquare class="size-4.5" aria-hidden="true" />
-    </div>
-    <div class="ml-1 grid flex-1 text-left text-sm">
         <span
             class="truncate font-display text-[1.0625rem] leading-tight font-semibold text-foreground"
             >{{ name }}</span
         >
-        <span class="truncate text-xs text-muted-foreground">
-            Centro de atención
-        </span>
     </div>
 </template>

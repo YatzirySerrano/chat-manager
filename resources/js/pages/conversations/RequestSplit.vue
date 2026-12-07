@@ -3,16 +3,21 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import {
     ArrowLeft,
     Ban,
+    BadgeCheck,
     Check,
     CircleDashed,
+    Keyboard,
     Plus,
     Save,
     Sparkles,
     Trash2,
     X,
 } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { useEventListener } from '@vueuse/core';
+import { computed, nextTick, ref, watch } from 'vue';
+import ReprocessQuestion from '@/components/conversations/ReprocessQuestion.vue';
 import { Button } from '@/components/ui/button';
+import { normalizeAmount } from '@/lib/outcomes';
 import { index as conversationsIndex } from '@/routes/conversations';
 
 type Message = { id: number; at: string | null; body: string };
@@ -22,11 +27,38 @@ type Group = {
     branch: string;
     type: string;
     product: string;
+    /** «Monto solicitado», as written. */
+    requested: string;
     outcome: string | null;
+    /** «Monto autorizado» (approved only). */
     amount: string;
     date: string | null;
     message_ids: number[];
 };
+
+/** A message that reads as a request, read by the server. */
+type Prefill = {
+    message_id: number;
+    client: string;
+    branch: string;
+    type: string;
+    product: string;
+    requested: string;
+};
+
+/** A group while it is edited: `key` for the list, `amountEdited` stops the sync. */
+type GroupState = Omit<Group, 'message_ids'> & {
+    key: number;
+    amountEdited: boolean;
+};
+
+type GroupField =
+    | 'client'
+    | 'branch'
+    | 'product'
+    | 'requested'
+    | 'outcome'
+    | 'amount';
 
 const props = defineProps<{
     conversation: {
@@ -34,11 +66,15 @@ const props = defineProps<{
         folio: string;
         volante: string;
         completed_at: string | null;
+        version?: number;
     };
     messages: Message[];
-    requests: Group[];
+    requests: (Omit<Group, 'requested'> & { requested?: string })[];
     typeOptions: string[];
     outcomeOptions: { value: string; label: string }[];
+    /** Opened from «Solicitud completada»: saving also completes it. */
+    completing?: { farewell: boolean } | null;
+    prefill?: Prefill[];
 }>();
 
 defineOptions({
@@ -50,18 +86,72 @@ defineOptions({
     },
 });
 
+/**
+ * «¿Más de una solicitud?»: the field manager sent the template for several
+ * clients in one conversation. Each request (group) takes its messages and
+ * carries its own client, data, result and amount, so the reports count
+ * each one.
+ *
+ * Built to be fast: the messages that read as a request already come as one
+ * group each, with their data filled in; a message is given to a request
+ * with its number (1–9, 0 takes it away) while the pointer is over it, or by
+ * clicking it to go through them. Messages and requests scroll on their own,
+ * side by side.
+ *
+ * Opened from «Solicitud completada» (`completing`), saving also completes
+ * the conversation: every request then needs its data and result, and the
+ * whole conversation answers «¿Fue reproceso?» once.
+ */
+const completing = computed(() => props.completing ?? null);
+
 const backUrl = `/conversations/${props.conversation.id}`;
 const saveUrl = `/conversations/${props.conversation.id}/solicitudes-multiples`;
 
 /* ---------- Colors: each request has its own, the messages take it */
 
 const palette = [
-    { dot: 'bg-[#7CC23A]', ring: 'ring-[#7CC23A]', soft: 'bg-lime-50 dark:bg-lime-500/10', border: 'border-l-[#7CC23A]', text: 'text-lime-800 dark:text-lime-300' },
-    { dot: 'bg-[#2BB5CE]', ring: 'ring-[#2BB5CE]', soft: 'bg-cyan-50 dark:bg-cyan-500/10', border: 'border-l-[#2BB5CE]', text: 'text-cyan-800 dark:text-cyan-300' },
-    { dot: 'bg-amber-500', ring: 'ring-amber-500', soft: 'bg-amber-50 dark:bg-amber-500/10', border: 'border-l-amber-500', text: 'text-amber-800 dark:text-amber-300' },
-    { dot: 'bg-violet-500', ring: 'ring-violet-500', soft: 'bg-violet-50 dark:bg-violet-500/10', border: 'border-l-violet-500', text: 'text-violet-800 dark:text-violet-300' },
-    { dot: 'bg-rose-500', ring: 'ring-rose-500', soft: 'bg-rose-50 dark:bg-rose-500/10', border: 'border-l-rose-500', text: 'text-rose-800 dark:text-rose-300' },
-    { dot: 'bg-teal-700', ring: 'ring-teal-700', soft: 'bg-teal-50 dark:bg-teal-500/10', border: 'border-l-teal-700', text: 'text-teal-800 dark:text-teal-300' },
+    {
+        dot: 'bg-[#7CC23A]',
+        ring: 'ring-[#7CC23A]',
+        soft: 'bg-lime-50 dark:bg-lime-500/10',
+        border: 'border-l-[#7CC23A]',
+        text: 'text-lime-800 dark:text-lime-300',
+    },
+    {
+        dot: 'bg-[#2BB5CE]',
+        ring: 'ring-[#2BB5CE]',
+        soft: 'bg-cyan-50 dark:bg-cyan-500/10',
+        border: 'border-l-[#2BB5CE]',
+        text: 'text-cyan-800 dark:text-cyan-300',
+    },
+    {
+        dot: 'bg-amber-500',
+        ring: 'ring-amber-500',
+        soft: 'bg-amber-50 dark:bg-amber-500/10',
+        border: 'border-l-amber-500',
+        text: 'text-amber-800 dark:text-amber-300',
+    },
+    {
+        dot: 'bg-violet-500',
+        ring: 'ring-violet-500',
+        soft: 'bg-violet-50 dark:bg-violet-500/10',
+        border: 'border-l-violet-500',
+        text: 'text-violet-800 dark:text-violet-300',
+    },
+    {
+        dot: 'bg-rose-500',
+        ring: 'ring-rose-500',
+        soft: 'bg-rose-50 dark:bg-rose-500/10',
+        border: 'border-l-rose-500',
+        text: 'text-rose-800 dark:text-rose-300',
+    },
+    {
+        dot: 'bg-teal-700',
+        ring: 'ring-teal-700',
+        soft: 'bg-teal-50 dark:bg-teal-500/10',
+        border: 'border-l-teal-700',
+        text: 'text-teal-800 dark:text-teal-300',
+    },
 ];
 
 const color = (index: number) => palette[index % palette.length];
@@ -73,36 +163,106 @@ const defaultDate = props.conversation.completed_at
     ? props.conversation.completed_at.slice(0, 10)
     : localDay(new Date());
 
-function blankGroup(): Group {
+let nextKey = 1;
+
+/*
+ * Completing asks for every result explicitly; editing a split keeps the
+ * usual «Crédito aprobado» start.
+ */
+function blankGroup(): GroupState {
     return {
+        key: nextKey++,
         client: '',
         branch: '',
         type: '',
         product: '',
-        outcome: 'approved',
+        requested: '',
+        outcome: completing.value ? null : 'approved',
         amount: '',
+        amountEdited: false,
         date: defaultDate,
-        message_ids: [],
     };
 }
 
-const groups = ref<Group[]>(
-    props.requests.length > 0
-        ? props.requests.map((g) => ({
-              ...g,
-              amount: g.amount ?? '',
-              date: g.date ?? defaultDate,
-          }))
-        : [blankGroup(), blankGroup()],
-);
+/** The type as offered («renovacion» → «Renovación»), else as written. */
+function knownType(raw: string): string {
+    const fold = (text: string) =>
+        text
+            .normalize('NFD')
+            .replace(/\p{Diacritic}/gu, '')
+            .toLowerCase()
+            .trim();
+    const folded = fold(raw);
+
+    if (folded === '') {
+        return '';
+    }
+
+    return (
+        props.typeOptions.find((option) =>
+            folded.startsWith(fold(option).slice(0, 4)),
+        ) ?? raw
+    );
+}
+
+const prefill = props.prefill ?? [];
+const fromSaved = props.requests.length > 0;
+const fromPrefill = !fromSaved && prefill.length > 0;
+
+/*
+ * Saved groups as they were; otherwise one group per message that reads as
+ * a request (its «Monto autorizado» starts as the requested amount), and
+ * at least two, since one is not a split.
+ */
+function initialGroups(): GroupState[] {
+    if (fromSaved) {
+        return props.requests.map((group) => {
+            const requested = group.requested ?? '';
+            const amount = group.amount ?? '';
+
+            return {
+                key: nextKey++,
+                client: group.client,
+                branch: group.branch,
+                type: group.type,
+                product: group.product,
+                requested,
+                outcome: group.outcome,
+                amount,
+                amountEdited: amount !== '' && amount !== requested,
+                date: group.date ?? defaultDate,
+            };
+        });
+    }
+
+    if (fromPrefill) {
+        const groups = prefill.map((entry) => ({
+            ...blankGroup(),
+            client: entry.client,
+            branch: entry.branch,
+            type: knownType(entry.type),
+            product: entry.product,
+            requested: entry.requested,
+            amount: entry.requested,
+        }));
+
+        return groups.length === 1 ? [...groups, blankGroup()] : groups;
+    }
+
+    return [blankGroup(), blankGroup()];
+}
+
+const groups = ref<GroupState[]>(initialGroups());
 
 /** Which request each message belongs to (index), or null. */
 const assignment = ref<Record<number, number | null>>(
     Object.fromEntries(
         props.messages.map((message) => {
-            const index = props.requests.findIndex((group) =>
-                group.message_ids.includes(message.id),
-            );
+            const index = fromSaved
+                ? props.requests.findIndex((group) =>
+                      group.message_ids.includes(message.id),
+                  )
+                : prefill.findIndex((entry) => entry.message_id === message.id);
 
             return [message.id, index === -1 ? null : index];
         }),
@@ -140,20 +300,59 @@ const counts = computed(() =>
     groups.value.map((_, index) => messagesOf(index).length),
 );
 
-/* ---------- Assign a message: one tap, and its data fills the empty fields */
+/* ---------- Amounts: «Monto autorizado» follows «Monto solicitado» until typed */
 
-function assign(message: Message, index: number): void {
-    const next = assignment.value[message.id] === index ? null : index;
-    assignment.value[message.id] = next;
+function setRequested(group: GroupState, value: string): void {
+    group.requested = value;
 
-    if (next !== null) {
-        fillFrom(message.body, groups.value[next]);
+    if (!group.amountEdited) {
+        group.amount = value;
     }
 }
 
+function setAmount(group: GroupState, value: string): void {
+    group.amount = value;
+    group.amountEdited = true;
+}
+
+/* ---------- Assign a message: its data fills the empty fields */
+
+function assignTo(message: Message, index: number | null): void {
+    assignment.value[message.id] = index;
+
+    if (index !== null) {
+        fillFrom(message.body, groups.value[index]);
+    }
+}
+
+/* The number buttons of a message: a second tap takes it away. */
+function toggle(message: Message, index: number): void {
+    assignTo(message, assignment.value[message.id] === index ? null : index);
+}
+
+/* A click on the message goes through the requests, then none. */
+function cycle(message: Message, event: MouseEvent): void {
+    if (
+        (event.target as HTMLElement | null)?.closest('button, a') ||
+        (window.getSelection()?.toString() ?? '') !== ''
+    ) {
+        return;
+    }
+
+    const current = assignment.value[message.id];
+    const next =
+        current === null
+            ? 0
+            : current + 1 < groups.value.length
+              ? current + 1
+              : null;
+    assignTo(message, next);
+}
+
 /** «Cliente: X», «Monto 5000», «Producto s12», «Sucursal: Córdoba» from the template. */
-function fillFrom(body: string, group: Group): void {
-    const clean = body.replace(/[*_▶️•]/gu, ' ');
+function fillFrom(body: string, group: GroupState): void {
+    // Bullets and «▶️» (the arrow plus its emoji selector) are not data.
+    const clean = body.replace(/[*_•▶]|️/gu, ' ');
     const pick = (pattern: RegExp): string => {
         const match = clean.match(pattern);
 
@@ -169,46 +368,109 @@ function fillFrom(body: string, group: Group): void {
     if (!group.client && client) group.client = client.toUpperCase();
     if (!group.branch && branch) group.branch = branch.toUpperCase();
     if (!group.product && product) group.product = product.toUpperCase();
-    if (!group.amount && amount) group.amount = amount.replace(/,/g, '');
+    if (!group.requested && amount) {
+        setRequested(group, amount.replace(/,/g, ''));
+    }
 
     if (!group.type && typeLine) {
-        const found = props.typeOptions.find((option) =>
-            option
-                .toLowerCase()
-                .normalize('NFD')
-                .replace(/\p{Diacritic}/gu, '')
-                .startsWith(
-                    typeLine
-                        .normalize('NFD')
-                        .replace(/\p{Diacritic}/gu, '')
-                        .slice(0, 5),
-                ),
-        );
+        const found = knownType(typeLine);
 
-        if (found) group.type = found;
+        if (found !== typeLine) group.type = found;
+    }
+}
+
+/* ---------- Keyboard: 1–9 give the message under the pointer, 0 takes it away */
+
+const activeMessage = ref<number | null>(null);
+
+function isTyping(target: EventTarget | null): boolean {
+    return (
+        target instanceof HTMLElement &&
+        (target.isContentEditable ||
+            ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+    );
+}
+
+useEventListener(window, 'keydown', (event: KeyboardEvent) => {
+    if (
+        activeMessage.value === null ||
+        isTyping(event.target) ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        !/^[0-9]$/.test(event.key)
+    ) {
+        return;
+    }
+
+    const message = props.messages.find(
+        (item) => item.id === activeMessage.value,
+    );
+    const index = Number(event.key) - 1;
+
+    if (!message || index >= groups.value.length) {
+        return;
+    }
+
+    event.preventDefault();
+    assignTo(message, index < 0 ? null : index);
+});
+
+function onMessageLeave(event: MouseEvent, id: number): void {
+    if (
+        activeMessage.value === id &&
+        document.activeElement !== event.currentTarget
+    ) {
+        activeMessage.value = null;
+    }
+}
+
+/* ↑ / ↓ move between messages without the mouse. */
+function moveFocus(event: KeyboardEvent, step: number): void {
+    const current = event.currentTarget as HTMLElement;
+    const items = [
+        ...(current.parentElement?.querySelectorAll<HTMLElement>(
+            '[data-split-message]',
+        ) ?? []),
+    ];
+    const next = items[items.indexOf(current) + step];
+
+    if (next) {
+        event.preventDefault();
+        next.focus();
+        next.scrollIntoView({ block: 'nearest' });
     }
 }
 
 /* ---------- Result, date */
 
 const outcomeStyles: Record<string, { icon: typeof Check; on: string }> = {
-    approved: { icon: Check, on: 'bg-[#7CC23A] text-white border-[#7CC23A]' },
+    approved: {
+        icon: BadgeCheck,
+        on: 'bg-[#7CC23A] text-white border-[#7CC23A]',
+    },
     rejected: { icon: X, on: 'bg-rose-500 text-white border-rose-500' },
     cancelled: { icon: Ban, on: 'bg-slate-500 text-white border-slate-500' },
 };
 
+/* Completing needs a result for each request: «Sin resultado» is not offered. */
 const outcomes = computed(() => [
     ...props.outcomeOptions.map((option) => ({
         ...option,
+        value: option.value as string | null,
         icon: outcomeStyles[option.value]?.icon ?? Check,
         on: outcomeStyles[option.value]?.on ?? 'bg-foreground text-background',
     })),
-    {
-        value: null as string | null,
-        label: 'Sin resultado',
-        icon: CircleDashed,
-        on: 'bg-muted text-foreground border-foreground/30',
-    },
+    ...(completing.value
+        ? []
+        : [
+              {
+                  value: null as string | null,
+                  label: 'Sin resultado',
+                  icon: CircleDashed,
+                  on: 'bg-muted text-foreground border-foreground/30',
+              },
+          ]),
 ]);
 
 function localDay(date: Date): string {
@@ -267,32 +529,194 @@ const money = new Intl.NumberFormat('es-MX', {
 const total = computed(() =>
     groups.value.reduce(
         (sum, group) =>
-            group.outcome === 'approved' ? sum + (Number(group.amount) || 0) : sum,
+            group.outcome === 'approved'
+                ? sum + (Number(normalizeAmount(group.amount)) || 0)
+                : sum,
         0,
     ),
 );
 
+/* ---------- Completing: everything answered, said per request */
+
+const feedback = ref<number | null>(null);
+const attempted = ref(false);
+const serverErrors = ref<Record<string, string>>({});
+
+const NOT_A_NUMBER = 'escribe el monto solo con números, por ejemplo 3000';
+
+function validate(): Record<string, string> {
+    const found: Record<string, string> = {};
+
+    if (!completing.value) {
+        return found;
+    }
+
+    if (groups.value.length < 2) {
+        found.groups =
+            'Para completarla como varias solicitudes se necesitan al menos 2. Si fue una sola, complétala como una solicitud.';
+    }
+
+    groups.value.forEach((group, index) => {
+        const at = (field: GroupField, message: string) =>
+            (found[`groups.${index}.${field}`] =
+                `Solicitud ${index + 1}: ${message}.`);
+
+        if (group.client.trim() === '') at('client', 'falta el cliente');
+        if (group.branch.trim() === '') at('branch', 'falta la sucursal');
+        if (group.product.trim() === '') at('product', 'falta el producto');
+
+        const requested = normalizeAmount(group.requested);
+
+        if (requested === '') at('requested', 'falta el monto solicitado');
+        if (requested === null)
+            at('requested', `${NOT_A_NUMBER} (monto solicitado)`);
+
+        if (!group.outcome) {
+            at('outcome', 'elige el resultado');
+        } else if (group.outcome === 'approved') {
+            const amount = normalizeAmount(group.amount);
+
+            if (amount === '') at('amount', 'falta el monto autorizado');
+            if (amount === null)
+                at('amount', `${NOT_A_NUMBER} (monto autorizado)`);
+        }
+    });
+
+    if (feedback.value === null) {
+        found.feedback_count = 'Indica si fue reproceso.';
+    }
+
+    return found;
+}
+
+/* After the first try the messages follow what is fixed, live. */
+const clientErrors = computed(() => (attempted.value ? validate() : {}));
+const allErrors = computed(() => ({
+    ...serverErrors.value,
+    ...clientErrors.value,
+}));
+const errorList = computed(() => Object.values(allErrors.value));
+
+function errorOf(index: number, field: GroupField): string | undefined {
+    return allErrors.value[`groups.${index}.${field}`];
+}
+
+/* A server objection goes away once that part changes. */
+watch(
+    [groups, feedback],
+    () => {
+        if (Object.keys(serverErrors.value).length > 0) {
+            serverErrors.value = {};
+        }
+    },
+    { deep: true },
+);
+
+/* Their messages go together under the three fields. */
+const DATA_FIELDS = ['branch', 'product', 'requested'] as const;
+
+const FOCUS_ORDER: GroupField[] = [
+    'client',
+    'branch',
+    'product',
+    'requested',
+    'outcome',
+    'amount',
+];
+
+function focusFirstError(): void {
+    const keys = Object.keys(allErrors.value);
+
+    for (let index = 0; index < groups.value.length; index++) {
+        const field = FOCUS_ORDER.find((name) =>
+            keys.includes(`groups.${index}.${name}`),
+        );
+
+        if (field) {
+            document
+                .querySelector<HTMLElement>(
+                    `[data-group="${index}"] [data-group-field="${field}"]`,
+                )
+                ?.focus();
+
+            return;
+        }
+    }
+
+    if (keys.includes('feedback_count')) {
+        document
+            .querySelector<HTMLElement>('[data-reprocess-option="no"]')
+            ?.focus();
+    }
+}
+
+const saveLabel = computed(() => {
+    if (saving.value) {
+        return 'Guardando…';
+    }
+
+    return completing.value ? 'Guardar y completar' : 'Guardar';
+});
+
 function save(): void {
+    if (saving.value) {
+        return;
+    }
+
+    if (completing.value) {
+        attempted.value = true;
+        serverErrors.value = {};
+
+        if (Object.keys(clientErrors.value).length > 0) {
+            void nextTick(focusFirstError);
+
+            return;
+        }
+    }
+
     saving.value = true;
 
     router.put(
         saveUrl,
         {
             groups: groups.value.map((group, index) => ({
-                ...group,
-                amount: group.outcome === 'approved' ? group.amount : '',
+                client: group.client.trim(),
+                branch: group.branch.trim(),
+                type: group.type.trim(),
+                product: group.product.trim(),
+                requested: group.requested.trim(),
+                outcome: group.outcome,
+                amount: group.outcome === 'approved' ? group.amount.trim() : '',
                 date: group.outcome ? group.date : null,
                 message_ids: messagesOf(index),
             })),
+            ...(completing.value
+                ? {
+                      complete: true,
+                      farewell: completing.value.farewell,
+                      feedback_count: feedback.value ?? 0,
+                  }
+                : {}),
+            ...(props.conversation.version !== undefined
+                ? { version: props.conversation.version }
+                : {}),
         },
         {
             preserveScroll: true,
+            onError: (errors) => {
+                serverErrors.value = errors;
+                void nextTick(focusFirstError);
+            },
             onFinish: () => {
                 saving.value = false;
             },
         },
     );
 }
+
+const fieldClass =
+    'w-full rounded-lg border border-border bg-muted/40 px-3 py-1.5 text-sm font-semibold uppercase placeholder:font-normal placeholder:normal-case focus:border-[#2BB5CE] focus:bg-card focus:outline-none aria-invalid:border-destructive';
+const labelClass = 'text-[11px] font-semibold text-muted-foreground';
 </script>
 
 <template>
@@ -312,6 +736,11 @@ function save(): void {
                 </h1>
                 <p class="text-sm text-muted-foreground">
                     Solicitud #{{ conversation.folio }}
+                    <span v-if="completing" class="font-medium text-foreground">
+                        · Completar como varias solicitudes{{
+                            completing.farewell ? '' : ' (sin despedida)'
+                        }}
+                    </span>
                 </p>
             </div>
             <div
@@ -328,12 +757,36 @@ function save(): void {
             </div>
         </header>
 
-        <div class="grid gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-            <!-- Messages: tap a number to give it to that client -->
+        <div
+            class="grid gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-start"
+        >
+            <!-- Messages: a number (or a key) gives each one to a request -->
             <section
-                class="space-y-2 lg:sticky lg:top-4 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto lg:pr-1"
+                class="space-y-2 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-11rem)] lg:overflow-y-auto lg:pr-1"
                 aria-label="Mensajes del gestor"
             >
+                <p
+                    class="sticky top-0 z-10 flex items-start gap-2 rounded-lg border bg-card/95 px-3 py-2 text-xs text-muted-foreground backdrop-blur pointer-coarse:hidden"
+                    data-split-hint
+                >
+                    <Keyboard
+                        class="mt-0.5 size-3.5 shrink-0"
+                        aria-hidden="true"
+                    />
+                    <span>
+                        Con el cursor sobre un mensaje pulsa
+                        <kbd class="rounded border bg-muted px-1 font-mono"
+                            >1</kbd
+                        >–<kbd class="rounded border bg-muted px-1 font-mono"
+                            >9</kbd
+                        >
+                        para dárselo a esa solicitud y
+                        <kbd class="rounded border bg-muted px-1 font-mono"
+                            >0</kbd
+                        >
+                        para quitarlo. Un clic en el mensaje la cambia.
+                    </span>
+                </p>
                 <p
                     v-if="messages.length === 0"
                     class="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground"
@@ -343,34 +796,58 @@ function save(): void {
                 <article
                     v-for="message in messages"
                     :key="message.id"
-                    class="rounded-xl border border-l-4 bg-card p-3 transition-colors"
-                    :class="
+                    tabindex="0"
+                    class="cursor-pointer rounded-xl border border-l-4 bg-card p-3 transition-[background-color,border-color,box-shadow] duration-(--duration-base) ease-(--ease-standard) outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    :class="[
                         assignment[message.id] === null
                             ? 'border-l-border'
                             : [
-                                  color(assignment[message.id] as number).border,
+                                  color(assignment[message.id] as number)
+                                      .border,
                                   color(assignment[message.id] as number).soft,
-                              ]
-                    "
+                              ],
+                        activeMessage === message.id &&
+                            'shadow-(--shadow-hover)',
+                    ]"
+                    :aria-label="`Mensaje de ${shortTime(message.at)}${
+                        assignment[message.id] === null
+                            ? ', sin solicitud'
+                            : `, solicitud ${(assignment[message.id] as number) + 1}`
+                    }`"
+                    data-split-message
+                    @mouseenter="activeMessage = message.id"
+                    @mouseleave="onMessageLeave($event, message.id)"
+                    @focus="activeMessage = message.id"
+                    @click="cycle(message, $event)"
+                    @keydown.down="moveFocus($event, 1)"
+                    @keydown.up="moveFocus($event, -1)"
                 >
                     <div class="mb-1.5 flex items-center justify-between gap-2">
                         <span class="text-xs text-muted-foreground">{{
                             shortTime(message.at)
                         }}</span>
-                        <div class="flex gap-1" role="group" aria-label="Cliente">
+                        <div
+                            class="flex flex-wrap justify-end gap-1"
+                            role="group"
+                            aria-label="Solicitud"
+                        >
                             <button
-                                v-for="(_, index) in groups"
-                                :key="index"
+                                v-for="(group, index) in groups"
+                                :key="group.key"
                                 type="button"
                                 class="grid size-7 place-items-center rounded-full text-xs font-extrabold transition"
                                 :class="
                                     assignment[message.id] === index
-                                        ? [color(index).dot, 'text-white shadow-sm']
-                                        : 'bg-muted text-muted-foreground hover:ring-2 ' + color(index).ring
+                                        ? [
+                                              color(index).dot,
+                                              'text-white shadow-sm',
+                                          ]
+                                        : 'bg-muted text-muted-foreground hover:ring-2 ' +
+                                          color(index).ring
                                 "
                                 :aria-pressed="assignment[message.id] === index"
-                                :aria-label="`Cliente ${index + 1}`"
-                                @click="assign(message, index)"
+                                :aria-label="`Solicitud ${index + 1}`"
+                                @click="toggle(message, index)"
                             >
                                 {{ index + 1 }}
                             </button>
@@ -384,158 +861,350 @@ function save(): void {
                 </article>
             </section>
 
-            <!-- One card per client -->
-            <section class="space-y-3">
-                <article
-                    v-for="(group, index) in groups"
-                    :key="index"
-                    class="overflow-hidden rounded-xl border bg-card"
+            <!-- One card per request, beside the messages -->
+            <section
+                class="space-y-3 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-11rem)] lg:overflow-y-auto lg:pr-1"
+                aria-label="Solicitudes"
+            >
+                <TransitionGroup
+                    tag="div"
+                    class="space-y-3"
+                    enter-active-class="transition-[opacity,translate] duration-(--duration-panel) ease-(--ease-spring-soft) motion-reduce:transition-none"
+                    enter-from-class="opacity-0 translate-y-2"
+                    leave-active-class="transition-opacity duration-(--duration-fast) ease-(--ease-exit) motion-reduce:transition-none"
+                    leave-to-class="opacity-0"
                 >
-                    <div
-                        class="flex items-center gap-3 px-4 py-2.5"
-                        :class="color(index).soft"
+                    <article
+                        v-for="(group, index) in groups"
+                        :key="group.key"
+                        class="overflow-hidden rounded-xl border bg-card"
+                        :data-group="index"
                     >
-                        <span
-                            class="grid size-8 place-items-center rounded-full text-sm font-extrabold text-white"
-                            :class="color(index).dot"
-                            >{{ index + 1 }}</span
-                        >
-                        <input
-                            v-model="group.client"
-                            type="text"
-                            class="min-w-0 flex-1 border-0 bg-transparent text-base font-bold text-foreground uppercase placeholder:font-medium placeholder:text-muted-foreground/70 placeholder:normal-case focus:outline-none"
-                            placeholder="Nombre del cliente"
-                            aria-label="Cliente"
-                        />
-                        <span
-                            v-if="counts[index] > 0"
-                            class="inline-flex items-center gap-1 rounded-full bg-card px-2 py-0.5 text-xs font-semibold"
-                            :class="color(index).text"
-                            :title="`${counts[index]} mensajes asignados`"
-                        >
-                            <Sparkles class="size-3" aria-hidden="true" />
-                            {{ counts[index] }}
-                        </span>
-                        <button
-                            type="button"
-                            class="grid size-8 place-items-center rounded-full text-muted-foreground transition hover:bg-rose-100 hover:text-rose-600"
-                            aria-label="Quitar este cliente"
-                            @click="removeGroup(index)"
-                        >
-                            <Trash2 class="size-4" />
-                        </button>
-                    </div>
-
-                    <div class="space-y-3 p-4">
-                        <!-- Result -->
-                        <div class="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-                            <button
-                                v-for="option in outcomes"
-                                :key="String(option.value)"
-                                type="button"
-                                class="flex items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-sm font-semibold transition"
-                                :class="
-                                    group.outcome === option.value
-                                        ? option.on
-                                        : 'border-border text-muted-foreground hover:bg-muted'
-                                "
-                                :aria-pressed="group.outcome === option.value"
-                                @click="group.outcome = option.value"
-                            >
-                                <component
-                                    :is="option.icon"
-                                    class="size-4"
-                                    aria-hidden="true"
-                                />
-                                {{ option.label }}
-                            </button>
-                        </div>
-
-                        <!-- Amount -->
-                        <label
-                            v-if="group.outcome === 'approved'"
-                            class="flex items-center gap-2 rounded-xl border-2 border-[#7CC23A]/40 bg-lime-50/60 px-4 py-2 focus-within:border-[#7CC23A] dark:bg-lime-500/5"
-                        >
-                            <span class="text-2xl font-bold text-lime-700">$</span>
-                            <input
-                                v-model="group.amount"
-                                type="text"
-                                inputmode="decimal"
-                                class="min-w-0 flex-1 border-0 bg-transparent text-2xl font-extrabold text-foreground tabular-nums placeholder:text-muted-foreground/50 focus:outline-none"
-                                placeholder="0"
-                                aria-label="Monto autorizado"
-                            />
-                        </label>
-
-                        <!-- Tipo -->
                         <div
-                            class="flex flex-wrap gap-1.5"
-                            role="group"
-                            aria-label="Tipo"
+                            class="flex items-center gap-3 px-4 py-2"
+                            :class="color(index).soft"
                         >
-                            <button
-                                v-for="option in typeOptions"
-                                :key="option"
-                                type="button"
-                                class="rounded-full border px-3 py-1 text-xs font-semibold transition"
-                                :class="
-                                    group.type === option
-                                        ? 'border-[#1E6672] bg-[#1E6672] text-white'
-                                        : 'border-border text-muted-foreground hover:border-[#1E6672]/50'
-                                "
-                                :aria-pressed="group.type === option"
-                                @click="group.type = group.type === option ? '' : option"
+                            <span
+                                class="grid size-8 shrink-0 place-items-center rounded-full text-sm font-extrabold text-white"
+                                :class="color(index).dot"
+                                >{{ index + 1 }}</span
                             >
-                                {{ option }}
+                            <input
+                                v-model="group.client"
+                                type="text"
+                                maxlength="255"
+                                class="min-w-0 flex-1 border-0 bg-transparent text-base font-bold text-foreground uppercase placeholder:font-medium placeholder:text-muted-foreground/70 placeholder:normal-case focus:outline-none"
+                                :placeholder="
+                                    completing
+                                        ? 'Nombre del cliente *'
+                                        : 'Nombre del cliente'
+                                "
+                                aria-label="Cliente"
+                                :aria-invalid="
+                                    Boolean(errorOf(index, 'client'))
+                                "
+                                data-group-field="client"
+                            />
+                            <span
+                                v-if="counts[index] > 0"
+                                class="inline-flex items-center gap-1 rounded-full bg-card px-2 py-0.5 text-xs font-semibold"
+                                :class="color(index).text"
+                                :title="`${counts[index]} mensajes asignados`"
+                            >
+                                <Sparkles class="size-3" aria-hidden="true" />
+                                {{ counts[index] }}
+                            </span>
+                            <button
+                                type="button"
+                                class="grid size-8 place-items-center rounded-full text-muted-foreground transition hover:bg-rose-100 hover:text-rose-600"
+                                aria-label="Quitar esta solicitud"
+                                @click="removeGroup(index)"
+                            >
+                                <Trash2 class="size-4" />
                             </button>
                         </div>
-
-                        <!-- Sucursal / producto -->
-                        <div class="grid grid-cols-2 gap-2">
-                            <input
-                                v-model="group.branch"
-                                type="text"
-                                class="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm font-semibold uppercase placeholder:font-normal placeholder:normal-case focus:border-[#2BB5CE] focus:bg-card focus:outline-none"
-                                placeholder="Sucursal"
-                                aria-label="Sucursal"
-                            />
-                            <input
-                                v-model="group.product"
-                                type="text"
-                                class="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm font-semibold uppercase placeholder:font-normal placeholder:normal-case focus:border-[#2BB5CE] focus:bg-card focus:outline-none"
-                                placeholder="Producto"
-                                aria-label="Producto"
-                            />
-                        </div>
-
-                        <!-- Date: the days, one tap -->
-                        <div
-                            v-if="group.outcome"
-                            class="flex gap-1.5 overflow-x-auto pb-1"
-                            role="group"
-                            aria-label="Fecha del resultado"
+                        <p
+                            v-if="errorOf(index, 'client')"
+                            class="px-4 pt-1.5 text-xs text-destructive"
                         >
-                            <button
-                                v-for="day in days"
-                                :key="day.value"
-                                type="button"
-                                class="flex min-w-14 shrink-0 flex-col items-center rounded-lg border px-2 py-1 transition"
-                                :class="
-                                    group.date === day.value
-                                        ? 'border-[#0F2F38] bg-[#0F2F38] text-white'
-                                        : 'border-border text-muted-foreground hover:bg-muted'
+                            {{ errorOf(index, 'client') }}
+                        </p>
+
+                        <div class="space-y-3 p-4">
+                            <!-- Sucursal / producto / monto solicitado -->
+                            <div class="grid grid-cols-3 gap-2">
+                                <label class="grid content-start gap-1">
+                                    <span :class="labelClass"
+                                        >Sucursal<template v-if="completing">
+                                            *</template
+                                        ></span
+                                    >
+                                    <input
+                                        v-model="group.branch"
+                                        type="text"
+                                        maxlength="255"
+                                        :class="fieldClass"
+                                        :aria-invalid="
+                                            Boolean(errorOf(index, 'branch'))
+                                        "
+                                        data-group-field="branch"
+                                    />
+                                </label>
+                                <label class="grid content-start gap-1">
+                                    <span :class="labelClass"
+                                        >Producto<template v-if="completing">
+                                            *</template
+                                        ></span
+                                    >
+                                    <input
+                                        v-model="group.product"
+                                        type="text"
+                                        maxlength="255"
+                                        :class="fieldClass"
+                                        :aria-invalid="
+                                            Boolean(errorOf(index, 'product'))
+                                        "
+                                        data-group-field="product"
+                                    />
+                                </label>
+                                <label class="grid content-start gap-1">
+                                    <span :class="labelClass"
+                                        >Monto solicitado<template
+                                            v-if="completing"
+                                        >
+                                            *</template
+                                        ></span
+                                    >
+                                    <span class="relative">
+                                        <span
+                                            class="pointer-events-none absolute inset-y-0 left-2.5 grid place-items-center text-sm text-muted-foreground"
+                                            aria-hidden="true"
+                                            >$</span
+                                        >
+                                        <input
+                                            :value="group.requested"
+                                            type="text"
+                                            inputmode="decimal"
+                                            maxlength="16"
+                                            :class="[
+                                                fieldClass,
+                                                'pl-6 tabular-nums',
+                                            ]"
+                                            :aria-invalid="
+                                                Boolean(
+                                                    errorOf(index, 'requested'),
+                                                )
+                                            "
+                                            data-group-field="requested"
+                                            @input="
+                                                setRequested(
+                                                    group,
+                                                    (
+                                                        $event.target as HTMLInputElement
+                                                    ).value,
+                                                )
+                                            "
+                                        />
+                                    </span>
+                                </label>
+                            </div>
+                            <ul
+                                v-if="
+                                    errorOf(index, 'branch') ||
+                                    errorOf(index, 'product') ||
+                                    errorOf(index, 'requested')
                                 "
-                                :aria-pressed="group.date === day.value"
-                                @click="group.date = day.value"
+                                class="grid gap-0.5 text-xs text-destructive"
                             >
-                                <span class="text-[0.65rem] font-semibold uppercase">{{
-                                    day.top
-                                }}</span>
-                                <span class="text-sm font-bold">{{ day.day }}</span>
-                            </button>
+                                <li
+                                    v-for="field in DATA_FIELDS"
+                                    v-show="errorOf(index, field)"
+                                    :key="field"
+                                >
+                                    {{ errorOf(index, field) }}
+                                </li>
+                            </ul>
+
+                            <!-- Tipo -->
+                            <div
+                                class="flex flex-wrap gap-1.5"
+                                role="group"
+                                aria-label="Tipo"
+                            >
+                                <button
+                                    v-for="option in typeOptions"
+                                    :key="option"
+                                    type="button"
+                                    class="rounded-full border px-3 py-1 text-xs font-semibold transition"
+                                    :class="
+                                        group.type === option
+                                            ? 'border-[#1E6672] bg-[#1E6672] text-white'
+                                            : 'border-border text-muted-foreground hover:border-[#1E6672]/50'
+                                    "
+                                    :aria-pressed="group.type === option"
+                                    @click="
+                                        group.type =
+                                            group.type === option ? '' : option
+                                    "
+                                >
+                                    {{ option }}
+                                </button>
+                            </div>
+
+                            <!-- Result -->
+                            <div
+                                class="grid gap-1.5"
+                                :class="
+                                    completing
+                                        ? 'grid-cols-3'
+                                        : 'grid-cols-2 sm:grid-cols-4'
+                                "
+                                role="group"
+                                aria-label="Resultado"
+                            >
+                                <button
+                                    v-for="(option, optionIndex) in outcomes"
+                                    :key="String(option.value)"
+                                    type="button"
+                                    class="flex items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-sm font-semibold transition"
+                                    :class="[
+                                        group.outcome === option.value
+                                            ? option.on
+                                            : 'border-border text-muted-foreground hover:bg-muted',
+                                        errorOf(index, 'outcome') &&
+                                            'border-destructive/60',
+                                    ]"
+                                    :aria-pressed="
+                                        group.outcome === option.value
+                                    "
+                                    :data-group-field="
+                                        optionIndex === 0
+                                            ? 'outcome'
+                                            : undefined
+                                    "
+                                    @click="group.outcome = option.value"
+                                >
+                                    <component
+                                        :is="option.icon"
+                                        class="size-4 shrink-0"
+                                        aria-hidden="true"
+                                    />
+                                    <span
+                                        class="min-w-0 text-center leading-tight"
+                                        >{{ option.label }}</span
+                                    >
+                                </button>
+                            </div>
+                            <p
+                                v-if="errorOf(index, 'outcome')"
+                                class="text-xs text-destructive"
+                            >
+                                {{ errorOf(index, 'outcome') }}
+                            </p>
+
+                            <!-- Monto autorizado: the requested one until typed -->
+                            <Transition
+                                enter-active-class="transition-[opacity,translate] duration-(--duration-base) ease-(--ease-spring-soft) motion-reduce:transition-none"
+                                enter-from-class="opacity-0 -translate-y-1"
+                            >
+                                <div
+                                    v-if="group.outcome === 'approved'"
+                                    class="grid gap-1"
+                                >
+                                    <label
+                                        class="flex items-center gap-2 rounded-xl border-2 border-[#7CC23A]/40 bg-lime-50/60 px-4 py-1.5 focus-within:border-[#7CC23A] dark:bg-lime-500/5"
+                                        :class="
+                                            errorOf(index, 'amount') &&
+                                            'border-destructive/60'
+                                        "
+                                    >
+                                        <span
+                                            class="text-xs font-semibold text-lime-800 dark:text-lime-300"
+                                            >Monto autorizado<template
+                                                v-if="completing"
+                                            >
+                                                *</template
+                                            ></span
+                                        >
+                                        <span
+                                            class="ml-auto text-xl font-bold text-lime-700"
+                                            >$</span
+                                        >
+                                        <input
+                                            :value="group.amount"
+                                            type="text"
+                                            inputmode="decimal"
+                                            maxlength="16"
+                                            class="w-32 min-w-0 border-0 bg-transparent text-xl font-extrabold text-foreground tabular-nums placeholder:text-muted-foreground/50 focus:outline-none"
+                                            placeholder="0"
+                                            aria-label="Monto autorizado"
+                                            :aria-invalid="
+                                                Boolean(
+                                                    errorOf(index, 'amount'),
+                                                )
+                                            "
+                                            data-group-field="amount"
+                                            @input="
+                                                setAmount(
+                                                    group,
+                                                    (
+                                                        $event.target as HTMLInputElement
+                                                    ).value,
+                                                )
+                                            "
+                                        />
+                                    </label>
+                                    <p
+                                        v-if="errorOf(index, 'amount')"
+                                        class="text-xs text-destructive"
+                                    >
+                                        {{ errorOf(index, 'amount') }}
+                                    </p>
+                                    <p
+                                        v-else-if="
+                                            !group.amountEdited &&
+                                            group.requested
+                                        "
+                                        class="text-xs text-muted-foreground"
+                                    >
+                                        Igual al monto solicitado; cámbialo si
+                                        se autorizó otro.
+                                    </p>
+                                </div>
+                            </Transition>
+
+                            <!-- Date: the days, one tap -->
+                            <div
+                                v-if="group.outcome"
+                                class="flex gap-1.5 overflow-x-auto pb-1"
+                                role="group"
+                                aria-label="Fecha del resultado"
+                            >
+                                <button
+                                    v-for="day in days"
+                                    :key="day.value"
+                                    type="button"
+                                    class="flex min-w-14 shrink-0 flex-col items-center rounded-lg border px-2 py-1 transition"
+                                    :class="
+                                        group.date === day.value
+                                            ? 'border-[#0F2F38] bg-[#0F2F38] text-white'
+                                            : 'border-border text-muted-foreground hover:bg-muted'
+                                    "
+                                    :aria-pressed="group.date === day.value"
+                                    @click="group.date = day.value"
+                                >
+                                    <span
+                                        class="text-[0.65rem] font-semibold uppercase"
+                                        >{{ day.top }}</span
+                                    >
+                                    <span class="text-sm font-bold">{{
+                                        day.day
+                                    }}</span>
+                                </button>
+                            </div>
                         </div>
-                    </div>
-                </article>
+                    </article>
+                </TransitionGroup>
 
                 <button
                     type="button"
@@ -543,15 +1212,37 @@ function save(): void {
                     @click="addGroup"
                 >
                     <Plus class="size-4" aria-hidden="true" />
-                    Otro cliente
+                    Otra solicitud
                 </button>
             </section>
         </div>
 
-        <!-- Save bar -->
+        <!-- Save bar (and, when completing, the one question for all). On the
+             bottom edge also at the end of the page, so the help button
+             rises above it (data-dock-bottom) instead of covering «Guardar». -->
         <div
-            class="sticky bottom-0 z-30 -mx-1 rounded-xl border bg-card/95 px-4 py-3 shadow-lg backdrop-blur"
+            class="sticky bottom-0 z-30 -mx-1 -mb-(--page-gutter) grid gap-3 rounded-xl border bg-card/95 px-4 py-3 shadow-lg backdrop-blur md:-mb-(--page-gutter-md) lg:-mb-(--page-gutter-lg)"
+            data-dock-bottom
         >
+            <ReprocessQuestion
+                v-if="completing"
+                v-model="feedback"
+                :error="allErrors.feedback_count"
+                :disabled="saving"
+            />
+            <ul
+                v-if="errorList.length > 0"
+                class="grid gap-0.5 rounded-lg bg-destructive/5 px-3 py-2 text-xs font-medium text-destructive"
+                role="alert"
+                data-split-errors
+            >
+                <li v-for="message in errorList.slice(0, 4)" :key="message">
+                    {{ message }}
+                </li>
+                <li v-if="errorList.length > 4">
+                    y {{ errorList.length - 4 }} más.
+                </li>
+            </ul>
             <div class="flex items-center justify-end gap-2">
                 <Button variant="ghost" as-child>
                     <Link :href="backUrl">Cancelar</Link>
@@ -559,10 +1250,19 @@ function save(): void {
                 <Button
                     :disabled="saving"
                     class="bg-[#1E6672] text-white hover:bg-[#164a54]"
+                    data-split-save
                     @click="save"
                 >
                     <Save class="size-4" aria-hidden="true" />
-                    {{ saving ? 'Guardando…' : 'Guardar' }}
+                    <!-- On phones the count does not fit beside «Cancelar». -->
+                    <span
+                        >{{ saveLabel
+                        }}<span
+                            v-if="completing && !saving"
+                            class="max-sm:hidden"
+                            >{{ ` ${groups.length} solicitudes` }}</span
+                        ></span
+                    >
                 </Button>
             </div>
         </div>

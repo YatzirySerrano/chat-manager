@@ -8,16 +8,14 @@ import {
     displayRequestFieldValue,
 } from '@/components/conversations/requestFields';
 import { Button } from '@/components/ui/button';
-import type { ConversationMessage, ConversationSummary } from '@/types';
+import type { ConversationSummary } from '@/types';
 
 /**
  * «Datos de la solicitud» under the chat header: one line of chips
  * («Producto: S12», «Cliente: …») with a «+N» that unfolds the rest, so the
  * data is at hand without taking over the chat. A chip copies its value.
- * Nothing is shown while the conversation has no data.
- *
- * It also owns the capture dialog: the message bubbles reach it through
- * ConversationChat (provideRequestCapture) with `capture(message)`.
+ * Nothing is shown while the conversation has no data. The pencil opens
+ * the edit dialog; the data itself is confirmed when completing the request.
  */
 const props = defineProps<{
     conversation: ConversationSummary;
@@ -46,22 +44,10 @@ watch(
 );
 
 const dialogOpen = ref(false);
-const dialogMode = ref<'capture' | 'edit'>('edit');
-const dialogMessage = ref<ConversationMessage | null>(null);
-
-function capture(message: ConversationMessage): void {
-    dialogMode.value = 'capture';
-    dialogMessage.value = message;
-    dialogOpen.value = true;
-}
 
 function edit(): void {
-    dialogMode.value = 'edit';
-    dialogMessage.value = null;
     dialogOpen.value = true;
 }
-
-defineExpose({ capture });
 </script>
 
 <template>
@@ -142,7 +128,5 @@ defineExpose({ capture });
     <RequestFieldsDialog
         v-model:open="dialogOpen"
         :conversation="conversation"
-        :mode="dialogMode"
-        :message="dialogMessage"
     />
 </template>

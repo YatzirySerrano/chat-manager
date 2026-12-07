@@ -7,6 +7,7 @@ use App\Models\Conversation;
 use App\Models\ConversationRequest;
 use App\Models\User;
 use App\Support\RequestFields\RequestFieldCatalog;
+use App\Support\RequestOutcomeEvidence;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -25,10 +26,10 @@ use Illuminate\Support\Facades\DB;
 class SaveConversationRequestSplit
 {
     /** The fields of a sub-request, in the order of a request. */
-    private const FIELD_KEYS = ['cliente', 'sucursal', 'tipo', 'producto'];
+    private const FIELD_KEYS = ['cliente', 'sucursal', 'tipo', 'producto', 'monto_solicitado'];
 
     /**
-     * @param  list<array{client?: ?string, branch?: ?string, type?: ?string, product?: ?string, outcome?: ?string, amount?: ?string, date?: ?string, message_ids?: list<int>}>  $groups
+     * @param  list<array{client?: ?string, branch?: ?string, type?: ?string, product?: ?string, requested?: ?string, outcome?: ?string, amount?: ?string, date?: ?string, message_ids?: list<int>}>  $groups
      * @param  string  $timezone  Platform time zone, for the result date.
      * @return int Number of sub-requests saved.
      */
@@ -73,7 +74,7 @@ class SaveConversationRequestSplit
      * The request data of a sub-request as a {key,label,value} list, in the
      * order of a request, dropping the empty fields.
      *
-     * @param  array{client?: ?string, branch?: ?string, type?: ?string, product?: ?string}  $group
+     * @param  array{client?: ?string, branch?: ?string, type?: ?string, product?: ?string, requested?: ?string}  $group
      * @return list<array{key: string, label: string, value: string}>
      */
     private function fields(array $group): array
@@ -83,6 +84,10 @@ class SaveConversationRequestSplit
             'sucursal' => $group['branch'] ?? null,
             'tipo' => $group['type'] ?? null,
             'producto' => $group['product'] ?? null,
+            // «Monto solicitado» as people read it («$3,000»).
+            'monto_solicitado' => is_string($requested = $group['requested'] ?? null) && ($amount = RequestOutcomeEvidence::amount($requested)) !== null
+                ? RequestOutcomeEvidence::display($amount)
+                : $requested,
         ];
 
         $fields = [];

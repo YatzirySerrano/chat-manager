@@ -50,7 +50,7 @@
         @php
             $seoName = $page['props']['platform']['name'] ?? config('app.name', 'Chat Manager');
             $seoBase = app()->environment('production') ? rtrim((string) config('app.url'), '/') : url('/');
-            $seoTitle = $seoName.' | Centro de atención omnicanal';
+            $seoTitle = $seoName.' | Mr Lana';
             $seoDescription = $seoName.': WhatsApp, Messenger, Instagram y chat web en una sola bandeja. Asigna, responde y da seguimiento a cada conversación con todo tu equipo.';
             $seoImage = $seoBase.'/og-image.png';
             $seoPublic = ($page['component'] ?? '') === 'auth/Login';

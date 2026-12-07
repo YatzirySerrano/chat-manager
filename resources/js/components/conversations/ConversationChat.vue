@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { router, useHttp } from '@inertiajs/vue3';
+import { Link, router, useHttp } from '@inertiajs/vue3';
 import {
     ArrowLeft,
+    Layers,
     MessagesSquare,
     Palette,
     PanelRight,
@@ -41,10 +42,6 @@ import AwaitingInfoNotice from '@/components/conversations/AwaitingInfoNotice.vu
 import { isAwaitingInfo } from '@/components/conversations/queueRules';
 import ReadinessBadge from '@/components/conversations/ReadinessBadge.vue';
 import RequestFieldsStrip from '@/components/conversations/RequestFieldsStrip.vue';
-import {
-    capturedMessageIds,
-    provideRequestCapture,
-} from '@/components/conversations/requestFields';
 import TemplatePickerDialog from '@/components/conversations/TemplatePickerDialog.vue';
 import { useConversationTimeline } from '@/components/conversations/useConversationTimeline';
 import { reportMessageStatus } from '@/components/conversations/useInboxMessageStatus';
@@ -63,6 +60,7 @@ import {
 import { afterUserVisits, onReconnect } from '@/lib/realtime';
 import { formatPhone } from '@/lib/phone';
 import { read as markRead } from '@/routes/conversations';
+import { edit as requestSplitRoute } from '@/routes/conversations/request-split';
 import type {
     ComposerSettings,
     ConversationMessage,
@@ -459,19 +457,20 @@ const paneStyle = computed(() =>
 const composerRef = ref<InstanceType<typeof ChatComposer> | null>(null);
 
 /*
- * «Tomar datos de la solicitud» on a message bubble opens the capture
- * dialog of the «Datos de la solicitud» strip under the header.
+ * «¿Más de una solicitud?»: the field manager sent the template for several
+ * clients. Opens the page that splits it by message: while it is attended
+ * (whoever may complete it, in Mesa de Control), so the analyst separates
+ * it right from the chat, and once completed under the same rule as the card
+ * of the details panel (MultipleRequestsCard).
  */
-const requestFieldsStrip = ref<InstanceType<typeof RequestFieldsStrip> | null>(
-    null,
+const canSplitRequests = computed(() =>
+    props.conversation.status === 'closed'
+        ? Boolean(props.conversation.completed_at) &&
+          props.conversation.can.record_outcome === true
+        : props.conversation.can.close === true &&
+          props.conversation.request_form !== false &&
+          props.conversation.status !== 'pending',
 );
-provideRequestCapture({
-    enabled: computed(() => props.conversation.can.categorize === true),
-    capturedMessageIds: computed(() =>
-        capturedMessageIds(props.conversation.request_fields),
-    ),
-    capture: (message) => requestFieldsStrip.value?.capture(message),
-});
 const dragDepth = ref(0);
 const dropActive = computed(() => dragDepth.value > 0);
 const dropAllowed = computed(() => composerRef.value?.acceptsFiles ?? false);
@@ -786,6 +785,29 @@ watch(conversationId, () => (dragDepth.value = 0));
                         </DropdownMenuItem>
                     </template>
                 </ConversationActions>
+                <!-- Icon only on a narrow header (the name stays in the title); on
+                     the narrowest one (list and details open beside it) it
+                     leaves its place to the actions: «Solicitud completada»
+                     asks it too. -->
+                <Button
+                    v-if="canSplitRequests"
+                    variant="outline"
+                    size="sm"
+                    class="size-9 shrink-0 rounded-full px-0 text-muted-foreground hover:text-foreground sm:@max-md/chat-header:hidden @2xl/chat-header:w-auto @2xl/chat-header:px-3.5 pointer-coarse:size-11 pointer-coarse:@2xl/chat-header:w-auto"
+                    title="¿Más de una solicitud? Divídela por mensajes para que el reporte muestre cada cliente con su monto"
+                    as-child
+                >
+                    <Link
+                        :href="requestSplitRoute.url(conversation.id)"
+                        aria-label="¿Más de una solicitud? Dividir en varias solicitudes"
+                        data-chat-split-requests
+                    >
+                        <Layers aria-hidden="true" />
+                        <span class="hidden @2xl/chat-header:inline"
+                            >¿Más de una solicitud?</span
+                        >
+                    </Link>
+                </Button>
                 <Button
                     v-if="!phoneLayout"
                     variant="ghost"
@@ -850,10 +872,7 @@ watch(conversationId, () => (dragDepth.value = 0));
             />
 
             <!-- «Datos de la solicitud»: one line of chips, only when there are some. -->
-            <RequestFieldsStrip
-                ref="requestFieldsStrip"
-                :conversation="conversation"
-            />
+            <RequestFieldsStrip :conversation="conversation" />
         </div>
 
         <ChatTimeline

@@ -1,15 +1,16 @@
-import { inject, provide } from 'vue';
-import type { ComputedRef, InjectionKey } from 'vue';
 import { toast } from 'vue-sonner';
 import { formatMoney, normalizeAmount } from '@/lib/outcomes';
-import type { ConversationMessage, ConversationRequestField } from '@/types';
+import type {
+    ConversationOutcomeValue,
+    ConversationRequestField,
+} from '@/types';
 
 /**
- * «Datos de la solicitud»: the request data an analyst takes from a message
- * of the field manager («Tomar datos de la solicitud») and keeps on the
- * conversation. The server reads the message (RequestFieldParser) and
- * decides the key of every label; this file only holds what the chat needs
- * to offer the action and show the result.
+ * «Datos de la solicitud»: the request data kept on the conversation. The
+ * server reads it by itself from the field manager's message
+ * (RequestFieldParser) and the analyst confirms or completes it in the
+ * completion form («Solicitud completada», CompleteRequestPanel); the strip
+ * under the chat header shows it and its pencil corrects it.
  */
 
 /** Known labels offered by «Marcar como…» (RequestFieldCatalog). */
@@ -50,7 +51,7 @@ export const REQUEST_FIELDS_MAX = 20;
 export const REQUEST_FIELD_LABEL_MAX = 40;
 export const REQUEST_FIELD_VALUE_MAX = 255;
 
-/** A row of the capture or edit dialog. */
+/** A row of the edit dialog. */
 export type RequestFieldRow = {
     id: number;
     selected: boolean;
@@ -58,72 +59,6 @@ export type RequestFieldRow = {
     value: string;
     message_id: number | null;
 };
-
-/**
- * Quick check, while the chat is painted, of whether a message reads as a
- * request: at least two lines «Etiqueta: valor» with a value (the server
- * reads it in full when the action is used). It only decides how visible
- * «Tomar datos de la solicitud» is, never whether it is offered.
- */
-export function looksLikeRequest(text: string | null | undefined): boolean {
-    if (!text) {
-        return false;
-    }
-
-    let labeled = 0;
-
-    for (const raw of text.split(/\r?\n/).slice(0, 60)) {
-        const line = raw.replace(/[*_~`]/g, '').trim();
-        const match = /^([^:\d][^:]{0,39}):\s*(.*)$/u.exec(line);
-
-        if (
-            match &&
-            /\p{L}/u.test(match[1]) &&
-            // A time («a las 10:30»), not a label.
-            !/\d$/.test(match[1].trim()) &&
-            match[2].replace(/^\$\s*/, '').trim() !== ''
-        ) {
-            labeled++;
-        }
-
-        if (labeled >= 2) {
-            return true;
-        }
-    }
-
-    return false;
-}
-
-/** What a message bubble needs to offer the action. */
-export type RequestCapture = {
-    /** Whether the viewer may keep request data here (can.categorize). */
-    enabled: ComputedRef<boolean>;
-    /** Messages some kept field was taken from. */
-    capturedMessageIds: ComputedRef<Set<number>>;
-    capture: (message: ConversationMessage) => void;
-};
-
-const REQUEST_CAPTURE: InjectionKey<RequestCapture> = Symbol('requestCapture');
-
-/** Offered by the open chat (ConversationChat) to its message bubbles. */
-export function provideRequestCapture(capture: RequestCapture): void {
-    provide(REQUEST_CAPTURE, capture);
-}
-
-/** Null outside an open chat (previews, history): no action there. */
-export function useRequestCapture(): RequestCapture | null {
-    return inject(REQUEST_CAPTURE, null);
-}
-
-export function capturedMessageIds(
-    fields: ConversationRequestField[] | undefined,
-): Set<number> {
-    return new Set(
-        (fields ?? [])
-            .map((field) => field.message_id)
-            .filter((id): id is number => id !== null),
-    );
-}
 
 export async function copyRequestField(
     field: Pick<ConversationRequestField, 'label' | 'value'>,
@@ -162,3 +97,57 @@ export function displayRequestFieldValue(
 
     return amount ? formatMoney(amount) : field.value;
 }
+
+/** «Tipo» of a credit request, offered by the completion form. */
+export const REQUEST_TYPE_OPTIONS = [
+    'Nuevo',
+    'Renovación',
+    'Reactivación',
+    'Refinanciamiento',
+    'Adicional',
+] as const;
+
+/** The value of a kept field by its key ('' when there is none). */
+export function requestFieldValue(
+    fields: ConversationRequestField[] | undefined,
+    key: string,
+): string {
+    return fields?.find((field) => field.key === key)?.value.trim() ?? '';
+}
+
+/**
+ * An amount as shown in a money input: a valid one with thousands
+ * separators and no sign («$3000» → «3,000»), anything else as typed so the
+ * person sees what to fix.
+ */
+export function amountInputValue(input: string): string {
+    const amount = normalizeAmount(input);
+
+    if (!amount) {
+        return input.trim();
+    }
+
+    return Number(amount).toLocaleString('es-MX', {
+        maximumFractionDigits: 2,
+    });
+}
+
+/** The request data confirmed when completing (CompleteRequestPanel). */
+export type CompletedRequestFields = {
+    cliente: string;
+    /** The group of a group credit, kept as it came. */
+    grupo?: string;
+    sucursal: string;
+    producto: string;
+    tipo: string;
+    monto_solicitado: string;
+};
+
+/** What «Solicitud completada» sends besides `completed` and `farewell`. */
+export type CompleteRequestPayload = {
+    outcome: ConversationOutcomeValue | null;
+    outcome_amount: string | null;
+    /** «¿Fue reproceso?»: 0 for «No», otherwise how many times. */
+    feedback_count?: number;
+    request_fields?: CompletedRequestFields;
+};

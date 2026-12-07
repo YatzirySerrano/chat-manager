@@ -1,13 +1,6 @@
 <script setup lang="ts">
 import { useHttp } from '@inertiajs/vue3';
-import {
-    Ban,
-    BadgeCheck,
-    CircleSlash,
-    MessageCircleQuestion,
-    Sparkles,
-    XCircle,
-} from '@lucide/vue';
+import { Ban, BadgeCheck, CircleSlash, Sparkles, XCircle } from '@lucide/vue';
 import { computed, nextTick, ref, watch } from 'vue';
 import FormField from '@/components/FormField.vue';
 import { Button } from '@/components/ui/button';
@@ -32,45 +25,22 @@ import type {
 } from '@/types';
 
 /**
- * The credit result of a request: «Crédito aprobado» with its «Monto
- * autorizado», «Rechazada», «Cancelada» (worked and withdrawn, no amount),
- * or none yet. Opened when completing the
- * request (`complete`) and to correct it afterwards (`correct`).
+ * Corrects the credit result of a completed request afterwards
+ * (RequestOutcomeCard): «Crédito aprobado» with its «Monto autorizado»,
+ * «Rechazada», «Cancelada» (worked and withdrawn, no amount), or none.
+ * The result written in the chat (the team's «Se autoriza …» /
+ * «Solicitud rechazada» reply, or the captured amount) is shown as a hint
+ * and pre-selected only when nothing was recorded yet.
  *
- * Completing is one click: four big buttons complete right away
- * («Crédito aprobado · $3,000», «Rechazada», «Cancelada», «Sin resultado»). The amount
- * comes from the «Monto autorizado» of the request data (typed in
- * «Resolución» or taken from the authorization sent) or from the
- * suggestion, and is shown on the button. The suggested result (the
- * team's «Se autoriza …» / «Solicitud rechazada» reply, or the captured
- * amount) is highlighted and focused, so Enter completes with it. Only an
- * approval with no known amount offers a small optional amount field
- * beside it, which never blocks completing.
- *
- * Correcting keeps the choice, the amount field and «Guardar resultado».
- * Nothing is forced: the result can be recorded later from the details
- * panel.
+ * Completing the request is another form (CompleteRequestPanel), which
+ * also asks for the request data and whether it was reworked.
  */
 const props = defineProps<{
     conversationId: number;
-    mode: 'complete' | 'correct';
-    /** Completing sends the connection's farewell (complete mode only). */
-    farewell?: boolean;
-    /** The result recorded now (correct mode). */
+    /** The result recorded now. */
     current?: ConversationOutcome | null;
-    /** «Monto autorizado» of the request data, as written («$3,000»). */
-    authorizedAmount?: string | null;
     processing?: boolean;
     error?: string;
-    /**
-     * Complete mode: basic data of a request not detected («Cliente»,
-     * «Producto»). Then it is not a request («Buenas tardes, ¿me checan si
-     * tiene adeudo?»): it cannot be completed, and the dialog offers «No es
-     * solicitud» instead.
-     */
-    missing?: string[];
-    /** Whether the viewer may mark it «No es solicitud». */
-    canMarkNotRequest?: boolean;
 }>();
 
 const open = defineModel<boolean>('open', { required: true });
@@ -80,30 +50,20 @@ const emit = defineEmits<{
         payload: {
             outcome: ConversationOutcomeValue | null;
             outcome_amount: string | null;
-            /** «¿Tuvo retro?» (complete mode): times it went back to the field manager. */
-            feedback_count?: number;
         },
     ];
-    notRequest: [];
 }>();
-
-/* Not a request: completing is blocked until the data is captured. */
-const blocked = computed(
-    () => props.mode === 'complete' && (props.missing?.length ?? 0) > 0,
-);
 
 type Choice = ConversationOutcomeValue | 'none';
 
 const choice = ref<Choice>('none');
 const amount = ref('');
-/* Complete mode: the optional amount of an approval with none known. */
-const quickAmount = ref('');
 const amountError = ref<string | undefined>(undefined);
 /* The person chose something: a late suggestion never overrides it. */
 const touched = ref(false);
 const suggestion = ref<ConversationOutcomeSuggestion | null>(null);
 
-const options = computed<RadioCardOption<Choice>[]>(() => [
+const options: RadioCardOption<Choice>[] = [
     {
         value: 'approved',
         label: 'Crédito aprobado',
@@ -129,28 +89,12 @@ const options = computed<RadioCardOption<Choice>[]>(() => [
             'Lo registras después; si ya enviaste «Se autoriza…» o «Rechazada», se toma de ese mensaje',
         icon: CircleSlash,
     },
-]);
+];
 
 const request = useHttp<
     Record<string, never>,
-    {
-        suggestion: ConversationOutcomeSuggestion | null;
-        feedback?: { confirmed: number | null };
-    }
+    { suggestion: ConversationOutcomeSuggestion | null }
 >({});
-
-/*
- * «¿Tuvo retro?»: whether the request had to be reworked (the credit did
- * not pass and was sent again, analysis issues…) and how many times. Only
- * this confirmation counts as retro; «Necesita información» does not.
- * Starts at «No» (or what was confirmed before, if it was reopened).
- */
-const feedbackCount = ref(0);
-const feedbackChoices = [1, 2, 3, 4, 5];
-
-function setFeedback(value: number): void {
-    feedbackCount.value = Math.max(0, Math.min(50, Math.round(value)));
-}
 
 function apply(value: Choice, money: string | null): void {
     choice.value = value;
@@ -172,16 +116,8 @@ async function loadSuggestion(): Promise<void> {
 
         suggestion.value = result.suggestion;
 
-        if (result.feedback) {
-            setFeedback(result.feedback.confirmed ?? 0);
-        }
-
-        // Correcting a recorded result: the suggestion is only a hint.
-        if (
-            result.suggestion &&
-            !touched.value &&
-            !(props.mode === 'correct' && props.current)
-        ) {
+        // A recorded result is being corrected: the suggestion is only a hint.
+        if (result.suggestion && !touched.value && !props.current) {
             apply(result.suggestion.outcome, result.suggestion.amount);
         }
     } catch {
@@ -200,58 +136,15 @@ watch(
 
         touched.value = false;
         amountError.value = undefined;
-        quickAmount.value = '';
-        feedbackCount.value = 0;
         apply(props.current?.value ?? 'none', props.current?.amount ?? null);
         void loadSuggestion();
     },
     { immediate: true },
 );
 
-/* Complete mode: the amount already known, as the server expects it («3000»). */
-const knownAmount = computed<string | null>(() => {
-    const typed = props.authorizedAmount
-        ? normalizeAmount(props.authorizedAmount)
-        : null;
-
-    if (typed) {
-        return typed;
-    }
-
-    const found = suggestion.value;
-
-    return found?.outcome === 'approved' && found.amount
-        ? String(Number(found.amount))
-        : null;
-});
-
-/* What Enter completes with: the suggestion, an approval with a known amount, or none. */
-const suggested = computed<Choice>(() => {
-    if (suggestion.value) {
-        return suggestion.value.outcome;
-    }
-
-    return knownAmount.value ? 'approved' : 'none';
-});
-
-function focusQuick(value: Choice): void {
-    void nextTick(() =>
-        document
-            .querySelector<HTMLButtonElement>(`[data-outcome-quick="${value}"]`)
-            ?.focus(),
-    );
-}
-
-/* Enter confirms: the dialog opens with the main (or suggested) button focused. */
+/* Enter confirms: the dialog opens with the main button focused. */
 function focusConfirm(event: Event): void {
     event.preventDefault();
-
-    if (props.mode === 'complete') {
-        focusQuick(suggested.value);
-
-        return;
-    }
-
     void nextTick(() =>
         document
             .querySelector<HTMLButtonElement>('[data-outcome-confirm]')
@@ -259,76 +152,14 @@ function focusConfirm(event: Event): void {
     );
 }
 
-/* A late suggestion moves the focus to it, unless the person already chose. */
-watch(suggested, (value) => {
-    if (open.value && props.mode === 'complete' && !touched.value) {
-        focusQuick(value);
-    }
-});
-
 watch(choice, (value) => {
-    if (props.mode === 'correct' && value === 'approved') {
+    if (value === 'approved') {
         void nextTick(() => document.getElementById('outcome-amount')?.focus());
     }
 });
 
 function pick(): void {
     touched.value = true;
-}
-
-const approvedLabel = computed(() =>
-    knownAmount.value
-        ? `Crédito aprobado · ${formatMoney(knownAmount.value)}`
-        : 'Crédito aprobado',
-);
-
-const quickChoices = computed(() =>
-    options.value.map((option) => ({
-        ...option,
-        label: option.value === 'approved' ? approvedLabel.value : option.label,
-    })),
-);
-
-function quickClass(value: Choice): string[] {
-    return [
-        'relative flex w-full min-w-0 items-center gap-3 rounded-lg border bg-card px-4 py-3 text-left text-sm outline-none transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/45 disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-12',
-        suggested.value === value
-            ? 'border-primary ring-1 ring-primary'
-            : 'border-input',
-    ];
-}
-
-/* One click completes: an approval carries the known (or typed) amount. */
-function complete(value: Choice): void {
-    if (props.processing || blocked.value) {
-        return;
-    }
-
-    let money: string | null = null;
-
-    if (value === 'approved') {
-        if (knownAmount.value) {
-            money = knownAmount.value;
-        } else {
-            const typed = normalizeAmount(quickAmount.value);
-
-            if (typed === null) {
-                amountError.value =
-                    'Escribe el monto solo con números, por ejemplo 3000, o déjalo vacío.';
-
-                return;
-            }
-
-            money = typed === '' ? null : typed;
-        }
-    }
-
-    amountError.value = undefined;
-    emit('confirm', {
-        outcome: value === 'none' ? null : value,
-        outcome_amount: money,
-        feedback_count: feedbackCount.value,
-    });
 }
 
 const suggestionText = computed(() => {
@@ -348,26 +179,8 @@ const suggestionText = computed(() => {
         : `Sugerido por el «Monto autorizado» de los datos de la solicitud: ${result}.`;
 });
 
-const title = computed(() =>
-    props.mode === 'complete'
-        ? 'Solicitud completada'
-        : 'Resultado de la solicitud',
-);
-
-const description = computed(() =>
-    props.mode === 'complete'
-        ? `Elige el resultado del crédito y se completa. ${props.farewell ? 'Se envía al cliente el mensaje de despedida.' : 'No se envía ningún mensaje al cliente.'} Si vuelve a escribir, entra como solicitud nueva.`
-        : 'Corrige el resultado si cambió o se registró mal. Queda en el historial de la conversación.',
-);
-
 function submit(): void {
     if (props.processing) {
-        return;
-    }
-
-    if (props.mode === 'complete') {
-        complete(suggested.value);
-
         return;
     }
 
@@ -406,195 +219,14 @@ function submit(): void {
         >
             <form class="grid gap-4" novalidate @submit.prevent="submit">
                 <DialogHeader>
-                    <DialogTitle>{{ title }}</DialogTitle>
-                    <DialogDescription>{{ description }}</DialogDescription>
+                    <DialogTitle>Resultado de la solicitud</DialogTitle>
+                    <DialogDescription>
+                        Corrige el resultado si cambió o se registró mal. Queda
+                        en el historial de la conversación.
+                    </DialogDescription>
                 </DialogHeader>
 
-                <div
-                    v-if="blocked"
-                    class="grid gap-3 rounded-lg border border-warning/40 bg-warning-soft p-4 text-sm text-warning-soft-foreground"
-                    role="alert"
-                    data-request-missing
-                >
-                    <p class="flex items-start gap-2 font-semibold">
-                        <MessageCircleQuestion
-                            class="mt-0.5 size-4 shrink-0 text-warning"
-                            aria-hidden="true"
-                        />
-                        <span>
-                            No se detectó una solicitud: falta
-                            {{ missing?.join(' y ') }}.
-                        </span>
-                    </p>
-                    <p class="text-muted-foreground">
-                        Si es una consulta (por ejemplo, «¿me checan si tiene
-                        adeudo?»), márcala como «No es solicitud». Si sí es una
-                        solicitud, captura lo que falta en «Datos de la
-                        solicitud» y vuelve a completarla.
-                    </p>
-                    <Button
-                        v-if="canMarkNotRequest"
-                        type="button"
-                        class="justify-self-start"
-                        :disabled="processing"
-                        data-request-missing-not-request
-                        @click="emit('notRequest')"
-                    >
-                        Marcar «No es solicitud»
-                    </Button>
-                </div>
-
-                <fieldset
-                    v-if="mode === 'complete' && !blocked"
-                    class="grid gap-2 rounded-lg border bg-muted/40 p-3"
-                    data-feedback-confirm
-                >
-                    <legend
-                        class="flex w-full items-center justify-between gap-2 px-1 text-sm font-semibold"
-                    >
-                        ¿Tuvo retro?
-                    </legend>
-                    <p class="text-xs text-muted-foreground">
-                        Si la solicitud se tuvo que volver a trabajar (no pasó
-                        el crédito y la volvieron a mandar, temas de
-                        análisis…). Marcar «Necesita información» no cuenta.
-                        Confírmalo antes de elegir el resultado.
-                    </p>
-                    <div class="flex flex-wrap items-center gap-1.5">
-                        <button
-                            type="button"
-                            class="h-8 rounded-full border px-3.5 text-sm font-semibold transition"
-                            :class="
-                                feedbackCount === 0
-                                    ? 'border-success bg-success text-white'
-                                    : 'bg-card hover:bg-accent'
-                            "
-                            :aria-pressed="feedbackCount === 0"
-                            :disabled="processing"
-                            data-feedback-option="0"
-                            @click="setFeedback(0)"
-                        >
-                            No, a la primera
-                        </button>
-                        <span
-                            class="ml-1 text-xs font-medium text-muted-foreground"
-                            >Sí, cuántas:</span
-                        >
-                        <button
-                            v-for="value in feedbackChoices"
-                            :key="value"
-                            type="button"
-                            class="size-8 rounded-full border text-sm font-semibold tabular-nums transition"
-                            :class="
-                                feedbackCount === value
-                                    ? 'border-warning bg-warning text-white'
-                                    : 'bg-card hover:bg-accent'
-                            "
-                            :aria-pressed="feedbackCount === value"
-                            :aria-label="`${value} ${value === 1 ? 'retro' : 'retros'}`"
-                            :disabled="processing"
-                            :data-feedback-option="value"
-                            @click="setFeedback(value)"
-                        >
-                            {{ value }}
-                        </button>
-                        <Input
-                            type="number"
-                            min="0"
-                            max="50"
-                            inputmode="numeric"
-                            class="h-8 w-20"
-                            aria-label="Número de retros"
-                            :model-value="feedbackCount"
-                            :disabled="processing"
-                            data-feedback-input
-                            @update:model-value="setFeedback(Number($event) || 0)"
-                        />
-                    </div>
-                </fieldset>
-
-                <div
-                    v-if="mode === 'complete' && !blocked"
-                    class="grid gap-2"
-                    role="group"
-                    aria-label="Resultado del crédito"
-                    data-outcome-quick-choices
-                >
-                    <div
-                        v-for="option in quickChoices"
-                        :key="option.value"
-                        class="flex flex-col gap-2 sm:flex-row sm:items-stretch"
-                    >
-                        <button
-                            type="button"
-                            :class="quickClass(option.value)"
-                            :disabled="processing"
-                            :data-outcome-quick="option.value"
-                            :aria-describedby="
-                                suggested === option.value
-                                    ? `outcome-suggested-${conversationId}`
-                                    : undefined
-                            "
-                            @click="complete(option.value)"
-                        >
-                            <component
-                                :is="option.icon"
-                                :class="[
-                                    'size-5 shrink-0',
-                                    option.value === 'approved'
-                                        ? 'text-success'
-                                        : option.value === 'rejected'
-                                          ? 'text-destructive'
-                                          : option.value === 'cancelled'
-                                            ? 'text-warning'
-                                            : 'text-muted-foreground',
-                                ]"
-                                aria-hidden="true"
-                            />
-                            <span class="grid min-w-0">
-                                <span class="font-semibold wrap-anywhere">{{
-                                    option.label
-                                }}</span>
-                                <span class="text-xs text-muted-foreground">{{
-                                    option.description
-                                }}</span>
-                            </span>
-                            <span
-                                v-if="suggested === option.value"
-                                :id="`outcome-suggested-${conversationId}`"
-                                class="ml-auto shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary"
-                                >Sugerido</span
-                            >
-                        </button>
-                        <div
-                            v-if="option.value === 'approved' && !knownAmount"
-                            class="relative sm:w-32"
-                            data-outcome-quick-amount
-                        >
-                            <span
-                                class="pointer-events-none absolute inset-y-0 left-3 grid place-items-center text-sm text-muted-foreground"
-                                aria-hidden="true"
-                                >$</span
-                            >
-                            <Input
-                                v-model="quickAmount"
-                                inputmode="decimal"
-                                autocomplete="off"
-                                maxlength="16"
-                                placeholder="Monto"
-                                aria-label="Monto autorizado (opcional)"
-                                class="h-full min-h-10 pl-7"
-                                :aria-invalid="Boolean(amountError)"
-                                :disabled="processing"
-                                @input="pick"
-                                @keydown.enter.prevent="complete('approved')"
-                            />
-                        </div>
-                    </div>
-                </div>
-
                 <RadioCards
-                    v-else-if="mode === 'correct'"
                     v-model="choice"
                     :options="options"
                     aria-label="Resultado del crédito"
@@ -619,7 +251,7 @@ function submit(): void {
                 </p>
 
                 <FormField
-                    v-if="mode === 'correct' && choice === 'approved'"
+                    v-if="choice === 'approved'"
                     id="outcome-amount"
                     label="Monto autorizado (opcional)"
                     :error="amountError ?? error"
@@ -662,7 +294,6 @@ function submit(): void {
                         Cancelar
                     </Button>
                     <Button
-                        v-if="mode === 'correct'"
                         type="submit"
                         :disabled="processing"
                         :loading="processing"

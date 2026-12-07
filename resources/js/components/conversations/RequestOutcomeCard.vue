@@ -256,7 +256,6 @@ function save(
         <CompleteRequestDialog
             v-if="canChange"
             v-model:open="open"
-            mode="correct"
             :conversation-id="conversation.id"
             :current="outcome"
             :processing="saving"

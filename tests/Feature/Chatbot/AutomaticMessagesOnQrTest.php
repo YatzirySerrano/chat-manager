@@ -71,7 +71,7 @@ test('resolving the conversation («Solicitud completada» included) sends the f
     $conversation = Conversation::query()->sole();
     $this->travel(3)->days();
 
-    app(CloseConversation::class)->handle($conversation, User::factory()->administrator()->create(), completed: true);
+    app(CloseConversation::class)->handle($conversation, User::factory()->administrator()->create(), completed: true, requestFields: ['cliente' => 'Ana Leticia', 'producto' => 'S12']);
 
     expect(qrAutomatic($conversation))->toBe([
         ['welcome', '¡Hola Gestor Uno! En breve te atendemos.'],

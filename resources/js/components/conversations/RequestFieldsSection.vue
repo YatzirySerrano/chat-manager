@@ -78,8 +78,8 @@ const editing = ref(false);
             </template>
         </dl>
         <p v-else class="text-sm text-muted-foreground">
-            Sin datos. En un mensaje del gestor usa «Tomar datos de la
-            solicitud» para guardarlos y completar las respuestas rápidas.
+            Sin datos. Se toman solos del mensaje del gestor y se confirman al
+            completar la solicitud.
         </p>
 
         <RequestResolutionFields :conversation="conversation" />
@@ -88,7 +88,6 @@ const editing = ref(false);
             v-if="canEdit"
             v-model:open="editing"
             :conversation="conversation"
-            mode="edit"
         />
     </section>
 </template>

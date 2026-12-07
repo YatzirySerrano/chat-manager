@@ -781,8 +781,27 @@ function query(): Record<string, string | string[]> {
     return result;
 }
 
+/*
+ * The search the list was last asked for (trimmed): typing a space, or
+ * typing and erasing within the debounce, or clearing the box right after
+ * «Limpiar» already applied it, never reloads the same list again.
+ */
+let appliedSearch = props.filters.search.trim();
+
+watch(
+    () => props.filters.search,
+    (value) => (appliedSearch = (value ?? '').trim()),
+);
+
 function apply(): void {
+    appliedSearch = search.value.trim();
     emit('filter', query());
+}
+
+function applySearch(): void {
+    if (search.value.trim() !== appliedSearch) {
+        apply();
+    }
 }
 
 /*
@@ -800,7 +819,17 @@ async function announceFilters(): Promise<void> {
         count === 0 ? 'Sin filtros aplicados' : `Filtros aplicados: ${count}`;
 }
 
-watchDebounced(search, apply, { debounce: 300 });
+watchDebounced(search, applySearch, { debounce: 300 });
+
+/* Enter searches right away, without waiting for the debounce. */
+function searchNow(event: KeyboardEvent): void {
+    if (event.isComposing) {
+        return;
+    }
+
+    event.preventDefault();
+    applySearch();
+}
 
 function change(patch: Partial<InboxFilterState>): void {
     Object.assign(state, patch);
@@ -1151,6 +1180,7 @@ const purgeClosedOpen = ref(false);
                     :loading="filtering"
                     data-tour="inbox.search"
                     @next="focusFirstRow"
+                    @keydown.enter="searchNow"
                 />
 
                 <InboxFilterSurface

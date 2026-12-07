@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
-import { LockKeyhole, MessagesSquare } from '@lucide/vue';
+import { LockKeyhole } from '@lucide/vue';
 import { computed } from 'vue';
+import AppLogoIcon from '@/components/AppLogoIcon.vue';
 import { home } from '@/routes';
 import AuthStage from './AuthStage.vue';
 
@@ -30,16 +31,13 @@ const platform = computed(
         >
             <Link
                 :href="home()"
-                class="flex w-fit items-center gap-2.5 rounded-md"
+                class="flex w-fit items-center gap-3 rounded-md"
             >
+                <AppLogoIcon class-name="h-9 w-auto shrink-0" />
                 <span
-                    class="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground"
+                    class="border-l pl-3 font-display text-lg font-semibold"
+                    >{{ platform }}</span
                 >
-                    <MessagesSquare class="size-5" aria-hidden="true" />
-                </span>
-                <span class="font-display text-lg font-semibold">{{
-                    platform
-                }}</span>
             </Link>
 
             <div class="my-auto w-full max-w-sm py-12">

@@ -8,6 +8,7 @@ use App\Models\Connection;
 use App\Models\Department;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\PlatformSettings;
 use App\Support\InboundMessageReceipt;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Events\QueryExecuted;
@@ -165,4 +166,38 @@ function commitForFullTextSearch(): void
     DB::commit();
     DB::beginTransaction();
     RefreshDatabaseState::$migrated = false;
+}
+
+/**
+ * A valid completion form of Mesa de Control (CloseConversationRequest):
+ * the request data, the result and «¿Fue reproceso?», with the overrides.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function completionForm(array $overrides = []): array
+{
+    return array_replace([
+        'completed' => true,
+        'request_fields' => [
+            'cliente' => 'Ana Leticia',
+            'sucursal' => 'Atlacomulco',
+            'producto' => 'S12',
+            'tipo' => 'Nuevo',
+            'monto_solicitado' => '3000',
+        ],
+        'outcome' => 'approved',
+        'outcome_amount' => '3000',
+        'feedback_count' => 0,
+    ], $overrides);
+}
+
+/**
+ * Leaves the departments of the test out of Mesa de Control (its scope is
+ * another department), so completing works as anywhere else: the
+ * completion form and the request data are optional.
+ */
+function outsideControlDesk(): void
+{
+    app(PlatformSettings::class)->update(['control_desk' => ['department_ids' => [Department::factory()->create()->id]]]);
 }

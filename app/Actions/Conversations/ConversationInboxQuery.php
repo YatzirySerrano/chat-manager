@@ -19,6 +19,7 @@ use App\Support\FullTextTerms;
 use App\Support\ProtectedAccounts;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -628,6 +629,43 @@ class ConversationInboxQuery
                 ->selectRaw('MAX(messages.id)')
                 ->whereColumn('messages.conversation_id', 'conversations.id'), 'last_message_id')
             ->selectSub(fn (QueryBuilder $unread) => $this->unreadMessages($unread->selectRaw('COUNT(*)'), $viewer), 'unread_count');
+    }
+
+    /**
+     * How many rows of the list (same view, filters and status) the «Sin
+     * leer» and «Esperando respuesta» filters would list, in one aggregate
+     * query instead of one COUNT per filter: the list's rows, never closed
+     * ones, summed by the same conditions those filters apply (common()), so
+     * every number is exactly what its filter lists.
+     *
+     * @param  InboxFilters  $filters
+     * @return array{unread: int, awaiting: int}
+     */
+    public function quickCounts(User $actor, array $filters): array
+    {
+        // One row per listed conversation: whether it has an unread customer
+        // message (the first one found, as EXISTS) and whether it awaits a
+        // reply; the outer query only sums them.
+        $rows = $this->handle($actor, $filters)
+            ->reorder()
+            ->where('conversations.status', '<>', ConversationStatus::Closed->value)
+            ->toBase()
+            ->selectSub(fn (QueryBuilder $unread) => $this->unreadMessages($unread->selectRaw('1'), $actor)->limit(1), 'unread_hit')
+            ->selectRaw(
+                'CASE WHEN conversations.last_inbound_at IS NOT NULL'
+                .' AND (conversations.last_outbound_at IS NULL OR conversations.last_inbound_at > conversations.last_outbound_at)'
+                .' THEN 1 ELSE 0 END AS awaiting_hit',
+            );
+
+        $row = (array) DB::query()
+            ->fromSub($rows, 'listed')
+            ->selectRaw('COALESCE(SUM(listed.unread_hit IS NOT NULL), 0) AS unread, COALESCE(SUM(listed.awaiting_hit), 0) AS awaiting')
+            ->first();
+
+        return [
+            'unread' => (int) ($row['unread'] ?? 0),
+            'awaiting' => (int) ($row['awaiting'] ?? 0),
+        ];
     }
 
     /**

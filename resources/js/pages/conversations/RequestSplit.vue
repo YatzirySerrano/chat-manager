@@ -3,6 +3,7 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import {
     ArrowLeft,
     Ban,
+    CircleAlert,
     BadgeCheck,
     Check,
     CircleDashed,
@@ -11,6 +12,7 @@ import {
     Save,
     Sparkles,
     Trash2,
+    Wand2,
     X,
 } from '@lucide/vue';
 import { useEventListener } from '@vueuse/core';
@@ -20,7 +22,21 @@ import { Button } from '@/components/ui/button';
 import { normalizeAmount } from '@/lib/outcomes';
 import { index as conversationsIndex } from '@/routes/conversations';
 
-type Message = { id: number; at: string | null; body: string };
+/** The data a message brings: its requests, or loose data (no client). */
+type MessageData = {
+    client: string;
+    branch: string;
+    type: string;
+    product: string;
+    requested: string;
+};
+
+type Message = {
+    id: number;
+    at: string | null;
+    body: string;
+    data?: MessageData[];
+};
 
 type Group = {
     client: string;
@@ -36,23 +52,26 @@ type Group = {
     message_ids: number[];
 };
 
-/** A message that reads as a request, read by the server. */
-type Prefill = {
-    message_id: number;
-    client: string;
-    branch: string;
-    type: string;
-    product: string;
-    requested: string;
+/** A request found in the messages by the server, with what it was not sure of. */
+type Prefill = MessageData & {
+    message_ids: number[];
+    missing: string[];
+    notes: string[];
 };
 
-/** A group while it is edited: `key` for the list, `amountEdited` stops the sync. */
+/**
+ * A group while it is edited: `key` for the list, `amountEdited` stops the
+ * sync, `notes` what the analyst must confirm (`confirmed` once they did).
+ */
 type GroupState = Omit<Group, 'message_ids'> & {
     key: number;
     amountEdited: boolean;
+    notes: string[];
+    confirmed: boolean;
 };
 
 type GroupField =
+    | 'notes'
     | 'client'
     | 'branch'
     | 'product'
@@ -181,17 +200,23 @@ function blankGroup(): GroupState {
         amount: '',
         amountEdited: false,
         date: defaultDate,
+        notes: [],
+        confirmed: true,
     };
+}
+
+/** A name or type compared without accents, case nor extra spaces. */
+function fold(text: string): string {
+    return text
+        .normalize('NFD')
+        .replace(/\p{Diacritic}/gu, '')
+        .toLowerCase()
+        .replace(/\s+/g, ' ')
+        .trim();
 }
 
 /** The type as offered («renovacion» → «Renovación»), else as written. */
 function knownType(raw: string): string {
-    const fold = (text: string) =>
-        text
-            .normalize('NFD')
-            .replace(/\p{Diacritic}/gu, '')
-            .toLowerCase()
-            .trim();
     const folded = fold(raw);
 
     if (folded === '') {
@@ -231,6 +256,8 @@ function initialGroups(): GroupState[] {
                 amount,
                 amountEdited: amount !== '' && amount !== requested,
                 date: group.date ?? defaultDate,
+                notes: [],
+                confirmed: true,
             };
         });
     }
@@ -244,6 +271,8 @@ function initialGroups(): GroupState[] {
             product: entry.product,
             requested: entry.requested,
             amount: entry.requested,
+            notes: entry.notes,
+            confirmed: entry.notes.length === 0,
         }));
 
         return groups.length === 1 ? [...groups, blankGroup()] : groups;
@@ -254,20 +283,59 @@ function initialGroups(): GroupState[] {
 
 const groups = ref<GroupState[]>(initialGroups());
 
-/** Which request each message belongs to (index), or null. */
-const assignment = ref<Record<number, number | null>>(
+/**
+ * The requests each message belongs to (indexes): usually one, more when
+ * the field manager sent several templates in one message.
+ */
+const assignment = ref<Record<number, number[]>>(
     Object.fromEntries(
         props.messages.map((message) => {
-            const index = fromSaved
-                ? props.requests.findIndex((group) =>
-                      group.message_ids.includes(message.id),
-                  )
-                : prefill.findIndex((entry) => entry.message_id === message.id);
+            const owners: { message_ids: number[] }[] = fromSaved
+                ? props.requests
+                : prefill;
 
-            return [message.id, index === -1 ? null : index];
+            return [
+                message.id,
+                owners.flatMap((owner, index) =>
+                    owner.message_ids.includes(message.id) ? [index] : [],
+                ),
+            ];
         }),
     ),
 );
+
+/** The first request of a message, for its color; null when it has none. */
+function ownerOf(id: number): number | null {
+    return assignment.value[id]?.[0] ?? null;
+}
+
+/* What was found, said once above everything (only when proposing groups). */
+const detection = computed(() => {
+    if (fromSaved) {
+        return null;
+    }
+
+    const found = prefill.length;
+
+    if (found >= 2) {
+        return {
+            tone: 'ok' as const,
+            text: `Encontré ${found} solicitudes en los mensajes y ya llené sus datos. Revisa que cada una esté bien; lo que marqué en amarillo confírmalo o corrígelo.`,
+        };
+    }
+
+    if (found === 1) {
+        return {
+            tone: 'ask' as const,
+            text: 'Solo encontré 1 solicitud con el formato. Llena la otra a mano o pulsa su número en el mensaje donde viene y tomo sus datos.',
+        };
+    }
+
+    return {
+        tone: 'ask' as const,
+        text: 'No encontré el formato de solicitud en los mensajes. Pulsa el número de la solicitud en cada mensaje y tomo sus datos, o llénalos a mano.',
+    };
+});
 
 const saving = ref(false);
 
@@ -280,20 +348,16 @@ function removeGroup(index: number): void {
 
     for (const id of Object.keys(assignment.value)) {
         const key = Number(id);
-        const current = assignment.value[key];
-
-        if (current === index) {
-            assignment.value[key] = null;
-        } else if (current !== null && current > index) {
-            assignment.value[key] = current - 1;
-        }
+        assignment.value[key] = assignment.value[key]
+            .filter((owner) => owner !== index)
+            .map((owner) => (owner > index ? owner - 1 : owner));
     }
 }
 
 function messagesOf(index: number): number[] {
     return props.messages
         .map((message) => message.id)
-        .filter((id) => assignment.value[id] === index);
+        .filter((id) => assignment.value[id]?.includes(index));
 }
 
 const counts = computed(() =>
@@ -317,17 +381,30 @@ function setAmount(group: GroupState, value: string): void {
 
 /* ---------- Assign a message: its data fills the empty fields */
 
+/** Gives the message to that request only (null: to none). */
 function assignTo(message: Message, index: number | null): void {
-    assignment.value[message.id] = index;
+    assignment.value[message.id] = index === null ? [] : [index];
 
     if (index !== null) {
-        fillFrom(message.body, groups.value[index]);
+        fillFrom(message, index);
     }
 }
 
-/* The number buttons of a message: a second tap takes it away. */
+/*
+ * The number buttons of a message: a tap adds that request (a message may
+ * carry several), a second tap takes it away.
+ */
 function toggle(message: Message, index: number): void {
-    assignTo(message, assignment.value[message.id] === index ? null : index);
+    const owners = assignment.value[message.id] ?? [];
+
+    if (owners.includes(index)) {
+        assignment.value[message.id] = owners.filter((o) => o !== index);
+
+        return;
+    }
+
+    assignment.value[message.id] = [...owners, index].sort((a, b) => a - b);
+    fillFrom(message, index);
 }
 
 /* A click on the message goes through the requests, then none. */
@@ -339,7 +416,7 @@ function cycle(message: Message, event: MouseEvent): void {
         return;
     }
 
-    const current = assignment.value[message.id];
+    const current = ownerOf(message.id);
     const next =
         current === null
             ? 0
@@ -349,34 +426,60 @@ function cycle(message: Message, event: MouseEvent): void {
     assignTo(message, next);
 }
 
-/** «Cliente: X», «Monto 5000», «Producto s12», «Sucursal: Córdoba» from the template. */
-function fillFrom(body: string, group: GroupState): void {
-    // Bullets and «▶️» (the arrow plus its emoji selector) are not data.
-    const clean = body.replace(/[*_•▶]|️/gu, ' ');
-    const pick = (pattern: RegExp): string => {
-        const match = clean.match(pattern);
+/**
+ * The data the server read in the message fills the empty fields of the
+ * request. With several requests in the message, the one of this client,
+ * else the first no other request has taken. A different client than the
+ * one written is not overwritten: it is asked.
+ */
+function fillFrom(message: Message, index: number): void {
+    const group = groups.value[index];
+    const blocks = message.data ?? [];
 
-        return match ? match[1].trim().replace(/\s+/g, ' ') : '';
-    };
-
-    const client = pick(/cliente\s*:?\s*([^\n]+)/i);
-    const branch = pick(/sucursal\s*:?\s*([^\n]+)/i);
-    const product = pick(/producto\s*:?\s*([^\n]+)/i);
-    const amount = pick(/monto(?:\s+solicitado)?\s*:?\s*\$?\s*([\d.,]+)/i);
-    const typeLine = pick(/cr[eé]dito\s+([a-záéíóú]+)/i).toLowerCase();
-
-    if (!group.client && client) group.client = client.toUpperCase();
-    if (!group.branch && branch) group.branch = branch.toUpperCase();
-    if (!group.product && product) group.product = product.toUpperCase();
-    if (!group.requested && amount) {
-        setRequested(group, amount.replace(/,/g, ''));
+    if (!group || blocks.length === 0) {
+        return;
     }
 
-    if (!group.type && typeLine) {
-        const found = knownType(typeLine);
+    const taken = new Set(
+        groups.value
+            .filter((_, other) => other !== index)
+            .map((other) => fold(other.client))
+            .filter(Boolean),
+    );
+    const block =
+        blocks.find((b) => b.client && fold(b.client) === fold(group.client)) ??
+        blocks.find((b) => b.client && !taken.has(fold(b.client))) ??
+        blocks.find((b) => !b.client) ??
+        blocks[0];
 
-        if (found !== typeLine) group.type = found;
+    if (
+        block.client &&
+        group.client.trim() !== '' &&
+        fold(block.client) !== fold(group.client)
+    ) {
+        addNote(
+            group,
+            `El mensaje que le diste es de «${block.client}», no de «${group.client}». Revisa que sea de esta solicitud.`,
+        );
+
+        return;
     }
+
+    if (!group.client && block.client) group.client = block.client;
+    if (!group.branch && block.branch) group.branch = block.branch;
+    if (!group.product && block.product) group.product = block.product;
+    if (!group.type && block.type) group.type = knownType(block.type);
+    if (!group.requested && block.requested) {
+        setRequested(group, block.requested);
+    }
+}
+
+function addNote(group: GroupState, note: string): void {
+    if (!group.notes.includes(note)) {
+        group.notes.push(note);
+    }
+
+    group.confirmed = false;
 }
 
 /* ---------- Keyboard: 1–9 give the message under the pointer, 0 takes it away */
@@ -561,6 +664,11 @@ function validate(): Record<string, string> {
             (found[`groups.${index}.${field}`] =
                 `Solicitud ${index + 1}: ${message}.`);
 
+        if (!group.confirmed)
+            at(
+                'notes',
+                'revisa el aviso y pulsa «Está bien» o corrige los datos',
+            );
         if (group.client.trim() === '') at('client', 'falta el cliente');
         if (group.branch.trim() === '') at('branch', 'falta la sucursal');
         if (group.product.trim() === '') at('product', 'falta el producto');
@@ -616,6 +724,7 @@ watch(
 const DATA_FIELDS = ['branch', 'product', 'requested'] as const;
 
 const FOCUS_ORDER: GroupField[] = [
+    'notes',
     'client',
     'branch',
     'product',
@@ -715,7 +824,10 @@ function save(): void {
 }
 
 const fieldClass =
-    'w-full rounded-lg border border-border bg-muted/40 px-3 py-1.5 text-sm font-semibold uppercase placeholder:font-normal placeholder:normal-case focus:border-[#2BB5CE] focus:bg-card focus:outline-none aria-invalid:border-destructive';
+    'h-9 w-full rounded-lg border border-input bg-card px-3 py-1.5 text-sm font-semibold uppercase shadow-xs transition-[border-color,box-shadow] duration-(--duration-fast) placeholder:font-normal placeholder:normal-case placeholder:text-muted-foreground/70 focus:border-[#2BB5CE] focus:ring-[3px] focus:ring-[#2BB5CE]/20 focus:outline-none aria-invalid:border-destructive';
+/* An empty field: it did not come in the messages, so it stands out to fill it. */
+const emptyClass =
+    'border-dashed border-amber-400/70 bg-amber-50/40 dark:bg-amber-500/5';
 const labelClass = 'text-[11px] font-semibold text-muted-foreground';
 </script>
 
@@ -756,6 +868,25 @@ const labelClass = 'text-[11px] font-semibold text-muted-foreground';
                 }}</span>
             </div>
         </header>
+
+        <p
+            v-if="detection"
+            class="flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm"
+            :class="
+                detection.tone === 'ok'
+                    ? 'border-[#2BB5CE]/40 bg-cyan-50 text-cyan-950 dark:bg-cyan-500/10 dark:text-cyan-100'
+                    : 'border-amber-400/50 bg-amber-50 text-amber-950 dark:bg-amber-500/10 dark:text-amber-100'
+            "
+            role="status"
+            data-split-detection
+        >
+            <component
+                :is="detection.tone === 'ok' ? Wand2 : CircleAlert"
+                class="mt-0.5 size-4 shrink-0"
+                aria-hidden="true"
+            />
+            <span>{{ detection.text }}</span>
+        </p>
 
         <div
             class="grid gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-start"
@@ -799,20 +930,19 @@ const labelClass = 'text-[11px] font-semibold text-muted-foreground';
                     tabindex="0"
                     class="cursor-pointer rounded-xl border border-l-4 bg-card p-3 transition-[background-color,border-color,box-shadow] duration-(--duration-base) ease-(--ease-standard) outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     :class="[
-                        assignment[message.id] === null
+                        ownerOf(message.id) === null
                             ? 'border-l-border'
                             : [
-                                  color(assignment[message.id] as number)
-                                      .border,
-                                  color(assignment[message.id] as number).soft,
+                                  color(ownerOf(message.id) as number).border,
+                                  color(ownerOf(message.id) as number).soft,
                               ],
                         activeMessage === message.id &&
                             'shadow-(--shadow-hover)',
                     ]"
                     :aria-label="`Mensaje de ${shortTime(message.at)}${
-                        assignment[message.id] === null
+                        ownerOf(message.id) === null
                             ? ', sin solicitud'
-                            : `, solicitud ${(assignment[message.id] as number) + 1}`
+                            : `, solicitud ${assignment[message.id].map((owner) => owner + 1).join(' y ')}`
                     }`"
                     data-split-message
                     @mouseenter="activeMessage = message.id"
@@ -837,7 +967,7 @@ const labelClass = 'text-[11px] font-semibold text-muted-foreground';
                                 type="button"
                                 class="grid size-7 place-items-center rounded-full text-xs font-extrabold transition"
                                 :class="
-                                    assignment[message.id] === index
+                                    assignment[message.id]?.includes(index)
                                         ? [
                                               color(index).dot,
                                               'text-white shadow-sm',
@@ -845,7 +975,9 @@ const labelClass = 'text-[11px] font-semibold text-muted-foreground';
                                         : 'bg-muted text-muted-foreground hover:ring-2 ' +
                                           color(index).ring
                                 "
-                                :aria-pressed="assignment[message.id] === index"
+                                :aria-pressed="
+                                    assignment[message.id]?.includes(index)
+                                "
                                 :aria-label="`Solicitud ${index + 1}`"
                                 @click="toggle(message, index)"
                             >
@@ -889,22 +1021,23 @@ const labelClass = 'text-[11px] font-semibold text-muted-foreground';
                                 :class="color(index).dot"
                                 >{{ index + 1 }}</span
                             >
-                            <input
-                                v-model="group.client"
-                                type="text"
-                                maxlength="255"
-                                class="min-w-0 flex-1 border-0 bg-transparent text-base font-bold text-foreground uppercase placeholder:font-medium placeholder:text-muted-foreground/70 placeholder:normal-case focus:outline-none"
-                                :placeholder="
-                                    completing
-                                        ? 'Nombre del cliente *'
-                                        : 'Nombre del cliente'
-                                "
-                                aria-label="Cliente"
-                                :aria-invalid="
-                                    Boolean(errorOf(index, 'client'))
-                                "
-                                data-group-field="client"
-                            />
+                            <div class="min-w-0 flex-1 leading-tight">
+                                <p
+                                    class="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase"
+                                >
+                                    Solicitud {{ index + 1 }}
+                                </p>
+                                <p
+                                    class="truncate text-sm font-bold"
+                                    :class="
+                                        group.client
+                                            ? 'text-foreground uppercase'
+                                            : 'font-medium text-muted-foreground'
+                                    "
+                                >
+                                    {{ group.client || 'Sin cliente todavía' }}
+                                </p>
+                            </div>
                             <span
                                 v-if="counts[index] > 0"
                                 class="inline-flex items-center gap-1 rounded-full bg-card px-2 py-0.5 text-xs font-semibold"
@@ -923,14 +1056,93 @@ const labelClass = 'text-[11px] font-semibold text-muted-foreground';
                                 <Trash2 class="size-4" />
                             </button>
                         </div>
-                        <p
-                            v-if="errorOf(index, 'client')"
-                            class="px-4 pt-1.5 text-xs text-destructive"
-                        >
-                            {{ errorOf(index, 'client') }}
-                        </p>
-
                         <div class="space-y-3 p-4">
+                            <!-- What the detection was not sure of: confirm or correct -->
+                            <div
+                                v-if="
+                                    group.notes.length > 0 && !group.confirmed
+                                "
+                                class="grid gap-2 rounded-lg border px-3 py-2.5 text-xs"
+                                :class="
+                                    errorOf(index, 'notes')
+                                        ? 'border-destructive/60 bg-destructive/5'
+                                        : 'border-amber-400/60 bg-amber-50 dark:bg-amber-500/10'
+                                "
+                                tabindex="-1"
+                                data-group-field="notes"
+                                data-group-notes
+                            >
+                                <ul
+                                    class="grid gap-1 text-amber-950 dark:text-amber-100"
+                                >
+                                    <li
+                                        v-for="note in group.notes"
+                                        :key="note"
+                                        class="flex gap-1.5"
+                                    >
+                                        <CircleAlert
+                                            class="mt-px size-3.5 shrink-0 text-amber-600"
+                                            aria-hidden="true"
+                                        />
+                                        {{ note }}
+                                    </li>
+                                </ul>
+                                <div class="flex items-center gap-2">
+                                    <button
+                                        type="button"
+                                        class="inline-flex h-7 items-center gap-1 rounded-full bg-amber-500 px-3 font-semibold text-white transition hover:bg-amber-600"
+                                        data-group-confirm
+                                        @click="group.confirmed = true"
+                                    >
+                                        <Check
+                                            class="size-3.5"
+                                            aria-hidden="true"
+                                        />
+                                        Está bien
+                                    </button>
+                                    <span class="text-muted-foreground"
+                                        >o corrige los datos abajo.</span
+                                    >
+                                </div>
+                                <p
+                                    v-if="errorOf(index, 'notes')"
+                                    class="text-destructive"
+                                >
+                                    {{ errorOf(index, 'notes') }}
+                                </p>
+                            </div>
+
+                            <!-- Cliente -->
+                            <label class="grid gap-1">
+                                <span :class="labelClass"
+                                    >Nombre del cliente<template
+                                        v-if="completing"
+                                    >
+                                        *</template
+                                    ></span
+                                >
+                                <input
+                                    v-model="group.client"
+                                    type="text"
+                                    maxlength="255"
+                                    :class="[
+                                        fieldClass,
+                                        'text-base',
+                                        !group.client && emptyClass,
+                                    ]"
+                                    placeholder="Escribe el nombre del cliente"
+                                    :aria-invalid="
+                                        Boolean(errorOf(index, 'client'))
+                                    "
+                                    data-group-field="client"
+                                />
+                                <span
+                                    v-if="errorOf(index, 'client')"
+                                    class="text-xs text-destructive"
+                                    >{{ errorOf(index, 'client') }}</span
+                                >
+                            </label>
+
                             <!-- Sucursal / producto / monto solicitado -->
                             <div class="grid grid-cols-3 gap-2">
                                 <label class="grid content-start gap-1">
@@ -943,7 +1155,11 @@ const labelClass = 'text-[11px] font-semibold text-muted-foreground';
                                         v-model="group.branch"
                                         type="text"
                                         maxlength="255"
-                                        :class="fieldClass"
+                                        :class="[
+                                            fieldClass,
+                                            !group.branch && emptyClass,
+                                        ]"
+                                        placeholder="Sucursal"
                                         :aria-invalid="
                                             Boolean(errorOf(index, 'branch'))
                                         "
@@ -960,7 +1176,11 @@ const labelClass = 'text-[11px] font-semibold text-muted-foreground';
                                         v-model="group.product"
                                         type="text"
                                         maxlength="255"
-                                        :class="fieldClass"
+                                        :class="[
+                                            fieldClass,
+                                            !group.product && emptyClass,
+                                        ]"
+                                        placeholder="Ej. S12"
                                         :aria-invalid="
                                             Boolean(errorOf(index, 'product'))
                                         "
@@ -989,7 +1209,9 @@ const labelClass = 'text-[11px] font-semibold text-muted-foreground';
                                             :class="[
                                                 fieldClass,
                                                 'pl-6 tabular-nums',
+                                                !group.requested && emptyClass,
                                             ]"
+                                            placeholder="0"
                                             :aria-invalid="
                                                 Boolean(
                                                     errorOf(index, 'requested'),

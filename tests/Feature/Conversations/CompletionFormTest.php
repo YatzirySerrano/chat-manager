@@ -164,13 +164,13 @@ test('the split editor in completion mode proposes one group per request', funct
             ->component('conversations/RequestSplit')
             ->where('completing', ['farewell' => false])
             ->has('prefill', 2)
-            ->where('prefill.0.message_id', $first->id)
+            ->where('prefill.0.message_ids', [$first->id])
             ->where('prefill.0.client', 'Ana Leticia')
             ->where('prefill.0.branch', 'Atlacomulco')
             ->where('prefill.0.type', 'Nuevo')
             ->where('prefill.0.product', 'S12')
             ->where('prefill.0.requested', '3000')
-            ->where('prefill.1.message_id', $second->id)
+            ->where('prefill.1.message_ids', [$second->id])
             ->where('prefill.1.requested', '5000'));
 
     $this->actingAs($this->agent)

@@ -18,7 +18,7 @@ use App\Services\Conversations\ConversationLifecycle;
 use App\Services\PlatformSettings;
 use App\Support\OutcomeText;
 use App\Support\RequestFields\RequestFieldCatalog;
-use App\Support\RequestFields\RequestSubmission;
+use App\Support\RequestFields\RequestSplitDetector;
 use App\Support\RequestOutcomeEvidence;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -62,6 +62,8 @@ class ConversationRequestSplitController extends ConversationOperationController
                 'id' => $message->id,
                 'at' => $message->created_at?->toIso8601String(),
                 'body' => (string) $message->body,
+                // What it brings, to fill a request when the analyst gives it this message.
+                'data' => RequestSplitDetector::dataOf((string) $message->body),
             ])
             ->all();
 
@@ -74,8 +76,11 @@ class ConversationRequestSplitController extends ConversationOperationController
             ],
             'messages' => $messages,
             'requests' => $conversation->creditRequests->map(fn (ConversationRequest $sub): array => $this->toGroup($sub))->all(),
-            // Each message that reads as a request, so the editor can propose one group per request.
-            'prefill' => $this->prefill($inbound),
+            // Each request found in the messages, so the editor proposes one group per request.
+            'prefill' => RequestSplitDetector::detect(
+                $inbound->map(fn (Message $message): array => ['id' => $message->id, 'body' => (string) $message->body]),
+                RequestFieldCatalog::values($conversation->request_fields),
+            ),
             // «Completar» from the completion form (?completar=1): the split also completes the conversation.
             'completing' => $request->boolean('completar') && $this->mayComplete($actor, $conversation)
                 ? ['farewell' => $request->boolean('despedida', true)]
@@ -269,49 +274,6 @@ class ConversationRequestSplitController extends ConversationOperationController
     }
 
     /**
-     * One entry per inbound text that reads as a request (RequestSubmission,
-     * as the automatic capture reads it), for the editor to propose groups.
-     *
-     * @param  iterable<Message>  $messages
-     * @return list<array{message_id: int, client: string, branch: string, type: string, product: string, requested: string}>
-     */
-    private function prefill(iterable $messages): array
-    {
-        $prefill = [];
-
-        foreach ($messages as $message) {
-            $submission = RequestSubmission::read($message->body);
-
-            if ($submission === null) {
-                continue;
-            }
-
-            $fields = $submission['fields'];
-            $prefill[] = [
-                'message_id' => $message->id,
-                'client' => $fields['cliente'] ?? ($fields['grupo'] ?? ''),
-                'branch' => $fields['sucursal'] ?? '',
-                'type' => $fields['tipo'] ?? '',
-                'product' => $fields['producto'] ?? '',
-                'requested' => self::plainRequested($fields['monto_solicitado'] ?? null),
-            ];
-        }
-
-        return $prefill;
-    }
-
-    /**
-     * A requested amount as the editor's input takes it («$3,000» → «3000»,
-     * «3000.50»); '' when there is none or it does not read as money.
-     */
-    private static function plainRequested(?string $value): string
-    {
-        $amount = RequestOutcomeEvidence::amount($value);
-
-        return $amount === null ? '' : (str_ends_with($amount, '.00') ? substr($amount, 0, -3) : $amount);
-    }
-
-    /**
      * An existing sub-request as the editor's group shape.
      *
      * @return array<string, mixed>
@@ -325,7 +287,7 @@ class ConversationRequestSplitController extends ConversationOperationController
             'branch' => $fields['sucursal'] ?? '',
             'type' => $fields['tipo'] ?? '',
             'product' => $fields['producto'] ?? '',
-            'requested' => self::plainRequested($fields['monto_solicitado'] ?? null),
+            'requested' => RequestSplitDetector::plainAmount($fields['monto_solicitado'] ?? null),
             'outcome' => $sub->outcome?->value,
             'amount' => $sub->outcome_amount !== null ? (string) $sub->outcome_amount : '',
             'date' => $sub->outcome_at?->toDateString(),

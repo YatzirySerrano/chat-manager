@@ -40,6 +40,8 @@ final class RequestFieldCatalog
         'sucursal' => ['Sucursal', ['sucursal', 'suc']],
         'monto_anterior' => ['Monto anterior', ['monto anterior', 'monto previo']],
         'monto_solicitado' => ['Monto solicitado', ['monto solicitado', 'monto a solicitar', 'monto requerido', 'monto que solicita']],
+        // What the customer owes, in a restructuring request («Reestructura»).
+        'monto_en_adeudo' => ['Monto total en adeudo', ['monto total en adeudo', 'monto en adeudo', 'total en adeudo', 'monto adeudado', 'adeudo', 'adeudo total', 'saldo en adeudo']],
         'ciclo' => ['Ciclo', ['ciclo']],
         'producto' => ['Producto', ['producto']],
         'giro_de_negocio' => ['Giro de negocio', ['giro de negocio', 'giro del negocio', 'giro', 'actividad', 'actividad del negocio']],
@@ -50,7 +52,9 @@ final class RequestFieldCatalog
         'monto_autorizado' => ['Monto autorizado', ['monto autorizado', 'monto autorizada', 'monto aut', 'monto autorizo', 'monto aprobado', 'monto aprobada']],
         'desembolso' => ['Desembolso', ['desembolso', 'monto a desembolsar', 'monto desembolsado', 'monto de desembolso', 'monto a entregar']],
         'cantidad_a_pagar' => ['Cantidad a pagar', ['cantidad a pagar', 'cant a pagar', 'cantidad pagar', 'cantidad de pago', 'monto a pagar', 'pago semanal', 'cuota semanal']],
-        'plazo' => ['Plazo', ['plazo', 'numero de pagos', 'semanas']],
+        'plazo' => ['Plazo', ['plazo', 'plazo de pago', 'numero de pagos', 'semanas']],
+        // Why a restructuring was authorized or rejected.
+        'motivo' => ['Motivo', ['motivo', 'motivo de rechazo']],
     ];
 
     /** A request written by a field manager (the default reading). */
@@ -91,7 +95,15 @@ final class RequestFieldCatalog
         'refinanciamiento' => 'Refinanciamiento',
         'adicional' => 'Adicional',
         'adicion' => 'Adicional',
+        // A restructuring of the debt: no amount is authorized.
+        'reestructura' => 'Reestructura',
+        'reestructuracion' => 'Reestructura',
+        'restructura' => 'Reestructura',
+        'restructuracion' => 'Reestructura',
     ];
+
+    /** The type of a restructuring request, where no amount is authorized. */
+    public const RESTRUCTURE = 'Reestructura';
 
     /** Longest label kept (characters). */
     public const LABEL_MAX = 40;

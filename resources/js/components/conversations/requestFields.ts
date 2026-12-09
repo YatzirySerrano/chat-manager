@@ -105,7 +105,22 @@ export const REQUEST_TYPE_OPTIONS = [
     'Reactivación',
     'Refinanciamiento',
     'Adicional',
+    'Reestructura',
 ] as const;
+
+/**
+ * Whether a «Tipo» is a restructuring («Reestructura», «restructuración»):
+ * it has no product nor requested amount, and no amount is authorized.
+ */
+export function isRestructureType(type: string): boolean {
+    return /^re?e?structura/.test(
+        type
+            .normalize('NFD')
+            .replace(/\p{Diacritic}/gu, '')
+            .toLowerCase()
+            .trim(),
+    );
+}
 
 /** The value of a kept field by its key ('' when there is none). */
 export function requestFieldValue(

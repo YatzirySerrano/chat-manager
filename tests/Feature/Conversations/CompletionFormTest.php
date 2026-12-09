@@ -61,6 +61,24 @@ test('the completion form saves the request data, the result and «¿Fue reproce
         ]);
 });
 
+test('a restructuring needs no product nor amount and authorizes none', function () {
+    postCompletion($this->conversation, $this->agent, completionForm([
+        'request_fields' => ['cliente' => 'Ana Leticia', 'sucursal' => 'Atlacomulco', 'producto' => '', 'tipo' => 'Reestructura', 'monto_solicitado' => ''],
+        'outcome_amount' => '$2,500',
+    ]))->assertSessionHasNoErrors();
+
+    $conversation = $this->conversation->refresh();
+
+    expect($conversation)
+        ->outcome->toBe(ConversationOutcome::Approved)
+        ->outcome_amount->toBeNull()
+        ->and(RequestFieldCatalog::values($conversation->request_fields))->toBe([
+            'cliente' => 'Ana Leticia',
+            'sucursal' => 'Atlacomulco',
+            'tipo' => 'Reestructura',
+        ]);
+});
+
 test('a group without a client and «No fue reproceso» complete it', function () {
     postCompletion($this->conversation, $this->agent, completionForm([
         'request_fields' => ['grupo' => 'Emprendedoras', 'sucursal' => 'Toluca', 'producto' => 'S16', 'monto_solicitado' => '20000'],

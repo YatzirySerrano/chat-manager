@@ -44,7 +44,7 @@ class QuickReplyRenderer
      * Request fields that hold an amount of money: inserted with the sign
      * and thousands separators («3000» → «$3,000»).
      */
-    private const MONEY_KEYS = ['monto_solicitado', 'monto_anterior', 'monto_autorizado', 'desembolso', 'cantidad_a_pagar'];
+    private const MONEY_KEYS = ['monto_solicitado', 'monto_en_adeudo', 'monto_anterior', 'monto_autorizado', 'desembolso', 'cantidad_a_pagar'];
 
     public function __construct(private PlatformSettings $settings) {}
 

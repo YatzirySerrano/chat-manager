@@ -17,6 +17,7 @@ import InputError from '@/components/InputError.vue';
 import ReprocessQuestion from '@/components/conversations/ReprocessQuestion.vue';
 import {
     amountInputValue,
+    isRestructureType,
     REQUEST_TYPE_OPTIONS,
     requestFieldValue,
 } from '@/components/conversations/requestFields';
@@ -146,6 +147,8 @@ const serverErrors = ref<Partial<Record<ErrorKey, string>>>({});
 const generalError = ref<string | null>(null);
 
 const types = REQUEST_TYPE_OPTIONS;
+/* «Reestructura»: no product nor amount asked, none authorized. */
+const restructure = computed(() => isRestructureType(data.tipo));
 /* Side by side under «Cliente». */
 const PAIRED = ['sucursal', 'producto'] as const;
 
@@ -310,7 +313,9 @@ const NOT_A_NUMBER =
 function validate(): Partial<Record<ErrorKey, string>> {
     const found: Partial<Record<ErrorKey, string>> = {};
     const approvedAmount =
-        outcome.value === 'approved' ? normalizeAmount(authorized.value) : '';
+        outcome.value === 'approved' && !restructure.value
+            ? normalizeAmount(authorized.value)
+            : '';
 
     if (!requestForm.value) {
         if (approvedAmount === null) {
@@ -325,7 +330,10 @@ function validate(): Partial<Record<ErrorKey, string>> {
     }
 
     for (const key of ['cliente', 'sucursal', 'producto'] as const) {
-        if (data[key].trim() === '') {
+        if (
+            data[key].trim() === '' &&
+            !(key === 'producto' && restructure.value)
+        ) {
             found[key] = MISSING[key];
         }
     }
@@ -334,7 +342,7 @@ function validate(): Partial<Record<ErrorKey, string>> {
 
     if (requested === null) {
         found.monto_solicitado = NOT_A_NUMBER;
-    } else if (requested === '') {
+    } else if (requested === '' && !restructure.value) {
         found.monto_solicitado = MISSING.monto_solicitado;
     }
 
@@ -615,7 +623,9 @@ function submit(): void {
     }
 
     const amount =
-        outcome.value === 'approved' ? normalizeAmount(authorized.value) : '';
+        outcome.value === 'approved' && !restructure.value
+            ? normalizeAmount(authorized.value)
+            : '';
     const payload: CompleteRequestPayload = {
         outcome: outcome.value,
         outcome_amount: amount ? amount : null,
@@ -1016,6 +1026,15 @@ const labelClass =
                                     >
                                         {{ LABELS[key] }}
                                         <span
+                                            v-if="
+                                                key === 'producto' &&
+                                                restructure
+                                            "
+                                            class="font-normal text-muted-foreground"
+                                            >(opcional)</span
+                                        >
+                                        <span
+                                            v-else
                                             class="text-destructive"
                                             aria-hidden="true"
                                             >*</span
@@ -1075,7 +1094,10 @@ const labelClass =
                                         />
                                     </datalist>
                                 </div>
-                                <div class="grid content-start gap-1">
+                                <div
+                                    v-if="!restructure"
+                                    class="grid content-start gap-1"
+                                >
                                     <label
                                         :for="fieldId('monto_solicitado')"
                                         :class="labelClass"
@@ -1206,7 +1228,10 @@ const labelClass =
 
                                 <Transition v-bind="reveal">
                                     <div
-                                        v-if="outcome === 'approved'"
+                                        v-if="
+                                            outcome === 'approved' &&
+                                            !restructure
+                                        "
                                         class="grid gap-1"
                                     >
                                         <label

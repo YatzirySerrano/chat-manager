@@ -28,7 +28,7 @@ use App\Support\RequestOutcomeEvidence;
 final class RequestSubmission
 {
     /** Fields that, with the client, make a text a request. */
-    public const QUALIFYING = ['sucursal', 'monto_solicitado', 'monto_anterior', 'producto', 'telefono', 'giro_de_negocio', 'grupo', 'ciclo', 'dia_de_pago'];
+    public const QUALIFYING = ['sucursal', 'monto_solicitado', 'monto_en_adeudo', 'monto_anterior', 'producto', 'telefono', 'giro_de_negocio', 'grupo', 'ciclo', 'dia_de_pago'];
 
     /** Longest text read (characters): a request is a short message. */
     public const MAX_LENGTH = 4000;

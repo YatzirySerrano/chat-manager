@@ -7,6 +7,8 @@ use App\Enums\ConversationStatus;
 use App\Models\Conversation;
 use App\Services\ControlDesk\RequestCompleteness;
 use App\Services\Conversations\ConversationLifecycle;
+use App\Support\RequestFields\RequestFieldCatalog;
+use App\Support\RequestFields\RequestFieldParser;
 use App\Support\RequestOutcomeEvidence;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\Access\Response;
@@ -67,6 +69,11 @@ class CloseConversationRequest extends ConversationOperationRequest
             $this->merge(['outcome_amount' => self::plainAmount($this->input('outcome_amount'))]);
         }
 
+        // A restructuring authorizes no amount.
+        if ($this->isRestructure()) {
+            $this->merge(['outcome_amount' => null]);
+        }
+
         $fields = $this->input('request_fields');
 
         if (is_array($fields) && is_string($fields['monto_solicitado'] ?? null)) {
@@ -78,6 +85,17 @@ class CloseConversationRequest extends ConversationOperationRequest
     /**
      * «$3,000.50» → «3000.50».
      */
+    /**
+     * Whether the form completes a restructuring («Tipo: Reestructura»):
+     * it carries neither a product nor an amount, and none is authorized.
+     */
+    public function isRestructure(): bool
+    {
+        $type = $this->input('request_fields.tipo');
+
+        return is_string($type) && RequestFieldParser::typeOf(RequestFieldCatalog::normalize($type)) === RequestFieldCatalog::RESTRUCTURE;
+    }
+
     public static function plainAmount(string $value): string
     {
         return (string) preg_replace('/[\s$,]+/u', '', trim($value));
@@ -89,17 +107,19 @@ class CloseConversationRequest extends ConversationOperationRequest
     public function rules(): array
     {
         if ($this->requiresForm()) {
+            $restructure = $this->isRestructure();
+
             return [
                 ...parent::rules(),
                 'request_fields' => ['required', 'array'],
                 'request_fields.cliente' => ['nullable', 'required_without:request_fields.grupo', 'string', 'max:255'],
                 'request_fields.grupo' => ['nullable', 'string', 'max:255'],
                 'request_fields.sucursal' => ['required', 'string', 'max:255'],
-                'request_fields.producto' => ['required', 'string', 'max:255'],
+                'request_fields.producto' => [$restructure ? 'nullable' : 'required', 'string', 'max:255'],
                 'request_fields.tipo' => ['nullable', 'string', 'max:255'],
-                'request_fields.monto_solicitado' => ['required', 'string', 'regex:'.self::AMOUNT_REGEX],
+                'request_fields.monto_solicitado' => [$restructure ? 'nullable' : 'required', 'string', 'regex:'.self::AMOUNT_REGEX],
                 'outcome' => ['required', 'string', Rule::enum(ConversationOutcome::class)],
-                'outcome_amount' => ['nullable', 'required_if:outcome,'.ConversationOutcome::Approved->value, 'regex:'.self::AMOUNT_REGEX],
+                'outcome_amount' => $restructure ? ['nullable'] : ['nullable', 'required_if:outcome,'.ConversationOutcome::Approved->value, 'regex:'.self::AMOUNT_REGEX],
                 'feedback_count' => ['required', 'integer', 'min:0', 'max:50'],
             ];
         }

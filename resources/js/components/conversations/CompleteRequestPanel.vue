@@ -28,7 +28,6 @@ import type {
 } from '@/components/conversations/requestFields';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import { useFloatingPanel } from '@/composables/useFloatingPanel';
 import { formatMoney, normalizeAmount } from '@/lib/outcomes';
 import { suggestion as suggestionRoute } from '@/routes/conversations/outcome';
@@ -116,17 +115,9 @@ type DataKey =
 type ErrorKey =
     | 'multiple'
     | Exclude<DataKey, 'tipo'>
-    | 'telefono'
     | 'outcome'
     | 'outcome_amount'
-    | 'desembolso'
-    | 'cantidad_a_pagar'
-    | 'video_desembolso'
     | 'feedback_count';
-/* An approval: what is disbursed, the daily / weekly payment and the disbursement video. */
-type ApprovalKey = 'desembolso' | 'cantidad_a_pagar';
-const VIDEO_OPTIONS = ['SI', 'NO', 'RETRO'] as const;
-type VideoOption = (typeof VIDEO_OPTIONS)[number];
 
 /** Mesa de Control asks for the data; other departments only the result. */
 const requestForm = computed(() => props.conversation.request_form !== false);
@@ -144,15 +135,6 @@ const fromMessage = ref<Partial<Record<DataKey, string>>>({});
 const outcome = ref<ConversationOutcomeValue | null>(null);
 const outcomeTouched = ref(false);
 const authorized = ref('');
-/* «Teléfono» of the client (from the field manager's template), the approval's payment data and «V.DESEM». */
-const telefono = ref('');
-const approval = reactive<Record<ApprovalKey, string>>({
-    desembolso: '',
-    cantidad_a_pagar: '',
-});
-const video = ref<VideoOption | null>(null);
-/* «OBSERVACIONES» of the sheet: optional, any result. */
-const observaciones = ref('');
 /*
  * Where «Monto autorizado» comes from: following the requested amount, a
  * known one (typed in «Resolución», or the team's «Se autoriza…»), or typed
@@ -211,20 +193,6 @@ function reset(): void {
     const known = normalizeAmount(
         requestFieldValue(fields, 'monto_autorizado'),
     );
-
-    telefono.value = requestFieldValue(fields, 'telefono');
-    approval.desembolso = amountInputValue(
-        requestFieldValue(fields, 'desembolso'),
-    );
-    approval.cantidad_a_pagar = amountInputValue(
-        requestFieldValue(fields, 'cantidad_a_pagar'),
-    );
-    const knownVideo = requestFieldValue(
-        fields,
-        'video_desembolso',
-    ).toUpperCase() as VideoOption;
-    video.value = VIDEO_OPTIONS.includes(knownVideo) ? knownVideo : null;
-    observaciones.value = requestFieldValue(fields, 'observaciones');
 
     authorizedSource.value = known ? 'known' : 'sync';
     authorized.value = known ? amountInputValue(known) : data.monto_solicitado;
@@ -334,12 +302,8 @@ const LABELS: Record<ErrorKey, string> = {
     sucursal: 'Sucursal',
     producto: 'Producto',
     monto_solicitado: 'Monto solicitado',
-    telefono: 'Teléfono',
     outcome: 'Resultado',
     outcome_amount: 'Monto autorizado',
-    desembolso: 'Desembolso',
-    cantidad_a_pagar: 'Diario / semanal',
-    video_desembolso: 'Video de desembolso',
     feedback_count: '¿Fue reproceso?',
 };
 const ORDER = Object.keys(LABELS) as ErrorKey[];
@@ -350,12 +314,8 @@ const MISSING: Record<ErrorKey, string> = {
     sucursal: 'Falta la sucursal.',
     producto: 'Falta el producto.',
     monto_solicitado: 'Falta el monto solicitado.',
-    telefono: '',
     outcome: 'Elige el resultado del crédito.',
     outcome_amount: 'Falta el monto autorizado.',
-    desembolso: 'Falta el desembolso.',
-    cantidad_a_pagar: 'Falta el pago diario / semanal.',
-    video_desembolso: 'Indica si ya llegó el video de desembolso.',
     feedback_count: 'Responde si fue reproceso.',
 };
 const NOT_A_NUMBER =
@@ -409,25 +369,6 @@ function validate(): Partial<Record<ErrorKey, string>> {
         found.outcome_amount = MISSING.outcome_amount;
     }
 
-    if (outcome.value === 'approved') {
-        for (const key of ['desembolso', 'cantidad_a_pagar'] as const) {
-            const value = normalizeAmount(approval[key]);
-
-            if (value === null) {
-                found[key] = NOT_A_NUMBER;
-            } else if (
-                value === '' &&
-                !(key === 'desembolso' && restructure.value)
-            ) {
-                found[key] = MISSING[key];
-            }
-        }
-
-        if (video.value === null && !restructure.value) {
-            found.video_desembolso = MISSING.video_desembolso;
-        }
-    }
-
     if (feedback.value === null) {
         found.feedback_count = MISSING.feedback_count;
     }
@@ -469,24 +410,6 @@ watch(outcome, () => {
     clearError('outcome_amount');
 });
 watch(authorized, () => clearError('outcome_amount'));
-watch(
-    () => approval.desembolso,
-    () => clearError('desembolso'),
-);
-watch(
-    () => approval.cantidad_a_pagar,
-    () => clearError('cantidad_a_pagar'),
-);
-watch(video, () => clearError('video_desembolso'));
-/* Numbers only in the payment amounts. */
-watch(
-    () => [approval.desembolso, approval.cantidad_a_pagar],
-    () => {
-        approval.desembolso = amountTyped(approval.desembolso);
-        approval.cantidad_a_pagar = amountTyped(approval.cantidad_a_pagar);
-    },
-    { flush: 'sync' },
-);
 watch(feedback, () => clearError('feedback_count'));
 
 /*
@@ -525,9 +448,7 @@ watch(
 
 /* ---------- Focus */
 
-function fieldId(
-    key: DataKey | 'outcome_amount' | 'telefono' | ApprovalKey,
-): string {
+function fieldId(key: DataKey | 'outcome_amount'): string {
     return `${uid}-${key}`;
 }
 
@@ -545,11 +466,7 @@ const FOCUS_TARGET: Record<ErrorKey, string> = {
     producto: `[data-field="producto"]`,
     monto_solicitado: `[data-field="monto_solicitado"]`,
     outcome: '[data-outcome-option]',
-    telefono: '[data-field="telefono"]',
     outcome_amount: '[data-field="outcome_amount"]',
-    desembolso: '[data-field="desembolso"]',
-    cantidad_a_pagar: '[data-field="cantidad_a_pagar"]',
-    video_desembolso: '[data-video-option]',
     feedback_count: '[data-reprocess-option="no"]',
 };
 
@@ -740,16 +657,7 @@ function submit(): void {
             producto: data.producto.trim(),
             tipo: data.tipo.trim(),
             monto_solicitado: normalizeAmount(data.monto_solicitado) ?? '',
-            telefono: telefono.value.trim(),
-            observaciones: observaciones.value.trim(),
         };
-
-        if (outcome.value === 'approved') {
-            fields.desembolso = normalizeAmount(approval.desembolso) ?? '';
-            fields.cantidad_a_pagar =
-                normalizeAmount(approval.cantidad_a_pagar) ?? '';
-            fields.video_desembolso = video.value ?? '';
-        }
 
         if (grupo) {
             fields.grupo = grupo;
@@ -850,12 +758,8 @@ function isFromMessage(key: DataKey): boolean {
 }
 
 /* A valid amount reads «3,000» once the field is left. */
-function tidyAmount(
-    key: 'monto_solicitado' | 'authorized' | ApprovalKey,
-): void {
-    if (key === 'desembolso' || key === 'cantidad_a_pagar') {
-        approval[key] = amountInputValue(approval[key]);
-    } else if (key === 'authorized') {
+function tidyAmount(key: 'monto_solicitado' | 'authorized'): void {
+    if (key === 'authorized') {
         authorized.value = amountInputValue(authorized.value);
     } else {
         data.monto_solicitado = amountInputValue(data.monto_solicitado);
@@ -1266,33 +1170,6 @@ const labelClass =
                                         :message="errorOf('monto_solicitado')"
                                     />
                                 </div>
-                                <div class="grid content-start gap-1">
-                                    <label
-                                        :for="fieldId('telefono')"
-                                        :class="labelClass"
-                                    >
-                                        Teléfono del cliente
-                                        <span
-                                            class="font-normal text-muted-foreground"
-                                            >(opcional)</span
-                                        >
-                                    </label>
-                                    <Input
-                                        :id="fieldId('telefono')"
-                                        v-model="telefono"
-                                        type="tel"
-                                        inputmode="tel"
-                                        autocomplete="off"
-                                        maxlength="40"
-                                        class="h-9 tabular-nums"
-                                        :aria-invalid="
-                                            Boolean(errorOf('telefono'))
-                                        "
-                                        :disabled="processing"
-                                        data-field="telefono"
-                                    />
-                                    <InputError :message="errorOf('telefono')" />
-                                </div>
                             </fieldset>
 
                             <!-- 3. The credit result. -->
@@ -1429,155 +1306,7 @@ const labelClass =
                                         />
                                     </div>
                                 </Transition>
-
-                                <!-- An approval: payment data and the disbursement video («ATENCION A SOLICITUDES»). -->
-                                <Transition v-bind="reveal">
-                                    <div
-                                        v-if="
-                                            requestForm &&
-                                            outcome === 'approved'
-                                        "
-                                        class="grid gap-3"
-                                        data-approval-details
-                                    >
-                                        <div class="grid grid-cols-2 gap-3">
-                                            <div
-                                                v-for="key in [
-                                                    'desembolso',
-                                                    'cantidad_a_pagar',
-                                                ] as const"
-                                                :key="key"
-                                                class="grid content-start gap-1"
-                                            >
-                                                <label
-                                                    :for="fieldId(key)"
-                                                    :class="labelClass"
-                                                >
-                                                    {{ LABELS[key] }}
-                                                    <span
-                                                        v-if="
-                                                            key ===
-                                                                'desembolso' &&
-                                                            restructure
-                                                        "
-                                                        class="font-normal text-muted-foreground"
-                                                        >(opcional)</span
-                                                    >
-                                                    <span
-                                                        v-else
-                                                        class="text-destructive"
-                                                        aria-hidden="true"
-                                                        >*</span
-                                                    >
-                                                </label>
-                                                <div class="relative">
-                                                    <span
-                                                        class="pointer-events-none absolute inset-y-0 left-3 grid place-items-center text-sm text-muted-foreground"
-                                                        aria-hidden="true"
-                                                        >$</span
-                                                    >
-                                                    <Input
-                                                        :id="fieldId(key)"
-                                                        v-model="approval[key]"
-                                                        inputmode="decimal"
-                                                        autocomplete="off"
-                                                        maxlength="16"
-                                                        class="h-9 pl-7 tabular-nums"
-                                                        :aria-invalid="
-                                                            Boolean(
-                                                                errorOf(key),
-                                                            )
-                                                        "
-                                                        :disabled="processing"
-                                                        :data-field="key"
-                                                        @blur="tidyAmount(key)"
-                                                    />
-                                                </div>
-                                                <InputError
-                                                    :message="errorOf(key)"
-                                                />
-                                            </div>
-                                        </div>
-                                        <div
-                                            v-if="!restructure"
-                                            class="grid gap-1"
-                                            role="radiogroup"
-                                            :aria-label="LABELS.video_desembolso"
-                                        >
-                                            <span :class="labelClass">
-                                                {{ LABELS.video_desembolso }}
-                                                <span
-                                                    class="text-destructive"
-                                                    aria-hidden="true"
-                                                    >*</span
-                                                >
-                                            </span>
-                                            <div class="grid grid-cols-3 gap-2">
-                                                <button
-                                                    v-for="option in VIDEO_OPTIONS"
-                                                    :key="option"
-                                                    type="button"
-                                                    role="radio"
-                                                    :aria-checked="
-                                                        video === option
-                                                    "
-                                                    :class="[
-                                                        segment,
-                                                        video === option
-                                                            ? 'border-primary bg-primary text-primary-foreground'
-                                                            : 'border-border bg-background text-foreground hover:bg-accent',
-                                                    ]"
-                                                    :disabled="processing"
-                                                    data-video-option
-                                                    @click="video = option"
-                                                >
-                                                    {{ option }}
-                                                </button>
-                                            </div>
-                                            <p
-                                                v-if="
-                                                    !errorOf(
-                                                        'video_desembolso',
-                                                    )
-                                                "
-                                                class="text-xs text-muted-foreground"
-                                            >
-                                                SI: ya llegó · NO: aún no ·
-                                                RETRO: llegó pero no cumple
-                                                políticas.
-                                            </p>
-                                            <InputError
-                                                :message="
-                                                    errorOf('video_desembolso')
-                                                "
-                                            />
-                                        </div>
-                                    </div>
-                                </Transition>
                             </fieldset>
-
-                            <!-- Notes for the sheet («OBSERVACIONES»), any result. -->
-                            <div v-if="requestForm" class="grid gap-1">
-                                <label
-                                    :for="`${uid}-observaciones`"
-                                    :class="labelClass"
-                                >
-                                    Observaciones
-                                    <span
-                                        class="font-normal text-muted-foreground"
-                                        >(opcional)</span
-                                    >
-                                </label>
-                                <Textarea
-                                    :id="`${uid}-observaciones`"
-                                    v-model="observaciones"
-                                    rows="2"
-                                    maxlength="255"
-                                    class="min-h-14 resize-none text-sm"
-                                    :disabled="processing"
-                                    data-field="observaciones"
-                                />
-                            </div>
 
                             <!-- 4. Reworked or right at the first try. -->
                             <ReprocessQuestion

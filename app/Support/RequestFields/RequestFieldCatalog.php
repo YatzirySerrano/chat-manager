@@ -52,10 +52,6 @@ final class RequestFieldCatalog
         'monto_autorizado' => ['Monto autorizado', ['monto autorizado', 'monto autorizada', 'monto aut', 'monto autorizo', 'monto aprobado', 'monto aprobada']],
         'desembolso' => ['Desembolso', ['desembolso', 'monto a desembolsar', 'monto desembolsado', 'monto de desembolso', 'monto a entregar']],
         'cantidad_a_pagar' => ['Cantidad a pagar', ['cantidad a pagar', 'cant a pagar', 'cantidad pagar', 'cantidad de pago', 'monto a pagar', 'pago semanal', 'cuota semanal']],
-        // «OBSERVACIONES» of the sheet: the analyst's notes on the request.
-        'observaciones' => ['Observaciones', ['observaciones', 'observacion']],
-        // «V.DESEM» of the sheet: SI, NO or RETRO.
-        'video_desembolso' => ['Video de desembolso', ['video de desembolso', 'video desembolso', 'v desem', 'vdesem', 'video del desembolso']],
         'plazo' => ['Plazo', ['plazo', 'plazo de pago', 'numero de pagos', 'semanas']],
         // Why a restructuring was authorized or rejected.
         'motivo' => ['Motivo', ['motivo', 'motivo de rechazo']],
@@ -115,12 +111,8 @@ final class RequestFieldCatalog
      */
     public static function isRestructure(mixed $stored): bool
     {
-        return self::restructureType(self::values($stored)['tipo'] ?? null);
-    }
+        $type = self::values($stored)['tipo'] ?? null;
 
-    /** Whether a written «Tipo» reads as «Reestructura» («restructuración» included). */
-    public static function restructureType(mixed $type): bool
-    {
         return is_string($type) && RequestFieldParser::typeOf(self::normalize($type)) === self::RESTRUCTURE;
     }
 

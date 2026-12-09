@@ -138,12 +138,6 @@ class ConversationRequestSplitController extends ConversationOperationController
             'groups.*.outcome.in' => 'Solicitud :position: elige el resultado (crédito aprobado, rechazada o cancelada).',
             'groups.*.amount.required_if' => 'Solicitud :position: falta el monto autorizado.',
             'groups.*.amount.numeric' => 'Solicitud :position: escribe el monto autorizado solo con números, por ejemplo 3000.',
-            'groups.*.disbursement.required_if' => 'Solicitud :position: falta el desembolso.',
-            'groups.*.disbursement.regex' => 'Solicitud :position: escribe el desembolso solo con números, por ejemplo 2130.',
-            'groups.*.payment.required_if' => 'Solicitud :position: falta el pago diario / semanal.',
-            'groups.*.payment.regex' => 'Solicitud :position: escribe el pago solo con números, por ejemplo 398.',
-            'groups.*.video.required_if' => 'Solicitud :position: indica si ya llegó el video de desembolso.',
-            'groups.*.video.in' => 'Solicitud :position: elige SI, NO o RETRO para el video de desembolso.',
             'feedback_count.required' => 'Indica si fue reproceso.',
             'feedback_count.integer' => 'Indica cuántas veces fue reproceso, con número.',
             'feedback_count.min' => 'Indica cuántas veces fue reproceso, de 0 a 50.',
@@ -272,14 +266,6 @@ class ConversationRequestSplitController extends ConversationOperationController
                 : ($complete
                     ? ['nullable', 'required_if:groups.'.$index.'.outcome,'.ConversationOutcome::Approved->value, 'numeric', 'min:0', 'max:99999999.99']
                     : ['nullable', 'numeric', 'min:0', 'max:99999999.99']);
-
-            // An approval: what is disbursed (none in a restructuring), the payment and the disbursement video.
-            $approved = 'required_if:groups.'.$index.'.outcome,'.ConversationOutcome::Approved->value;
-            $rules["groups.{$index}.phone"] = ['nullable', 'string', 'max:40'];
-            $rules["groups.{$index}.remarks"] = ['nullable', 'string', 'max:'.RequestFieldCatalog::VALUE_MAX];
-            $rules["groups.{$index}.disbursement"] = [$complete && ! $restructure ? $approved : 'nullable', 'nullable', 'string', 'regex:'.CloseConversationRequest::AMOUNT_REGEX];
-            $rules["groups.{$index}.payment"] = [$complete ? $approved : 'nullable', 'nullable', 'string', 'regex:'.CloseConversationRequest::AMOUNT_REGEX];
-            $rules["groups.{$index}.video"] = [$complete && ! $restructure ? $approved : 'nullable', 'nullable', 'string', Rule::in(CloseConversationRequest::VIDEO_OPTIONS)];
         }
 
         return $rules;
@@ -301,21 +287,10 @@ class ConversationRequestSplitController extends ConversationOperationController
                 continue;
             }
 
-            foreach (['requested', 'amount', 'disbursement', 'payment'] as $key) {
+            foreach (['requested', 'amount'] as $key) {
                 if (is_string($group[$key] ?? null)) {
                     $groups[$index][$key] = CloseConversationRequest::plainAmount($group[$key]);
                 }
-            }
-
-            if (is_string($group['video'] ?? null)) {
-                $groups[$index]['video'] = mb_strtoupper(trim($group['video']));
-            }
-
-            // Only an approval disburses.
-            if (($group['outcome'] ?? null) !== ConversationOutcome::Approved->value) {
-                $groups[$index]['disbursement'] = '';
-                $groups[$index]['payment'] = '';
-                $groups[$index]['video'] = '';
             }
 
             // A restructuring authorizes no amount; its type is read as written («restructuración»).
@@ -343,11 +318,6 @@ class ConversationRequestSplitController extends ConversationOperationController
             'type' => $fields['tipo'] ?? '',
             'product' => $fields['producto'] ?? '',
             'requested' => RequestSplitDetector::plainAmount($fields['monto_solicitado'] ?? null),
-            'phone' => $fields['telefono'] ?? '',
-            'disbursement' => RequestSplitDetector::plainAmount($fields['desembolso'] ?? null),
-            'payment' => RequestSplitDetector::plainAmount($fields['cantidad_a_pagar'] ?? null),
-            'video' => $fields['video_desembolso'] ?? '',
-            'remarks' => $fields['observaciones'] ?? '',
             'outcome' => $sub->outcome?->value,
             'amount' => $sub->outcome_amount !== null ? (string) $sub->outcome_amount : '',
             'date' => $sub->outcome_at?->toDateString(),

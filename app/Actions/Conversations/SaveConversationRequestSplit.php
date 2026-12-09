@@ -26,7 +26,7 @@ use Illuminate\Support\Facades\DB;
 class SaveConversationRequestSplit
 {
     /** The fields of a sub-request, in the order of a request. */
-    private const FIELD_KEYS = ['cliente', 'sucursal', 'tipo', 'producto', 'monto_solicitado', 'telefono', 'desembolso', 'cantidad_a_pagar', 'video_desembolso', 'observaciones'];
+    private const FIELD_KEYS = ['cliente', 'sucursal', 'tipo', 'producto', 'monto_solicitado'];
 
     /**
      * @param  list<array{client?: ?string, branch?: ?string, type?: ?string, product?: ?string, requested?: ?string, outcome?: ?string, amount?: ?string, date?: ?string, message_ids?: list<int>}>  $groups
@@ -85,13 +85,9 @@ class SaveConversationRequestSplit
             'tipo' => $group['type'] ?? null,
             'producto' => $group['product'] ?? null,
             // «Monto solicitado» as people read it («$3,000»).
-            'monto_solicitado' => $this->money($group['requested'] ?? null),
-            'telefono' => $group['phone'] ?? null,
-            // An approval: amount disbursed, daily / weekly payment and «V.DESEM» (SI, NO, RETRO).
-            'desembolso' => $this->money($group['disbursement'] ?? null),
-            'cantidad_a_pagar' => $this->money($group['payment'] ?? null),
-            'video_desembolso' => $group['video'] ?? null,
-            'observaciones' => $group['remarks'] ?? null,
+            'monto_solicitado' => is_string($requested = $group['requested'] ?? null) && ($amount = RequestOutcomeEvidence::amount($requested)) !== null
+                ? RequestOutcomeEvidence::display($amount)
+                : $requested,
         ];
 
         $fields = [];
@@ -125,17 +121,5 @@ class SaveConversationRequestSplit
         }
 
         return CarbonImmutable::now($timezone);
-    }
-
-    /** An amount as people read it («$3,000»); anything else as written. */
-    private function money(mixed $value): ?string
-    {
-        if (! is_string($value)) {
-            return null;
-        }
-
-        $amount = RequestOutcomeEvidence::amount($value);
-
-        return $amount !== null ? RequestOutcomeEvidence::display($amount) : $value;
     }
 }

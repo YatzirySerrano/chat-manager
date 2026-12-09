@@ -19,17 +19,20 @@ use Illuminate\Support\Str;
  *   N.O.R., T.C., MONTO, DESEMBOLSO, DIARIO / SEMANAL, STATUS,
  *   NOMBRE DEL GESTOR, ANALISTA, TELEFONO and ID CHATMANAGER (the key that
  *   finds the row again, sorted or filtered).
- * - Written only when the row is created, then the team's: V.DESEM (SI, NO,
- *   RETRO, updated by hand when the video arrives) and FILA CERO (the
- *   marker of the last row in use).
- * - Never written: OBSERVACIONES and any other column.
+ * - Written when the row is created and then only when they change in
+ *   ChatManager (notes()): V.DESEM (SI, NO, RETRO) and OBSERVACIONES, so
+ *   what the team types in the sheet stays until someone changes it in the
+ *   app (the last change wins).
+ * - Written only when the row is created: FILA CERO (the marker of the
+ *   last row in use).
+ * - Never written: any other column.
  *
  * FECHA is a date serial (days since 1899-12-30, as spreadsheets store
  * dates) so the column's date format shows «02/11/2026»; amounts are
  * numbers for the money format. A value the app does not have is written
  * empty. Pure.
  *
- * @phpstan-type Data array{key: string, date: DateTimeInterface, sucursal: string, cliente: string, tipo: string, producto: string, monto: float|null, desembolso: float|null, pago: float|null, outcome: ConversationOutcome|null, gestor: string, analista: string, telefono: string, video: string}
+ * @phpstan-type Data array{key: string, date: DateTimeInterface, sucursal: string, cliente: string, tipo: string, producto: string, monto: float|null, desembolso: float|null, pago: float|null, outcome: ConversationOutcome|null, gestor: string, analista: string, telefono: string, video: string, observaciones: string}
  */
 final class SheetRow
 {
@@ -97,17 +100,27 @@ final class SheetRow
     }
 
     /**
-     * The values written only when the row is created, by header key.
+     * The analyst's columns, written when they change in ChatManager, by header key.
      *
      * @param  Data  $data
      * @return array<string, string>
      */
-    public static function initialValues(array $data): array
+    public static function notes(array $data): array
     {
         return [
             'VDESEM' => $data['video'],
-            'FILACERO' => self::ZERO_ROW,
+            'OBSERVACIONES' => $data['observaciones'],
         ];
+    }
+
+    /**
+     * The values written only when the row is created, by header key.
+     *
+     * @return array<string, string>
+     */
+    public static function initialValues(): array
+    {
+        return ['FILACERO' => self::ZERO_ROW];
     }
 
     /** «A»→0 … «X»→23, «AA»→26. */

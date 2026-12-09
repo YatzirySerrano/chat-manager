@@ -306,7 +306,7 @@ class ConversationController extends Controller
             'selectedId' => fn (): ?int => $selection()?->id,
             'selectionMissing' => fn (): bool => isset($validated['c']) && $selection() === null,
             'conversation' => fn (): ?array => ($selected = $selection()) === null ? null : [
-                ...ConversationResource::make($selected->loadCount('reprocesses'))->resolve($request),
+                ...ConversationResource::make($selected->loadCount(['reprocesses', 'creditRequests']))->resolve($request),
                 // The viewer's own chat colors only (PERSONALIZATION); never another user's.
                 'appearance' => app(ChatAppearances::class)->forViewer($actor, $selected),
                 // «Esperando información del cliente»: what the customer was asked for (open conversation only).

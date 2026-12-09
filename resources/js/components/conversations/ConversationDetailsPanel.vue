@@ -30,6 +30,7 @@ import CategoryBadge from "@/components/categories/CategoryBadge.vue";
 import ReadinessBadge from "@/components/conversations/ReadinessBadge.vue";
 import RequestOutcomeCard from "@/components/conversations/RequestOutcomeCard.vue";
 import MultipleRequestsCard from "@/components/conversations/MultipleRequestsCard.vue";
+import SheetNotesCard from "@/components/conversations/SheetNotesCard.vue";
 import DepartmentTag from "@/components/DepartmentTag.vue";
 import ExportMenu from "@/components/ExportMenu.vue";
 import TagPicker from "@/components/tags/TagPicker.vue";
@@ -635,6 +636,8 @@ function safeUrl(url: string | null): string | null {
                 </div>
                 <!-- Credit result of the completed request (record or correct it). -->
                 <RequestOutcomeCard :conversation="conversation" />
+                <!-- «Hoja de solicitudes»: V.DESEM and Observaciones, written to the sheet. -->
+                <SheetNotesCard :conversation="conversation" />
                 <!-- «Aquí hay más de una solicitud»: split into sub-requests by message. -->
                 <MultipleRequestsCard :conversation="conversation" />
                 <div

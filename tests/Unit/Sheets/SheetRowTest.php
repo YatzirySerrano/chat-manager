@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\ConversationOutcome;
+use App\Services\SynologySheets\RequestSheetSync;
 use App\Support\Sheets\RequestWeek;
 use App\Support\Sheets\SheetMonth;
 use App\Support\Sheets\SheetRow;
@@ -71,6 +72,7 @@ test('a request becomes the values of the columns the app writes, by header', fu
         'analista' => 'MARIBEL SOLANO',
         'telefono' => '2714088587',
         'video' => 'RETRO',
+        'observaciones' => 'Falta INE',
     ];
 
     expect(SheetRow::values($data))->toBe([
@@ -78,7 +80,18 @@ test('a request becomes the values of the columns the app writes, by header', fu
         'NOR' => 'Refinanciamiento', 'TC' => 'S12', 'MONTO' => 6000.0, 'DESEMBOLSO' => 4310.4, 'DIARIOSEMANAL' => '',
         'STATUS' => 'AUTORIZADO', 'NOMBREDELGESTOR' => 'LORENZO VAZQUEZ', 'ANALISTA' => 'MARIBEL SOLANO',
         'TELEFONO' => '2714088587', 'IDCHATMANAGER' => 'CM-15-1',
-    ])->and(SheetRow::initialValues($data))->toBe(['VDESEM' => 'RETRO', 'FILACERO' => 'FILA CERO']);
+    ])->and(SheetRow::notes($data))->toBe(['VDESEM' => 'RETRO', 'OBSERVACIONES' => 'Falta INE'])
+        ->and(SheetRow::initialValues())->toBe(['FILACERO' => 'FILA CERO']);
+});
+
+test('V.DESEM and OBSERVACIONES are written only when they change in ChatManager', function () {
+    $notes = ['VDESEM' => 'SI', 'OBSERVACIONES' => ''];
+
+    expect(RequestSheetSync::changedNotes($notes, $notes))->toBe([])
+        ->and(RequestSheetSync::changedNotes(['VDESEM' => 'RETRO', 'OBSERVACIONES' => ''], $notes))->toBe(['VDESEM' => 'RETRO'])
+        ->and(RequestSheetSync::changedNotes(['VDESEM' => 'SI', 'OBSERVACIONES' => ''], ['VDESEM' => 'SI', 'OBSERVACIONES' => 'algo']))->toBe(['OBSERVACIONES' => ''])
+        // A row written before notes were kept: only what has a value, never emptying the team's.
+        ->and(RequestSheetSync::changedNotes($notes, null))->toBe(['VDESEM' => 'SI']);
 });
 
 test('headers are compared without case, accents, spaces nor punctuation', function () {

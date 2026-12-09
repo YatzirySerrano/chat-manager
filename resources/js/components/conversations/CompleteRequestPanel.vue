@@ -28,6 +28,7 @@ import type {
 } from '@/components/conversations/requestFields';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { useFloatingPanel } from '@/composables/useFloatingPanel';
 import { formatMoney, normalizeAmount } from '@/lib/outcomes';
 import { suggestion as suggestionRoute } from '@/routes/conversations/outcome';
@@ -150,6 +151,8 @@ const approval = reactive<Record<ApprovalKey, string>>({
     cantidad_a_pagar: '',
 });
 const video = ref<VideoOption | null>(null);
+/* «OBSERVACIONES» of the sheet: optional, any result. */
+const observaciones = ref('');
 /*
  * Where «Monto autorizado» comes from: following the requested amount, a
  * known one (typed in «Resolución», or the team's «Se autoriza…»), or typed
@@ -221,6 +224,7 @@ function reset(): void {
         'video_desembolso',
     ).toUpperCase() as VideoOption;
     video.value = VIDEO_OPTIONS.includes(knownVideo) ? knownVideo : null;
+    observaciones.value = requestFieldValue(fields, 'observaciones');
 
     authorizedSource.value = known ? 'known' : 'sync';
     authorized.value = known ? amountInputValue(known) : data.monto_solicitado;
@@ -737,6 +741,7 @@ function submit(): void {
             tipo: data.tipo.trim(),
             monto_solicitado: normalizeAmount(data.monto_solicitado) ?? '',
             telefono: telefono.value.trim(),
+            observaciones: observaciones.value.trim(),
         };
 
         if (outcome.value === 'approved') {
@@ -1550,6 +1555,29 @@ const labelClass =
                                     </div>
                                 </Transition>
                             </fieldset>
+
+                            <!-- Notes for the sheet («OBSERVACIONES»), any result. -->
+                            <div v-if="requestForm" class="grid gap-1">
+                                <label
+                                    :for="`${uid}-observaciones`"
+                                    :class="labelClass"
+                                >
+                                    Observaciones
+                                    <span
+                                        class="font-normal text-muted-foreground"
+                                        >(opcional)</span
+                                    >
+                                </label>
+                                <Textarea
+                                    :id="`${uid}-observaciones`"
+                                    v-model="observaciones"
+                                    rows="2"
+                                    maxlength="255"
+                                    class="min-h-14 resize-none text-sm"
+                                    :disabled="processing"
+                                    data-field="observaciones"
+                                />
+                            </div>
 
                             <!-- 4. Reworked or right at the first try. -->
                             <ReprocessQuestion

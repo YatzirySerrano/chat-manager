@@ -17,6 +17,7 @@ use App\Http\Controllers\Conversations\ConversationReadinessController;
 use App\Http\Controllers\Conversations\ConversationReprocessController;
 use App\Http\Controllers\Conversations\ConversationRequestFieldController;
 use App\Http\Controllers\Conversations\ConversationRequestSplitController;
+use App\Http\Controllers\Conversations\ConversationSheetNotesController;
 use App\Http\Controllers\Conversations\ConversationStartController;
 use App\Http\Controllers\Conversations\ConversationStatusController;
 use App\Http\Controllers\Conversations\ConversationTagController;
@@ -101,6 +102,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('conversations/{conversation}/outcome', [ConversationOutcomeController::class, 'update'])
         ->middleware('throttle:60,1')
         ->name('conversations.outcome.update');
+    // «Hoja de solicitudes» of a completed request: V.DESEM and OBSERVACIONES, written to the sheet.
+    Route::put('conversations/{conversation}/hoja-solicitudes', [ConversationSheetNotesController::class, 'update'])
+        ->middleware('throttle:60,1')
+        ->name('conversations.sheet-notes.update');
     // «Aquí hay más de una solicitud»: split a conversation into its sub-requests by message.
     Route::get('conversations/{conversation}/solicitudes-multiples', [ConversationRequestSplitController::class, 'edit'])
         ->name('conversations.request-split.edit');

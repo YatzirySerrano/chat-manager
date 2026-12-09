@@ -130,9 +130,15 @@ queda con error hasta que se corrija la fila 1.
 | FECHA, SEM., SUCURSAL, NOMBRE DEL CLIENTE, N.O.R., T.C., MONTO, STATUS, NOMBRE DEL GESTOR, ANALISTA | siempre | lo de la solicitud |
 | DESEMBOLSO, DIARIO / SEMANAL | siempre (vacíos si no se aprobó) | se piden al completar un crédito aprobado |
 | TELEFONO | siempre | teléfono del cliente (plantilla del asesor, o lo que escriba la analista al completar) |
-| V.DESEM | solo al crear la fila | SI / NO / RETRO que elige la analista al aprobar; después lo actualizan a mano |
+| V.DESEM | al crear la fila y cuando cambia en ChatManager | SI / NO / RETRO (solo aprobadas) |
+| OBSERVACIONES | al crear la fila y cuando cambia en ChatManager | lo que escriba la analista |
 | FILA CERO | solo al crear la fila | «FILA CERO», marca del último registro |
-| OBSERVACIONES y cualquier otra | nunca | del equipo |
+| cualquier otra | nunca | del equipo |
+
+V.DESEM y OBSERVACIONES se piden al completar y se cambian después en la tarjeta «Hoja de solicitudes» del panel
+de la conversación (o por solicitud en «¿Más de una solicitud?»). Se escriben solo cuando cambian en ChatManager
+(`synology_sheet_rows.notes` guarda lo último escrito): si alguien los edita a mano en la hoja, se respeta hasta
+que se vuelvan a cambiar en la app. Gana el último cambio; la app no lee la hoja.
 
 N.O.R.: el tipo tal como se eligió (Nuevo, Renovación, Adicional, Reestructura…).
 

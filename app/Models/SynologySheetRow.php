@@ -15,6 +15,7 @@ use Illuminate\Support\Carbon;
  * @property string $sheet_title
  * @property int $row_number 1-based, as the sheet shows it
  * @property string $values_hash
+ * @property array<string, string>|null $notes V.DESEM and OBSERVACIONES as last written
  * @property Carbon|null $synced_at
  */
 class SynologySheetRow extends Model
@@ -28,6 +29,7 @@ class SynologySheetRow extends Model
     {
         return [
             'row_number' => 'integer',
+            'notes' => 'array',
             'synced_at' => 'datetime',
         ];
     }

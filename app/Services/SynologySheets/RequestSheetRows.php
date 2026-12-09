@@ -136,6 +136,7 @@ class RequestSheetRows
             'telefono' => trim($fields['telefono'] ?? ''),
             // «V.DESEM»: SI, NO or RETRO, as the analyst answered when approving it.
             'video' => $approved ? mb_strtoupper(trim($fields['video_desembolso'] ?? '')) : '',
+            'observaciones' => trim($fields['observaciones'] ?? ''),
         ];
     }
 }

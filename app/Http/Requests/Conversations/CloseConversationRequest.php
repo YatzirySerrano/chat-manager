@@ -31,7 +31,7 @@ class CloseConversationRequest extends ConversationOperationRequest
     public const AMOUNT_REGEX = '/^\d{1,10}(\.\d{1,2})?$/';
 
     /** The request data the completion form carries, in the order of a request. */
-    public const FORM_FIELDS = ['cliente', 'grupo', 'sucursal', 'producto', 'tipo', 'monto_solicitado', 'telefono', 'desembolso', 'cantidad_a_pagar', 'video_desembolso'];
+    public const FORM_FIELDS = ['cliente', 'grupo', 'sucursal', 'producto', 'tipo', 'monto_solicitado', 'telefono', 'desembolso', 'cantidad_a_pagar', 'video_desembolso', 'observaciones'];
 
     /** Amounts of the form, read without symbols nor separators. */
     private const AMOUNT_FIELDS = ['monto_solicitado', 'desembolso', 'cantidad_a_pagar'];
@@ -143,6 +143,7 @@ class CloseConversationRequest extends ConversationOperationRequest
                 'outcome_amount' => $restructure ? ['nullable'] : ['nullable', 'required_if:outcome,'.ConversationOutcome::Approved->value, 'regex:'.self::AMOUNT_REGEX],
                 'feedback_count' => ['required', 'integer', 'min:0', 'max:50'],
                 'request_fields.telefono' => ['nullable', 'string', 'max:40'],
+                'request_fields.observaciones' => ['nullable', 'string', 'max:'.RequestFieldCatalog::VALUE_MAX],
                 // An approval: what is disbursed (a restructuring disburses nothing), the payment and the video.
                 'request_fields.desembolso' => [$restructure ? 'nullable' : 'required_if:outcome,'.ConversationOutcome::Approved->value, 'nullable', 'string', 'regex:'.self::AMOUNT_REGEX],
                 'request_fields.cantidad_a_pagar' => ['nullable', 'required_if:outcome,'.ConversationOutcome::Approved->value, 'string', 'regex:'.self::AMOUNT_REGEX],
@@ -248,6 +249,7 @@ class CloseConversationRequest extends ConversationOperationRequest
             'request_fields.cantidad_a_pagar.required_if' => 'Falta el pago diario / semanal.',
             'request_fields.cantidad_a_pagar.regex' => 'Escribe el pago solo con números, por ejemplo 398.',
             'request_fields.video_desembolso.required_if' => 'Indica si ya llegó el video de desembolso.',
+            'request_fields.observaciones.max' => 'Las observaciones caben en :max caracteres.',
             'request_fields.video_desembolso.in' => 'Elige SI, NO o RETRO para el video de desembolso.',
             'outcome.required' => $outcome,
             'outcome.enum' => $outcome,

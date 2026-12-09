@@ -146,6 +146,8 @@ class ConversationResource extends JsonResource
             'messages_count' => $this->whenCounted('messages'),
             // Reworks registered on the request (Mesa de Control); present where they were counted (the open conversation).
             'reprocesses' => $this->whenCounted('reprocesses'),
+            // Requests it was split into («¿Más de una solicitud?»); present where they were counted (the open conversation).
+            'credit_requests' => $this->whenCounted('creditRequests'),
             'tags' => $this->whenLoaded('tags', fn (): array => $this->tags->map(fn (Tag $tag): array => [
                 'id' => $tag->id,
                 'name' => $tag->name,

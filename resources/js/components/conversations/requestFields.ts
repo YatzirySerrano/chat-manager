@@ -185,6 +185,8 @@ export type CompletedRequestFields = {
     desembolso?: string;
     cantidad_a_pagar?: string;
     video_desembolso?: string;
+    /** «OBSERVACIONES» of the sheet. */
+    observaciones?: string;
 };
 
 /** What «Solicitud completada» sends besides `completed` and `farewell`. */

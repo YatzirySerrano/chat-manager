@@ -31,8 +31,9 @@ use Illuminate\Support\Facades\Cache;
  *
  * The monthly tab («DICIEMBRE 2026») is created when missing with the
  * headers and cell formats of the template tab. Only the app's columns are
- * written; V.DESEM and FILA CERO only when the row is created; OBSERVACIONES
- * and the rest stay the team's. One writer at a time per document (a cache
+ * written; V.DESEM and OBSERVACIONES when they change in ChatManager (what
+ * the team typed stays until then); FILA CERO only when the row is created;
+ * the rest stay the team's. One writer at a time per document (a cache
  * lock), so two requests never take the same empty row.
  */
 class RequestSheetSync
@@ -89,11 +90,14 @@ class RequestSheetSync
 
             foreach ($desired as $data) {
                 $values = SheetRow::values($data);
+                $notes = SheetRow::notes($data);
                 $title = $this->tab(SheetMonth::title($data['date']));
                 $hash = hash('sha256', $title.'|'.json_encode($values));
                 $known = $tracked->get($data['key']);
+                // V.DESEM and OBSERVACIONES: only those that changed in ChatManager since they were last written.
+                $notesChanged = $known === null ? $notes : self::changedNotes($notes, $known->notes);
 
-                if ($known !== null && $known->sheet_title === $title && $known->values_hash === $hash) {
+                if ($known !== null && $known->sheet_title === $title && $known->values_hash === $hash && $notesChanged === []) {
                     $result['unchanged']++;
 
                     continue;
@@ -112,12 +116,12 @@ class RequestSheetSync
                     $this->format($title, $row);
                 }
 
-                $this->put($title, $row, $data['key'], $new ? [...$values, ...SheetRow::initialValues($data)] : $values);
+                $this->put($title, $row, $data['key'], $new ? [...$values, ...$notes, ...SheetRow::initialValues()] : [...$values, ...$notesChanged]);
                 $this->verify($title, $row, $data['key']);
 
                 SynologySheetRow::query()->updateOrCreate(
                     ['row_key' => $data['key']],
-                    ['conversation_id' => $conversationId, 'sheet_title' => $title, 'row_number' => $row, 'values_hash' => $hash, 'synced_at' => now()],
+                    ['conversation_id' => $conversationId, 'sheet_title' => $title, 'row_number' => $row, 'values_hash' => $hash, 'notes' => $notes, 'synced_at' => now()],
                 );
                 $result['written']++;
             }
@@ -382,7 +386,7 @@ class RequestSheetSync
         }
 
         $columns = $this->columnsOf($title);
-        $owned = array_keys([...SheetRow::values(self::blank()), ...SheetRow::initialValues(self::blank())]);
+        $owned = array_keys([...SheetRow::values(self::blank()), ...SheetRow::notes(self::blank()), ...SheetRow::initialValues()]);
         $cells = [];
 
         foreach ($owned as $header) {
@@ -458,8 +462,28 @@ class RequestSheetSync
         return [
             'key' => '', 'date' => now(), 'sucursal' => '', 'cliente' => '', 'tipo' => '', 'producto' => '',
             'monto' => null, 'desembolso' => null, 'pago' => null, 'outcome' => null, 'gestor' => '',
-            'analista' => '', 'telefono' => '', 'video' => '',
+            'analista' => '', 'telefono' => '', 'video' => '', 'observaciones' => '',
         ];
+    }
+
+    /**
+     * The notes that differ from those last written. A row written before
+     * notes were kept writes only the notes that have a value, so it never
+     * empties what the team typed.
+     *
+     * @param  array<string, string>  $notes
+     * @param  array<string, string>|null  $written
+     * @return array<string, string>
+     */
+    public static function changedNotes(array $notes, ?array $written): array
+    {
+        return array_filter(
+            $notes,
+            fn (string $value, string $header): bool => $written === null || ! array_key_exists($header, $written)
+                ? $value !== ''
+                : $written[$header] !== $value,
+            ARRAY_FILTER_USE_BOTH,
+        );
     }
 
     private function range(string $title, string $cells): string

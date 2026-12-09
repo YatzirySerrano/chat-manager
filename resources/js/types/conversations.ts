@@ -234,6 +234,8 @@ export type ConversationSummary = {
     appearance?: ViewerChatAppearance;
     /** Reworks registered on the request (open conversation only). */
     reprocesses?: number;
+    /** Requests it was split into («¿Más de una solicitud?»), where counted. */
+    credit_requests?: number;
     /** The reworks themselves, to list and undo them (open conversation only). */
     reprocess_items?: ConversationReprocessItem[];
 };

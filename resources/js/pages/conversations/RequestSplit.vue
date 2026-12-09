@@ -58,6 +58,8 @@ type Group = {
     disbursement?: string;
     payment?: string;
     video?: string;
+    /** «OBSERVACIONES» of the sheet. */
+    remarks?: string;
     date: string | null;
     message_ids: number[];
 };
@@ -77,8 +79,9 @@ type Prefill = MessageData & {
  */
 type GroupState = Omit<
     Group,
-    'message_ids' | 'phone' | 'disbursement' | 'payment' | 'video'
+    'message_ids' | 'phone' | 'disbursement' | 'payment' | 'video' | 'remarks'
 > & {
+    remarks: string;
     phone: string;
     disbursement: string;
     payment: string;
@@ -224,6 +227,7 @@ function blankGroup(): GroupState {
         disbursement: '',
         payment: '',
         video: '',
+        remarks: '',
         amountEdited: false,
         date: defaultDate,
         notes: [],
@@ -284,6 +288,7 @@ function initialGroups(): GroupState[] {
                 disbursement: group.disbursement ?? '',
                 payment: group.payment ?? '',
                 video: group.video ?? '',
+                remarks: group.remarks ?? '',
                 amountEdited: amount !== '' && amount !== requested,
                 date: group.date ?? defaultDate,
                 notes: [],
@@ -862,6 +867,7 @@ function save(): void {
                 payment:
                     group.outcome === 'approved' ? group.payment.trim() : '',
                 video: group.outcome === 'approved' ? group.video : '',
+                remarks: group.remarks.trim(),
                 date: group.outcome ? group.date : null,
                 message_ids: messagesOf(index),
             })),
@@ -1613,6 +1619,24 @@ const labelClass = 'text-[11px] font-semibold text-muted-foreground';
                                     </li>
                                 </ul>
                             </div>
+
+                            <!-- Observaciones (the sheet's column), any result -->
+                            <label class="grid content-start gap-1">
+                                <span :class="labelClass"
+                                    >Observaciones (opcional)</span
+                                >
+                                <textarea
+                                    v-model="group.remarks"
+                                    rows="2"
+                                    maxlength="255"
+                                    :class="[
+                                        fieldClass,
+                                        'h-auto min-h-14 resize-none font-normal normal-case',
+                                    ]"
+                                    placeholder="Notas para la hoja de solicitudes"
+                                    data-group-field="remarks"
+                                />
+                            </label>
 
                             <!-- Date: the days, one tap -->
                             <div

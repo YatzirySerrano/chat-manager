@@ -26,7 +26,7 @@ use Illuminate\Support\Facades\DB;
 class SaveConversationRequestSplit
 {
     /** The fields of a sub-request, in the order of a request. */
-    private const FIELD_KEYS = ['cliente', 'sucursal', 'tipo', 'producto', 'monto_solicitado', 'telefono', 'desembolso', 'cantidad_a_pagar', 'video_desembolso'];
+    private const FIELD_KEYS = ['cliente', 'sucursal', 'tipo', 'producto', 'monto_solicitado', 'telefono', 'desembolso', 'cantidad_a_pagar', 'video_desembolso', 'observaciones'];
 
     /**
      * @param  list<array{client?: ?string, branch?: ?string, type?: ?string, product?: ?string, requested?: ?string, outcome?: ?string, amount?: ?string, date?: ?string, message_ids?: list<int>}>  $groups
@@ -91,6 +91,7 @@ class SaveConversationRequestSplit
             'desembolso' => $this->money($group['disbursement'] ?? null),
             'cantidad_a_pagar' => $this->money($group['payment'] ?? null),
             'video_desembolso' => $group['video'] ?? null,
+            'observaciones' => $group['remarks'] ?? null,
         ];
 
         $fields = [];

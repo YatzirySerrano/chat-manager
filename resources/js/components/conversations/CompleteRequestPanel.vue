@@ -361,7 +361,11 @@ function validate(): Partial<Record<ErrorKey, string>> {
         found.outcome = MISSING.outcome;
     } else if (approvedAmount === null) {
         found.outcome_amount = NOT_A_NUMBER;
-    } else if (outcome.value === 'approved' && approvedAmount === '') {
+    } else if (
+        outcome.value === 'approved' &&
+        approvedAmount === '' &&
+        !restructure.value
+    ) {
         found.outcome_amount = MISSING.outcome_amount;
     }
 

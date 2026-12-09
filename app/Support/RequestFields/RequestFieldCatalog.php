@@ -52,6 +52,8 @@ final class RequestFieldCatalog
         'monto_autorizado' => ['Monto autorizado', ['monto autorizado', 'monto autorizada', 'monto aut', 'monto autorizo', 'monto aprobado', 'monto aprobada']],
         'desembolso' => ['Desembolso', ['desembolso', 'monto a desembolsar', 'monto desembolsado', 'monto de desembolso', 'monto a entregar']],
         'cantidad_a_pagar' => ['Cantidad a pagar', ['cantidad a pagar', 'cant a pagar', 'cantidad pagar', 'cantidad de pago', 'monto a pagar', 'pago semanal', 'cuota semanal']],
+        // «V.DESEM» of the sheet: SI, NO or RETRO.
+        'video_desembolso' => ['Video de desembolso', ['video de desembolso', 'video desembolso', 'v desem', 'vdesem', 'video del desembolso']],
         'plazo' => ['Plazo', ['plazo', 'plazo de pago', 'numero de pagos', 'semanas']],
         // Why a restructuring was authorized or rejected.
         'motivo' => ['Motivo', ['motivo', 'motivo de rechazo']],

@@ -13,10 +13,13 @@ use Illuminate\Support\Facades\Cache;
  * Writes the requests of one conversation to «ATENCION A SOLICITUDES»
  * (RequestSheetRows says what the sheet should hold; this makes it so).
  *
- * Each request has a key (CM-{conversation}-{n}) written in column X: the
- * row is always found again by it, even after the team sorts or filters the
- * tab, never by its position alone. That makes every write idempotent and
- * safe to repeat after a timeout or an ambiguous answer:
+ * Columns are found by their header in row 1 of each tab (SheetRow), so the
+ * team may remove or move columns. Each request has a key
+ * (CM-{conversation}-{n}) under the «ID CHATMANAGER» header (added after the
+ * last header when a tab has none): the row is always found again by it,
+ * even after the team sorts or filters the tab, never by its position
+ * alone. That makes every write idempotent and safe to repeat after a
+ * timeout or an ambiguous answer:
  *
  * - the key is written first, then the values, then the row is read back
  *   and checked (a write that half landed is found and finished next time);
@@ -27,19 +30,25 @@ use Illuminate\Support\Facades\Cache;
  *   has its row emptied.
  *
  * The monthly tab («DICIEMBRE 2026») is created when missing with the
- * headers and cell formats of the template tab. Only the columns
- * ChatManager owns are written (SheetRow::RANGES): what the team types in
- * the others stays. One writer at a time per document (a cache lock), so
- * two requests never take the same empty row.
+ * headers and cell formats of the template tab. Only the app's columns are
+ * written; V.DESEM and FILA CERO only when the row is created; OBSERVACIONES
+ * and the rest stay the team's. One writer at a time per document (a cache
+ * lock), so two requests never take the same empty row.
  */
 class RequestSheetSync
 {
     private const LOCK_SECONDS = 600;
 
+    /** Columns read from row 1 (enough for the team's 17–34). */
+    private const HEADER_WIDTH = 'AZ';
+
     /** @var array<string, array{sheetId: string, rowCount: int}>|null */
     private ?array $tabs = null;
 
-    /** Column X of a tab (row number => key), read once per run. @var array<string, array<int, string>> */
+    /** Header key => column index, per tab. @var array<string, array<string, int>> */
+    private array $columns = [];
+
+    /** Key column of a tab (row number => key), read once per run. @var array<string, array<int, string>> */
     private array $keys = [];
 
     /** Last used row of a tab, read once per run. @var array<string, int> */
@@ -73,6 +82,7 @@ class RequestSheetSync
 
         try {
             $this->tabs = null;
+            $this->columns = [];
             $this->keys = [];
             $this->lastRow = [];
             $result = ['written' => 0, 'unchanged' => 0, 'cleared' => 0];
@@ -98,12 +108,11 @@ class RequestSheetSync
                 $new = $row === null;
                 $row ??= $this->nextRow($title);
 
-                $this->put($title, $row, $values);
-
                 if ($new) {
                     $this->format($title, $row);
                 }
 
+                $this->put($title, $row, $data['key'], $new ? [...$values, ...SheetRow::initialValues($data)] : $values);
                 $this->verify($title, $row, $data['key']);
 
                 SynologySheetRow::query()->updateOrCreate(
@@ -155,57 +164,83 @@ class RequestSheetSync
 
     /**
      * The existing tab of that month (however it was typed), or a new one
-     * with the template's headers and formats. Its column X gets its header.
+     * with the template's headers and formats.
      */
     private function tab(string $month): string
     {
         $existing = SheetMonth::find(array_keys($this->tabs()), $month);
 
         if ($existing !== null) {
-            $this->ensureKeyHeader($existing);
-
             return $existing;
         }
 
-        $sheetId = $this->client->addSheet($month);
-
-        if ($sheetId === '') {
+        if ($this->client->addSheet($month) === '') {
             throw new SheetsUnavailable('La API de Synology no devolvió la pestaña nueva.');
         }
 
-        $this->tabs[$month] = ['sheetId' => $sheetId, 'rowCount' => 0];
         $this->tabs = null;
-        $this->tabs();
-        $this->writeHeader($month);
+
+        if (! array_key_exists($month, $this->tabs())) {
+            throw new SheetsUnavailable("La pestaña «{$month}» no aparece después de crearla.");
+        }
+
+        $template = $this->template();
+        $headers = $template['headers'] !== [] ? $template['headers'] : SheetRow::HEADERS;
+        $this->client->write($this->range($month, 'A1:'.SheetRow::columnLetter(count($headers) - 1).'1'), [$headers]);
+
+        if ($template['header_formats'] !== []) {
+            $this->client->writeStyles($month, 0, 0, [['values' => $template['header_formats']]]);
+        }
+
+        $this->lastRow[$month] = 1;
+        $this->keys[$month] = [];
+        unset($this->columns[$month]);
 
         return $month;
     }
 
-    private function writeHeader(string $title): void
+    /**
+     * Header key => column index of a tab; «ID CHATMANAGER» added after the last header when missing.
+     *
+     * @return array<string, int>
+     */
+    private function columnsOf(string $title): array
     {
-        $template = $this->template();
-        $headers = $template['headers'] ?: array_values(SheetRow::HEADERS);
-        $headers = array_pad($headers, SheetRow::columnIndex(SheetRow::KEY_COLUMN) + 1, '');
-        $headers[SheetRow::columnIndex(SheetRow::KEY_COLUMN)] = SheetRow::KEY_HEADER;
-
-        $this->client->write($this->range($title, 'A1:'.SheetRow::KEY_COLUMN.'1'), [$headers]);
-
-        if ($template['header_formats'] !== []) {
-            $this->client->writeStyles($title, 0, 0, [['values' => $template['header_formats']]]);
+        if (array_key_exists($title, $this->columns)) {
+            return $this->columns[$title];
         }
 
-        $this->keys[$title] = [1 => SheetRow::KEY_HEADER];
-        $this->lastRow[$title] = 1;
+        $headers = $this->client->values($this->range($title, 'A1:'.self::HEADER_WIDTH.'1'))[0] ?? [];
+        $columns = [];
+        $last = -1;
+
+        foreach ($headers as $index => $header) {
+            if (is_scalar($header) && trim((string) $header) !== '') {
+                $columns[SheetRow::headerKey((string) $header)] ??= $index;
+                $last = $index;
+            }
+        }
+
+        // A tab without the team's headers (renamed or emptied) is not written blindly.
+        foreach (['FECHA', 'NOMBREDELCLIENTE', 'STATUS'] as $required) {
+            if (! isset($columns[$required])) {
+                throw new SheetsUnavailable("La pestaña «{$title}» no tiene los encabezados de la hoja (FECHA, NOMBRE DEL CLIENTE, STATUS); revisa la fila 1.");
+            }
+        }
+
+        $keyHeader = SheetRow::headerKey(SheetRow::KEY_HEADER);
+
+        if (! isset($columns[$keyHeader])) {
+            $columns[$keyHeader] = $last + 1;
+            $this->client->write($this->range($title, SheetRow::columnLetter($last + 1).'1'), [[SheetRow::KEY_HEADER]]);
+        }
+
+        return $this->columns[$title] = $columns;
     }
 
-    private function ensureKeyHeader(string $title): void
+    private function keyColumn(string $title): string
     {
-        $keys = $this->keysOf($title);
-
-        if (($keys[1] ?? '') !== SheetRow::KEY_HEADER) {
-            $this->client->write($this->range($title, SheetRow::KEY_COLUMN.'1'), [[SheetRow::KEY_HEADER]]);
-            $this->keys[$title][1] = SheetRow::KEY_HEADER;
-        }
+        return SheetRow::columnLetter($this->columnsOf($title)[SheetRow::headerKey(SheetRow::KEY_HEADER)]);
     }
 
     /**
@@ -226,7 +261,7 @@ class RequestSheetSync
     }
 
     /**
-     * Column X of a tab: row number => key.
+     * The key column of a tab: row number => key.
      *
      * @return array<int, string>
      */
@@ -234,14 +269,14 @@ class RequestSheetSync
     {
         if (! array_key_exists($title, $this->keys)) {
             $rows = max(1, $this->tabs()[$title]['rowCount'] ?? 1);
-            $column = SheetRow::KEY_COLUMN;
+            $column = $this->keyColumn($title);
             $keys = [];
 
-            foreach ($this->client->values($this->range($title, "{$column}1:{$column}{$rows}")) as $index => $cells) {
+            foreach ($this->client->values($this->range($title, "{$column}2:{$column}{$rows}")) as $index => $cells) {
                 $value = is_array($cells) ? ($cells[0] ?? null) : null;
 
                 if (is_string($value) && trim($value) !== '') {
-                    $keys[$index + 1] = trim($value);
+                    $keys[$index + 2] = trim($value);
                 }
             }
 
@@ -258,7 +293,7 @@ class RequestSheetSync
     {
         if (! array_key_exists($title, $this->lastRow)) {
             $rows = max(1, $this->tabs()[$title]['rowCount'] ?? 1);
-            $last = 0;
+            $last = 1;
 
             foreach ($this->client->values($this->range($title, "A1:D{$rows}")) as $index => $cells) {
                 if (is_array($cells) && array_filter($cells, fn (mixed $cell): bool => $cell !== null && trim((string) $cell) !== '') !== []) {
@@ -267,10 +302,10 @@ class RequestSheetSync
             }
 
             $keys = $this->keysOf($title);
-            $this->lastRow[$title] = max($last, $keys === [] ? 0 : max(array_keys($keys)));
+            $this->lastRow[$title] = max($last, $keys === [] ? 1 : max(array_keys($keys)));
         }
 
-        $row = max(2, $this->lastRow[$title] + 1);
+        $row = $this->lastRow[$title] + 1;
         $tab = $this->tabs()[$title];
 
         if ($row > $tab['rowCount']) {
@@ -285,20 +320,32 @@ class RequestSheetSync
     }
 
     /**
-     * The key first (so a half write is found again), then the values.
+     * The key first (so a half write is found again), then the other
+     * columns, in runs of consecutive columns. A header the tab does not
+     * have is skipped.
      *
-     * @param  array<string, list<int|float|string>>  $values
+     * @param  array<string, int|float|string>  $values  header key => value
      */
-    private function put(string $title, int $row, array $values): void
+    private function put(string $title, int $row, string $key, array $values): void
     {
-        $key = SheetRow::KEY_COLUMN;
-        $this->client->write($this->range($title, "{$key}{$row}"), [$values[$key]]);
-        $this->keys[$title][$row] = (string) $values[$key][0];
+        $columns = $this->columnsOf($title);
+        $keyHeader = SheetRow::headerKey(SheetRow::KEY_HEADER);
 
-        foreach (SheetRow::RANGES as $from => $to) {
-            if ($from !== $key) {
-                $this->client->write($this->range($title, "{$from}{$row}:{$to}{$row}"), [$values[$from]]);
+        $this->client->write($this->range($title, $this->keyColumn($title).$row), [[$key]]);
+        $this->keys[$title][$row] = $key;
+
+        $cells = [];
+
+        foreach ($values as $header => $value) {
+            if ($header !== $keyHeader && isset($columns[$header])) {
+                $cells[$columns[$header]] = $value;
             }
+        }
+
+        foreach (SheetRow::runs($cells) as $start => $run) {
+            $from = SheetRow::columnLetter($start);
+            $to = SheetRow::columnLetter($start + count($run) - 1);
+            $this->client->write($this->range($title, "{$from}{$row}:{$to}{$row}"), [$run]);
         }
     }
 
@@ -314,7 +361,7 @@ class RequestSheetSync
 
     private function verify(string $title, int $row, string $key): void
     {
-        $cells = $this->client->values($this->range($title, SheetRow::KEY_COLUMN.$row))[0] ?? [];
+        $cells = $this->client->values($this->range($title, $this->keyColumn($title).$row))[0] ?? [];
 
         if (trim((string) ($cells[0] ?? '')) !== $key) {
             throw new SheetsUnavailable("La fila {$row} de «{$title}» no quedó escrita; se reintenta.");
@@ -334,9 +381,20 @@ class RequestSheetSync
             return;
         }
 
-        foreach (SheetRow::RANGES as $from => $to) {
-            $width = SheetRow::columnIndex($to) - SheetRow::columnIndex($from) + 1;
-            $this->client->write($this->range($title, "{$from}{$row}:{$to}{$row}"), [array_fill(0, $width, '')]);
+        $columns = $this->columnsOf($title);
+        $owned = array_keys([...SheetRow::values(self::blank()), ...SheetRow::initialValues(self::blank())]);
+        $cells = [];
+
+        foreach ($owned as $header) {
+            if (isset($columns[$header])) {
+                $cells[$columns[$header]] = '';
+            }
+        }
+
+        foreach (SheetRow::runs($cells) as $start => $run) {
+            $from = SheetRow::columnLetter($start);
+            $to = SheetRow::columnLetter($start + count($run) - 1);
+            $this->client->write($this->range($title, "{$from}{$row}:{$to}{$row}"), [$run]);
         }
 
         unset($this->keys[$title][$row]);
@@ -346,7 +404,7 @@ class RequestSheetSync
      * Headers and cell formats of the template tab (cached for a day): the
      * header row as is, the first data row without its fill color.
      *
-     * @return array{headers: list<string>, header_formats: list<array<string, mixed>>, row_formats: list<array<string, mixed>>}
+     * @return array{headers: list<string>, header_formats: list<mixed>, row_formats: list<mixed>}
      */
     private function template(): array
     {
@@ -358,9 +416,17 @@ class RequestSheetSync
         }
 
         return Cache::remember('synology-sheets:template:'.md5($title), now()->addDay(), function () use ($title): array {
-            $last = SheetRow::KEY_COLUMN;
-            $headers = array_map(fn (mixed $cell): string => trim((string) $cell), $this->client->values($this->range($title, "A1:{$last}1"))[0] ?? []);
-            $styles = $this->client->styles($this->range($title, "A1:{$last}2"));
+            $headers = array_map(fn (mixed $cell): string => trim((string) $cell), $this->client->values($this->range($title, 'A1:'.self::HEADER_WIDTH.'1'))[0] ?? []);
+
+            while ($headers !== [] && end($headers) === '') {
+                array_pop($headers);
+            }
+
+            // The key column goes right after the team's headers.
+            $headers = array_values(array_filter($headers, fn (string $header): bool => SheetRow::headerKey($header) !== SheetRow::headerKey(SheetRow::KEY_HEADER)));
+            $headers[] = SheetRow::KEY_HEADER;
+
+            $styles = $this->client->styles($this->range($title, 'A1:'.SheetRow::columnLetter(count($headers) - 1).'2'));
 
             $cells = function (int $row, bool $fill) use ($styles): array {
                 $formats = [];
@@ -380,6 +446,20 @@ class RequestSheetSync
 
             return ['headers' => $headers, 'header_formats' => $cells(0, true), 'row_formats' => $cells(1, false)];
         });
+    }
+
+    /**
+     * A request with nothing in it: the shape of the columns to empty.
+     *
+     * @return array<string, mixed>
+     */
+    private static function blank(): array
+    {
+        return [
+            'key' => '', 'date' => now(), 'sucursal' => '', 'cliente' => '', 'tipo' => '', 'producto' => '',
+            'monto' => null, 'desembolso' => null, 'pago' => null, 'outcome' => null, 'gestor' => '',
+            'analista' => '', 'telefono' => '', 'video' => '',
+        ];
     }
 
     private function range(string $title, string $cells): string

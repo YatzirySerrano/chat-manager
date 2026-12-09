@@ -94,7 +94,6 @@ Encabezados de NOVIEMBRE 2026 (fila 1, A..Q; la hoja tiene 24 columnas):
 | H   | DESEMBOLSO         | 4310.4                        | Desembolso (Resolución, no siempre)         |
 | I   | DIARIO / SEMANAL   | 796                           | Cantidad a pagar (Resolución, no siempre)   |
 | J   | STATUS             | AUTORIZADO                    | Resultado                                   |
-| K   | V. SOLICITUD       | vacío                         | **dudoso**                                  |
 | L   | V.DESEM            | SI                            | **dudoso**                                  |
 | M   | OBSERVACIONES      | vacío                         | **dudoso** (¿Motivo?)                       |
 | N   | NOMBRE DEL GESTOR  | LORENZO VAZQUEZ AGUILLEN /    | contacto que manda la solicitud             |
@@ -118,12 +117,24 @@ Cada solicitud completada de Mesa de Control se escribe sola en la pestaña de s
 | `synology_sheet_syncs` / `synology_sheet_rows` | Estado por conversación y dónde quedó cada fila |
 | `php artisan sheets:sync` | Programado cada 5 min: reintenta lo que falló o se perdió |
 
-**Clave de fila:** `CM-{conversación}-{n}` en la columna X («ID CHATMANAGER»). Con ella se encuentra la fila aunque
-ordenen o filtren la pestaña. No borren ni editen la columna X.
+**Columnas por encabezado, no por letra.** La app lee la fila 1 de cada pestaña y busca cada encabezado sin
+mayúsculas, acentos, espacios ni puntos («DIARIO / SEMANAL» = «Diario/Semanal»). Se pueden quitar, mover o agregar
+columnas (V. SOLICITUD ya se quitó). Si una pestaña no tiene FECHA, NOMBRE DEL CLIENTE y STATUS, no se escribe y
+queda con error hasta que se corrija la fila 1.
 
-**Columnas que escribe la app:** A FECHA, B SEM., C SUCURSAL, D CLIENTE, E N.O.R., F T.C., G MONTO, H DESEMBOLSO,
-I DIARIO / SEMANAL, J STATUS, N GESTOR, O ANALISTA, P TELEFONO, X ID. **No toca:** K V. SOLICITUD, L V.DESEM,
-M OBSERVACIONES, Q FILA CERO (pendientes de definir), ni el resto de las pestañas.
+**Clave de fila:** `CM-{conversación}-{n}` bajo «ID CHATMANAGER» (si la pestaña no lo tiene, se agrega después del
+último encabezado). Con ella se encuentra la fila aunque ordenen o filtren la pestaña. No borren ni editen esa columna.
+
+| Encabezado | Cuándo se escribe | Qué lleva |
+|------------|-------------------|-----------|
+| FECHA, SEM., SUCURSAL, NOMBRE DEL CLIENTE, N.O.R., T.C., MONTO, STATUS, NOMBRE DEL GESTOR, ANALISTA | siempre | lo de la solicitud |
+| DESEMBOLSO, DIARIO / SEMANAL | siempre (vacíos si no se aprobó) | se piden al completar un crédito aprobado |
+| TELEFONO | siempre | teléfono del cliente (plantilla del asesor, o lo que escriba la analista al completar) |
+| V.DESEM | solo al crear la fila | SI / NO / RETRO que elige la analista al aprobar; después lo actualizan a mano |
+| FILA CERO | solo al crear la fila | «FILA CERO», marca del último registro |
+| OBSERVACIONES y cualquier otra | nunca | del equipo |
+
+N.O.R.: el tipo tal como se eligió (Nuevo, Renovación, Adicional, Reestructura…).
 
 - MONTO: autorizado si se aprobó; lo solicitado si se rechazó o canceló; en Reestructura, el monto total en adeudo.
 - STATUS: AUTORIZADO / RECHAZADO / CANCELADO. SEM.: semana 1 = 1 de enero al primer domingo, luego lunes a domingo.

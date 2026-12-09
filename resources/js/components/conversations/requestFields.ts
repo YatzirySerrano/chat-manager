@@ -179,6 +179,12 @@ export type CompletedRequestFields = {
     producto: string;
     tipo: string;
     monto_solicitado: string;
+    /** The client's phone (the field manager's template). */
+    telefono?: string;
+    /** An approval: amount disbursed, daily / weekly payment, disbursement video (SI, NO, RETRO). */
+    desembolso?: string;
+    cantidad_a_pagar?: string;
+    video_desembolso?: string;
 };
 
 /** What «Solicitud completada» sends besides `completed` and `farewell`. */

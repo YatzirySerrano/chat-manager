@@ -55,8 +55,8 @@ test('the monthly tab is named and found however it was typed', function () {
         ->and(SheetMonth::find(['MAYO', 'NOVIEMBRE 2026'], 'ENERO 2027'))->toBeNull();
 });
 
-test('a request becomes the values of the columns the app writes', function () {
-    $values = SheetRow::values([
+test('a request becomes the values of the columns the app writes, by header', function () {
+    $data = [
         'key' => 'CM-15-1',
         'date' => new DateTimeImmutable('2026-11-02 18:30', new DateTimeZone('America/Mexico_City')),
         'sucursal' => 'Córdoba',
@@ -70,13 +70,27 @@ test('a request becomes the values of the columns the app writes', function () {
         'gestor' => 'LORENZO VAZQUEZ',
         'analista' => 'MARIBEL SOLANO',
         'telefono' => '2714088587',
-    ]);
+        'video' => 'RETRO',
+    ];
 
-    expect($values)->toBe([
-        'A' => [46328, 45, 'Córdoba', 'EDGAR HUMBERTO LOPEZ ESPINDOLA', 'Refinanciamiento', 'S12', 6000.0, 4310.4, '', 'AUTORIZADO'],
-        'N' => ['LORENZO VAZQUEZ', 'MARIBEL SOLANO', '2714088587'],
-        'X' => ['CM-15-1'],
-    ]);
+    expect(SheetRow::values($data))->toBe([
+        'FECHA' => 46328, 'SEM' => 45, 'SUCURSAL' => 'Córdoba', 'NOMBREDELCLIENTE' => 'EDGAR HUMBERTO LOPEZ ESPINDOLA',
+        'NOR' => 'Refinanciamiento', 'TC' => 'S12', 'MONTO' => 6000.0, 'DESEMBOLSO' => 4310.4, 'DIARIOSEMANAL' => '',
+        'STATUS' => 'AUTORIZADO', 'NOMBREDELGESTOR' => 'LORENZO VAZQUEZ', 'ANALISTA' => 'MARIBEL SOLANO',
+        'TELEFONO' => '2714088587', 'IDCHATMANAGER' => 'CM-15-1',
+    ])->and(SheetRow::initialValues($data))->toBe(['VDESEM' => 'RETRO', 'FILACERO' => 'FILA CERO']);
+});
+
+test('headers are compared without case, accents, spaces nor punctuation', function () {
+    expect(SheetRow::headerKey('DIARIO / SEMANAL'))->toBe('DIARIOSEMANAL')
+        ->and(SheetRow::headerKey('Sem.'))->toBe('SEM')
+        ->and(SheetRow::headerKey('N.O.R.'))->toBe('NOR')
+        ->and(SheetRow::headerKey(' Teléfono '))->toBe('TELEFONO')
+        ->and(SheetRow::headerKey('V. DESEM'))->toBe('VDESEM');
+});
+
+test('consecutive columns are written together', function () {
+    expect(SheetRow::runs([3 => 'd', 0 => 'a', 1 => 'b', 9 => 'j']))->toBe([0 => ['a', 'b'], 3 => ['d'], 9 => ['j']]);
 });
 
 test('status and columns read as the team writes them', function () {
@@ -85,5 +99,9 @@ test('status and columns read as the team writes them', function () {
         ->and(SheetRow::status(null))->toBe('')
         ->and(SheetRow::columnIndex('A'))->toBe(0)
         ->and(SheetRow::columnIndex('X'))->toBe(23)
-        ->and(SheetRow::columnIndex('AA'))->toBe(26);
+        ->and(SheetRow::columnIndex('AA'))->toBe(26)
+        ->and(SheetRow::columnLetter(0))->toBe('A')
+        ->and(SheetRow::columnLetter(23))->toBe('X')
+        ->and(SheetRow::columnLetter(26))->toBe('AA')
+        ->and(SheetRow::columnLetter(51))->toBe('AZ');
 });

@@ -52,9 +52,17 @@ type Group = {
     outcome: string | null;
     /** «Monto autorizado» (approved only). */
     amount: string;
+    /** The client's phone. */
+    phone?: string;
+    /** An approval: amount disbursed, daily / weekly payment and the disbursement video (SI, NO, RETRO). */
+    disbursement?: string;
+    payment?: string;
+    video?: string;
     date: string | null;
     message_ids: number[];
 };
+
+const VIDEO_OPTIONS = ['SI', 'NO', 'RETRO'] as const;
 
 /** A request found in the messages by the server, with what it was not sure of. */
 type Prefill = MessageData & {
@@ -67,7 +75,14 @@ type Prefill = MessageData & {
  * A group while it is edited: `key` for the list, `amountEdited` stops the
  * sync, `notes` what the analyst must confirm (`confirmed` once they did).
  */
-type GroupState = Omit<Group, 'message_ids'> & {
+type GroupState = Omit<
+    Group,
+    'message_ids' | 'phone' | 'disbursement' | 'payment' | 'video'
+> & {
+    phone: string;
+    disbursement: string;
+    payment: string;
+    video: string;
     key: number;
     amountEdited: boolean;
     notes: string[];
@@ -81,7 +96,10 @@ type GroupField =
     | 'product'
     | 'requested'
     | 'outcome'
-    | 'amount';
+    | 'amount'
+    | 'disbursement'
+    | 'payment'
+    | 'video';
 
 const props = defineProps<{
     conversation: {
@@ -202,6 +220,10 @@ function blankGroup(): GroupState {
         requested: '',
         outcome: completing.value ? null : 'approved',
         amount: '',
+        phone: '',
+        disbursement: '',
+        payment: '',
+        video: '',
         amountEdited: false,
         date: defaultDate,
         notes: [],
@@ -258,6 +280,10 @@ function initialGroups(): GroupState[] {
                 requested,
                 outcome: group.outcome,
                 amount,
+                phone: group.phone ?? '',
+                disbursement: group.disbursement ?? '',
+                payment: group.payment ?? '',
+                video: group.video ?? '',
                 amountEdited: amount !== '' && amount !== requested,
                 date: group.date ?? defaultDate,
                 notes: [],
@@ -697,6 +723,22 @@ function validate(): Record<string, string> {
             if (amount === null)
                 at('amount', `${NOT_A_NUMBER} (monto autorizado)`);
         }
+
+        // An approval: payment data and the disbursement video.
+        if (group.outcome === 'approved') {
+            const disbursement = normalizeAmount(group.disbursement);
+            const payment = normalizeAmount(group.payment);
+
+            if (disbursement === '' && !restructure)
+                at('disbursement', 'falta el desembolso');
+            if (disbursement === null)
+                at('disbursement', `${NOT_A_NUMBER} (desembolso)`);
+            if (payment === '') at('payment', 'falta el pago diario / semanal');
+            if (payment === null)
+                at('payment', `${NOT_A_NUMBER} (pago diario / semanal)`);
+            if (group.video === '' && !restructure)
+                at('video', 'indica si ya llegó el video de desembolso');
+        }
     });
 
     if (feedback.value === null) {
@@ -740,6 +782,9 @@ const FOCUS_ORDER: GroupField[] = [
     'requested',
     'outcome',
     'amount',
+    'disbursement',
+    'payment',
+    'video',
 ];
 
 function focusFirstError(): void {
@@ -809,6 +854,14 @@ function save(): void {
                     !isRestructureType(group.type)
                         ? group.amount.trim()
                         : '',
+                phone: group.phone.trim(),
+                disbursement:
+                    group.outcome === 'approved'
+                        ? group.disbursement.trim()
+                        : '',
+                payment:
+                    group.outcome === 'approved' ? group.payment.trim() : '',
+                video: group.outcome === 'approved' ? group.video : '',
                 date: group.outcome ? group.date : null,
                 message_ids: messagesOf(index),
             })),
@@ -1266,6 +1319,22 @@ const labelClass = 'text-[11px] font-semibold text-muted-foreground';
                                 </li>
                             </ul>
 
+                            <!-- Teléfono del cliente -->
+                            <label class="grid content-start gap-1">
+                                <span :class="labelClass"
+                                    >Teléfono del cliente (opcional)</span
+                                >
+                                <input
+                                    v-model="group.phone"
+                                    type="tel"
+                                    inputmode="tel"
+                                    maxlength="40"
+                                    :class="[fieldClass, 'tabular-nums']"
+                                    placeholder="Teléfono"
+                                    data-group-field="phone"
+                                />
+                            </label>
+
                             <!-- Tipo -->
                             <div
                                 class="flex flex-wrap gap-1.5"
@@ -1414,6 +1483,136 @@ const labelClass = 'text-[11px] font-semibold text-muted-foreground';
                                     </p>
                                 </div>
                             </Transition>
+
+                            <!-- An approval: desembolso, diario / semanal and «V.DESEM» -->
+                            <div
+                                v-if="group.outcome === 'approved'"
+                                class="grid gap-2"
+                                data-approval-details
+                            >
+                                <div class="grid grid-cols-2 gap-2">
+                                    <label
+                                        v-for="field in [
+                                            {
+                                                key: 'disbursement',
+                                                label: 'Desembolso',
+                                            },
+                                            {
+                                                key: 'payment',
+                                                label: 'Diario / semanal',
+                                            },
+                                        ] as const"
+                                        :key="field.key"
+                                        class="grid content-start gap-1"
+                                    >
+                                        <span :class="labelClass"
+                                            >{{ field.label
+                                            }}<template
+                                                v-if="
+                                                    completing &&
+                                                    !(
+                                                        field.key ===
+                                                            'disbursement' &&
+                                                        isRestructureType(
+                                                            group.type,
+                                                        )
+                                                    )
+                                                "
+                                            >
+                                                *</template
+                                            ></span
+                                        >
+                                        <span class="relative">
+                                            <span
+                                                class="pointer-events-none absolute inset-y-0 left-2.5 grid place-items-center text-sm text-muted-foreground"
+                                                aria-hidden="true"
+                                                >$</span
+                                            >
+                                            <input
+                                                :value="group[field.key]"
+                                                type="text"
+                                                inputmode="decimal"
+                                                maxlength="16"
+                                                :class="[
+                                                    fieldClass,
+                                                    'pl-6 tabular-nums',
+                                                ]"
+                                                placeholder="0"
+                                                :aria-invalid="
+                                                    Boolean(
+                                                        errorOf(
+                                                            index,
+                                                            field.key,
+                                                        ),
+                                                    )
+                                                "
+                                                :data-group-field="field.key"
+                                                @input="
+                                                    group[field.key] =
+                                                        amountFromInput($event)
+                                                "
+                                            />
+                                        </span>
+                                    </label>
+                                </div>
+                                <div
+                                    v-if="!isRestructureType(group.type)"
+                                    class="grid gap-1"
+                                    role="radiogroup"
+                                    aria-label="Video de desembolso"
+                                >
+                                    <span :class="labelClass"
+                                        >Video de desembolso<template
+                                            v-if="completing"
+                                        >
+                                            *</template
+                                        ></span
+                                    >
+                                    <div class="grid grid-cols-3 gap-1.5">
+                                        <button
+                                            v-for="option in VIDEO_OPTIONS"
+                                            :key="option"
+                                            type="button"
+                                            role="radio"
+                                            :aria-checked="group.video === option"
+                                            class="h-8 rounded-lg border text-xs font-semibold transition"
+                                            :class="
+                                                group.video === option
+                                                    ? 'border-[#1E6672] bg-[#1E6672] text-white'
+                                                    : 'border-border text-muted-foreground hover:border-[#1E6672]/50'
+                                            "
+                                            :data-group-field="
+                                                option === 'SI'
+                                                    ? 'video'
+                                                    : undefined
+                                            "
+                                            @click="group.video = option"
+                                        >
+                                            {{ option }}
+                                        </button>
+                                    </div>
+                                </div>
+                                <ul
+                                    v-if="
+                                        errorOf(index, 'disbursement') ||
+                                        errorOf(index, 'payment') ||
+                                        errorOf(index, 'video')
+                                    "
+                                    class="grid gap-0.5 text-xs text-destructive"
+                                >
+                                    <li
+                                        v-for="field in [
+                                            'disbursement',
+                                            'payment',
+                                            'video',
+                                        ] as const"
+                                        v-show="errorOf(index, field)"
+                                        :key="field"
+                                    >
+                                        {{ errorOf(index, field) }}
+                                    </li>
+                                </ul>
+                            </div>
 
                             <!-- Date: the days, one tap -->
                             <div

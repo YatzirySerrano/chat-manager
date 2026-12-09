@@ -6,44 +6,48 @@ use App\Enums\ConversationOutcome;
 use DateTimeImmutable;
 use DateTimeInterface;
 use DateTimeZone;
+use Illuminate\Support\Str;
 
 /**
  * One credit request as a row of «ATENCION A SOLICITUDES» (the monthly tabs
- * of the Synology sheet). Only the columns ChatManager knows are written;
- * the ones the team keeps by hand are never touched (they are not part of
- * any range here):
+ * of the Synology sheet). Columns are found by their header, not by their
+ * letter, so the team may remove, add or move columns («V. SOLICITUD» was
+ * removed): a header is compared without case, accents, spaces nor
+ * punctuation («DIARIO / SEMANAL» = «Diario/Semanal»).
  *
- *   A FECHA · B SEM. · C SUCURSAL · D NOMBRE DEL CLIENTE · E N.O.R. ·
- *   F T.C. · G MONTO · H DESEMBOLSO · I DIARIO / SEMANAL · J STATUS
- *   N NOMBRE DEL GESTOR · O ANALISTA · P TELEFONO
- *   X ID CHATMANAGER (the key that finds the row again, sorted or filtered)
- *
- * Left alone: K V. SOLICITUD, L V.DESEM, M OBSERVACIONES, Q FILA CERO.
+ * - Written on every change: FECHA, SEM., SUCURSAL, NOMBRE DEL CLIENTE,
+ *   N.O.R., T.C., MONTO, DESEMBOLSO, DIARIO / SEMANAL, STATUS,
+ *   NOMBRE DEL GESTOR, ANALISTA, TELEFONO and ID CHATMANAGER (the key that
+ *   finds the row again, sorted or filtered).
+ * - Written only when the row is created, then the team's: V.DESEM (SI, NO,
+ *   RETRO, updated by hand when the video arrives) and FILA CERO (the
+ *   marker of the last row in use).
+ * - Never written: OBSERVACIONES and any other column.
  *
  * FECHA is a date serial (days since 1899-12-30, as spreadsheets store
- * dates) so the column's date format shows it as «02/11/2026»; amounts are
+ * dates) so the column's date format shows «02/11/2026»; amounts are
  * numbers for the money format. A value the app does not have is written
  * empty. Pure.
  *
- * @phpstan-type Data array{key: string, date: DateTimeInterface, sucursal: string, cliente: string, tipo: string, producto: string, monto: float|null, desembolso: float|null, pago: float|null, outcome: ConversationOutcome|null, gestor: string, analista: string, telefono: string}
+ * @phpstan-type Data array{key: string, date: DateTimeInterface, sucursal: string, cliente: string, tipo: string, producto: string, monto: float|null, desembolso: float|null, pago: float|null, outcome: ConversationOutcome|null, gestor: string, analista: string, telefono: string, video: string}
  */
 final class SheetRow
 {
-    /** Column of the key, its header and the first and last column written. */
-    public const KEY_COLUMN = 'X';
-
     public const KEY_HEADER = 'ID CHATMANAGER';
 
-    /** Ranges written, by first column => last column. */
-    public const RANGES = ['A' => 'J', 'N' => 'P', self::KEY_COLUMN => self::KEY_COLUMN];
+    public const ZERO_ROW = 'FILA CERO';
 
-    /** Headers of a new monthly tab (a template tab's own headers win when there is one). */
+    /** Headers of a new monthly tab when there is no template tab. */
     public const HEADERS = [
-        'A' => 'FECHA', 'B' => 'SEM.', 'C' => 'SUCURSAL', 'D' => 'NOMBRE DEL CLIENTE', 'E' => 'N.O.R.',
-        'F' => 'T.C.', 'G' => 'MONTO', 'H' => 'DESEMBOLSO', 'I' => 'DIARIO / SEMANAL', 'J' => 'STATUS',
-        'K' => 'V. SOLICITUD', 'L' => 'V.DESEM', 'M' => 'OBSERVACIONES', 'N' => 'NOMBRE DEL GESTOR',
-        'O' => 'ANALISTA', 'P' => 'TELEFONO', 'Q' => 'FILA CERO', self::KEY_COLUMN => self::KEY_HEADER,
+        'FECHA', 'SEM.', 'SUCURSAL', 'NOMBRE DEL CLIENTE', 'N.O.R.', 'T.C.', 'MONTO', 'DESEMBOLSO',
+        'DIARIO / SEMANAL', 'STATUS', 'V.DESEM', 'OBSERVACIONES', 'NOMBRE DEL GESTOR', 'ANALISTA', 'TELEFONO', 'FILA CERO',
     ];
+
+    /** «DIARIO / SEMANAL» → «DIARIOSEMANAL». */
+    public static function headerKey(string $header): string
+    {
+        return (string) preg_replace('/[^A-Z0-9]/', '', Str::upper(Str::ascii($header)));
+    }
 
     /** «STATUS» as the team writes it. */
     public static function status(?ConversationOutcome $outcome): string
@@ -65,34 +69,48 @@ final class SheetRow
     }
 
     /**
-     * The values of each written range, by its first column.
+     * The values written on every change, by header key.
      *
      * @param  Data  $data
-     * @return array<string, list<int|float|string>>
+     * @return array<string, int|float|string>
      */
     public static function values(array $data): array
     {
         $money = fn (?float $amount): float|string => $amount === null ? '' : round($amount, 2);
 
         return [
-            'A' => [
-                self::serial($data['date']),
-                RequestWeek::of($data['date']),
-                $data['sucursal'],
-                $data['cliente'],
-                $data['tipo'],
-                $data['producto'],
-                $money($data['monto']),
-                $money($data['desembolso']),
-                $money($data['pago']),
-                self::status($data['outcome']),
-            ],
-            'N' => [$data['gestor'], $data['analista'], $data['telefono']],
-            self::KEY_COLUMN => [$data['key']],
+            'FECHA' => self::serial($data['date']),
+            'SEM' => RequestWeek::of($data['date']),
+            'SUCURSAL' => $data['sucursal'],
+            'NOMBREDELCLIENTE' => $data['cliente'],
+            'NOR' => $data['tipo'],
+            'TC' => $data['producto'],
+            'MONTO' => $money($data['monto']),
+            'DESEMBOLSO' => $money($data['desembolso']),
+            'DIARIOSEMANAL' => $money($data['pago']),
+            'STATUS' => self::status($data['outcome']),
+            'NOMBREDELGESTOR' => $data['gestor'],
+            'ANALISTA' => $data['analista'],
+            'TELEFONO' => $data['telefono'],
+            self::headerKey(self::KEY_HEADER) => $data['key'],
         ];
     }
 
-    /** «A»→0 … «X»→23. */
+    /**
+     * The values written only when the row is created, by header key.
+     *
+     * @param  Data  $data
+     * @return array<string, string>
+     */
+    public static function initialValues(array $data): array
+    {
+        return [
+            'VDESEM' => $data['video'],
+            'FILACERO' => self::ZERO_ROW,
+        ];
+    }
+
+    /** «A»→0 … «X»→23, «AA»→26. */
     public static function columnIndex(string $column): int
     {
         $index = 0;
@@ -102,5 +120,43 @@ final class SheetRow
         }
 
         return $index - 1;
+    }
+
+    /** 0→«A» … 23→«X», 26→«AA». */
+    public static function columnLetter(int $index): string
+    {
+        $letters = '';
+
+        for ($index++; $index > 0; $index = intdiv($index - 1, 26)) {
+            $letters = chr(65 + ($index - 1) % 26).$letters;
+        }
+
+        return $letters;
+    }
+
+    /**
+     * Consecutive columns grouped so each run is one write: [start index => values].
+     *
+     * @param  array<int, int|float|string>  $cells  column index => value
+     * @return array<int, list<int|float|string>>
+     */
+    public static function runs(array $cells): array
+    {
+        ksort($cells);
+        $runs = [];
+        $start = null;
+        $previous = null;
+
+        foreach ($cells as $column => $value) {
+            if ($start === null || $column !== $previous + 1) {
+                $start = $column;
+                $runs[$start] = [];
+            }
+
+            $runs[$start][] = $value;
+            $previous = $column;
+        }
+
+        return $runs;
     }
 }

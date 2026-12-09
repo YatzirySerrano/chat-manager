@@ -31,7 +31,16 @@ class CloseConversationRequest extends ConversationOperationRequest
     public const AMOUNT_REGEX = '/^\d{1,10}(\.\d{1,2})?$/';
 
     /** The request data the completion form carries, in the order of a request. */
-    public const FORM_FIELDS = ['cliente', 'grupo', 'sucursal', 'producto', 'tipo', 'monto_solicitado'];
+    public const FORM_FIELDS = ['cliente', 'grupo', 'sucursal', 'producto', 'tipo', 'monto_solicitado', 'telefono', 'desembolso', 'cantidad_a_pagar', 'video_desembolso'];
+
+    /** Amounts of the form, read without symbols nor separators. */
+    private const AMOUNT_FIELDS = ['monto_solicitado', 'desembolso', 'cantidad_a_pagar'];
+
+    /** Only an approval carries them («ATENCION A SOLICITUDES»: DESEMBOLSO, DIARIO / SEMANAL, V.DESEM). */
+    private const APPROVAL_FIELDS = ['desembolso', 'cantidad_a_pagar', 'video_desembolso'];
+
+    /** «V.DESEM»: the disbursement video received (SI), not yet (NO), or received without meeting the policies (RETRO). */
+    public const VIDEO_OPTIONS = ['SI', 'NO', 'RETRO'];
 
     /**
      * Visibility first (404), then, when the completion form is mandatory,
@@ -75,15 +84,21 @@ class CloseConversationRequest extends ConversationOperationRequest
 
         $fields = $this->input('request_fields');
 
-        if (is_array($fields) && is_string($fields['monto_solicitado'] ?? null)) {
-            $fields['monto_solicitado'] = self::plainAmount($fields['monto_solicitado']);
+        if (is_array($fields)) {
+            foreach (self::AMOUNT_FIELDS as $key) {
+                if (is_string($fields[$key] ?? null)) {
+                    $fields[$key] = self::plainAmount($fields[$key]);
+                }
+            }
+
+            if (is_string($fields['video_desembolso'] ?? null)) {
+                $fields['video_desembolso'] = mb_strtoupper(trim($fields['video_desembolso']));
+            }
+
             $this->merge(['request_fields' => $fields]);
         }
     }
 
-    /**
-     * «$3,000.50» → «3000.50».
-     */
     /**
      * Whether the form completes a restructuring («Tipo: Reestructura»):
      * it carries neither a product nor an amount, and none is authorized.
@@ -99,6 +114,9 @@ class CloseConversationRequest extends ConversationOperationRequest
         return RequestFieldCatalog::restructureType($type);
     }
 
+    /**
+     * «$3,000.50» → «3000.50».
+     */
     public static function plainAmount(string $value): string
     {
         return (string) preg_replace('/[\s$,]+/u', '', trim($value));
@@ -124,6 +142,11 @@ class CloseConversationRequest extends ConversationOperationRequest
                 'outcome' => ['required', 'string', Rule::enum(ConversationOutcome::class)],
                 'outcome_amount' => $restructure ? ['nullable'] : ['nullable', 'required_if:outcome,'.ConversationOutcome::Approved->value, 'regex:'.self::AMOUNT_REGEX],
                 'feedback_count' => ['required', 'integer', 'min:0', 'max:50'],
+                'request_fields.telefono' => ['nullable', 'string', 'max:40'],
+                // An approval: what is disbursed (a restructuring disburses nothing), the payment and the video.
+                'request_fields.desembolso' => [$restructure ? 'nullable' : 'required_if:outcome,'.ConversationOutcome::Approved->value, 'nullable', 'string', 'regex:'.self::AMOUNT_REGEX],
+                'request_fields.cantidad_a_pagar' => ['nullable', 'required_if:outcome,'.ConversationOutcome::Approved->value, 'string', 'regex:'.self::AMOUNT_REGEX],
+                'request_fields.video_desembolso' => [$restructure ? 'nullable' : 'required_if:outcome,'.ConversationOutcome::Approved->value, 'nullable', 'string', Rule::in(self::VIDEO_OPTIONS)],
             ];
         }
 
@@ -133,8 +156,8 @@ class CloseConversationRequest extends ConversationOperationRequest
             // «¿Tuvo retro?»: how many times it went back to the field manager (completion only).
             'feedback_count' => ['nullable', 'integer', 'min:0', 'max:50'],
             'request_fields' => ['nullable', 'array'],
-            ...array_fill_keys(array_map(fn (string $key): string => "request_fields.{$key}", array_diff(self::FORM_FIELDS, ['monto_solicitado'])), ['nullable', 'string', 'max:255']),
-            'request_fields.monto_solicitado' => ['nullable', 'string', 'regex:'.self::AMOUNT_REGEX],
+            ...array_fill_keys(array_map(fn (string $key): string => "request_fields.{$key}", array_diff(self::FORM_FIELDS, self::AMOUNT_FIELDS)), ['nullable', 'string', 'max:255']),
+            ...array_fill_keys(array_map(fn (string $key): string => "request_fields.{$key}", self::AMOUNT_FIELDS), ['nullable', 'string', 'regex:'.self::AMOUNT_REGEX]),
         ];
     }
 
@@ -220,6 +243,12 @@ class CloseConversationRequest extends ConversationOperationRequest
             'request_fields.producto.required' => 'Falta el producto.',
             'request_fields.monto_solicitado.required' => 'Falta el monto solicitado.',
             'request_fields.monto_solicitado.regex' => 'Escribe el monto solicitado solo con números, por ejemplo 3000.',
+            'request_fields.desembolso.required_if' => 'Falta el desembolso.',
+            'request_fields.desembolso.regex' => 'Escribe el desembolso solo con números, por ejemplo 2130.',
+            'request_fields.cantidad_a_pagar.required_if' => 'Falta el pago diario / semanal.',
+            'request_fields.cantidad_a_pagar.regex' => 'Escribe el pago solo con números, por ejemplo 398.',
+            'request_fields.video_desembolso.required_if' => 'Indica si ya llegó el video de desembolso.',
+            'request_fields.video_desembolso.in' => 'Elige SI, NO o RETRO para el video de desembolso.',
             'outcome.required' => $outcome,
             'outcome.enum' => $outcome,
             'outcome_amount.required_if' => 'Falta el monto autorizado.',
@@ -267,8 +296,13 @@ class CloseConversationRequest extends ConversationOperationRequest
         foreach (self::FORM_FIELDS as $key) {
             $value = is_scalar($sent[$key] ?? null) ? trim((string) $sent[$key]) : '';
 
+            // A rejection or a cancellation disburses nothing.
+            if (in_array($key, self::APPROVAL_FIELDS, true) && $this->outcome() !== ConversationOutcome::Approved) {
+                continue;
+            }
+
             if ($value !== '') {
-                $fields[$key] = $key === 'monto_solicitado' ? RequestOutcomeEvidence::display($value) : $value;
+                $fields[$key] = in_array($key, self::AMOUNT_FIELDS, true) ? RequestOutcomeEvidence::display($value) : $value;
             }
         }
 

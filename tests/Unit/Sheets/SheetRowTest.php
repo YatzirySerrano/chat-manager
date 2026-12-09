@@ -1,0 +1,89 @@
+<?php
+
+use App\Enums\ConversationOutcome;
+use App\Support\Sheets\RequestWeek;
+use App\Support\Sheets\SheetMonth;
+use App\Support\Sheets\SheetRow;
+
+/*
+| «ATENCION A SOLICITUDES» (Synology sheet): the team's week number, the
+| monthly tab and the values of one request.
+*/
+
+test('week 1 runs from January 1st to the first Sunday, then Monday to Sunday', function (string $date, int $week) {
+    expect(RequestWeek::of(new DateTimeImmutable($date)))->toBe($week);
+})->with([
+    '2026 first day' => ['2026-01-01', 1],
+    '2026 first Sunday' => ['2026-01-04', 1],
+    '2026 week 2 Monday' => ['2026-01-05', 2],
+    '2026 week 2 Sunday' => ['2026-01-11', 2],
+    '2026 week 5 crosses February' => ['2026-02-01', 5],
+    '2026 week 45' => ['2026-11-02', 45],
+    '2026 week 45 Sunday' => ['2026-11-08', 45],
+    '2026 week 49' => ['2026-12-06', 49],
+    '2026 week 53' => ['2026-12-28', 53],
+    '2026 last day' => ['2026-12-31', 53],
+    '2027 starts on a Friday' => ['2027-01-01', 1],
+    '2027 first Sunday' => ['2027-01-03', 1],
+    '2027 week 2' => ['2027-01-04', 2],
+    '2027 last day' => ['2027-12-31', 53],
+    '2028 leap year, Saturday start' => ['2028-01-02', 1],
+    '2028 week 2' => ['2028-01-03', 2],
+    '2028 leap day' => ['2028-02-29', 10],
+    '2023 starts on a Sunday' => ['2023-01-01', 1],
+    '2023 week 2 is the next day' => ['2023-01-02', 2],
+    '2024 starts on a Monday' => ['2024-01-07', 1],
+    '2024 week 2' => ['2024-01-08', 2],
+]);
+
+test('the 2026 table of the team matches week by week', function () {
+    $start = new DateTimeImmutable('2026-01-05');
+
+    for ($week = 2; $week <= 52; $week++) {
+        $monday = $start->modify('+'.(($week - 2) * 7).' days');
+
+        expect(RequestWeek::of($monday))->toBe($week)
+            ->and(RequestWeek::of($monday->modify('+6 days')))->toBe($week);
+    }
+});
+
+test('the monthly tab is named and found however it was typed', function () {
+    expect(SheetMonth::title(new DateTimeImmutable('2026-12-09')))->toBe('DICIEMBRE 2026')
+        ->and(SheetMonth::title(new DateTimeImmutable('2027-01-01')))->toBe('ENERO 2027')
+        ->and(SheetMonth::find(['MAYO', 'OCTUBRE 2026.', ' Diciembre  2026 '], 'DICIEMBRE 2026'))->toBe(' Diciembre  2026 ')
+        ->and(SheetMonth::find(['OCTUBRE 2026.'], 'OCTUBRE 2026'))->toBe('OCTUBRE 2026.')
+        ->and(SheetMonth::find(['MAYO', 'NOVIEMBRE 2026'], 'ENERO 2027'))->toBeNull();
+});
+
+test('a request becomes the values of the columns the app writes', function () {
+    $values = SheetRow::values([
+        'key' => 'CM-15-1',
+        'date' => new DateTimeImmutable('2026-11-02 18:30', new DateTimeZone('America/Mexico_City')),
+        'sucursal' => 'Córdoba',
+        'cliente' => 'EDGAR HUMBERTO LOPEZ ESPINDOLA',
+        'tipo' => 'Refinanciamiento',
+        'producto' => 'S12',
+        'monto' => 6000.0,
+        'desembolso' => 4310.4,
+        'pago' => null,
+        'outcome' => ConversationOutcome::Approved,
+        'gestor' => 'LORENZO VAZQUEZ',
+        'analista' => 'MARIBEL SOLANO',
+        'telefono' => '2714088587',
+    ]);
+
+    expect($values)->toBe([
+        'A' => [46328, 45, 'Córdoba', 'EDGAR HUMBERTO LOPEZ ESPINDOLA', 'Refinanciamiento', 'S12', 6000.0, 4310.4, '', 'AUTORIZADO'],
+        'N' => ['LORENZO VAZQUEZ', 'MARIBEL SOLANO', '2714088587'],
+        'X' => ['CM-15-1'],
+    ]);
+});
+
+test('status and columns read as the team writes them', function () {
+    expect(SheetRow::status(ConversationOutcome::Rejected))->toBe('RECHAZADO')
+        ->and(SheetRow::status(ConversationOutcome::Cancelled))->toBe('CANCELADO')
+        ->and(SheetRow::status(null))->toBe('')
+        ->and(SheetRow::columnIndex('A'))->toBe(0)
+        ->and(SheetRow::columnIndex('X'))->toBe(23)
+        ->and(SheetRow::columnIndex('AA'))->toBe(26);
+});

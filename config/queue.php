@@ -128,6 +128,7 @@ return [
         'exports' => env('QUEUE_NAME_EXPORTS', 'exports'),
         'media-sync' => env('QUEUE_NAME_MEDIA_SYNC', 'media-sync'),
         'media-fetch' => env('QUEUE_NAME_MEDIA_FETCH', 'media-fetch'),
+        'sheets' => env('QUEUE_NAME_SHEETS', 'sheets'),
         'default' => env('QUEUE_NAME_DEFAULT', 'default'),
     ],
 

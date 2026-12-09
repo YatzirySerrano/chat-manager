@@ -56,6 +56,9 @@ Schedule::command('storage:mount-health')->everyMinute()->withoutOverlapping(5)-
 
 // Local first (LocalMedia): files kept on this server are copied to the NAS gradually, only while it answers.
 Schedule::command('media:sync')->everyMinute()->withoutOverlapping(5)->when(fn (): bool => app(MediaDisk::class)->isMount());
+// «ATENCION A SOLICITUDES» (Synology sheet): requests whose write failed or got lost, queued again (only when enabled).
+Schedule::command('sheets:sync')->everyFiveMinutes()->withoutOverlapping(10)->when(fn (): bool => (bool) config('synology_sheets.enabled'));
+
 // Local copies already verified on the NAS: retention and space pressure (pending files are never removed).
 Schedule::command('media:prune-local')->hourly()->withoutOverlapping(60);
 Schedule::command('media:sync --reconcile')->dailyAt('05:10')->withoutOverlapping(60);

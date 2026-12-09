@@ -31,6 +31,9 @@ final class Queues
 
     public const DEFAULT = 'default';
 
+    /** Requests written to the Synology sheet «ATENCION A SOLICITUDES» (own worker: a slow NAS blocks only this). */
+    public const SHEETS = 'sheets';
+
     public const EXPORTS = 'exports';
 
     /**

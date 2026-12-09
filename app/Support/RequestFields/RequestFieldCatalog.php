@@ -111,8 +111,12 @@ final class RequestFieldCatalog
      */
     public static function isRestructure(mixed $stored): bool
     {
-        $type = self::values($stored)['tipo'] ?? null;
+        return self::restructureType(self::values($stored)['tipo'] ?? null);
+    }
 
+    /** Whether a written «Tipo» reads as «Reestructura» («restructuración» included). */
+    public static function restructureType(mixed $type): bool
+    {
         return is_string($type) && RequestFieldParser::typeOf(self::normalize($type)) === self::RESTRUCTURE;
     }
 

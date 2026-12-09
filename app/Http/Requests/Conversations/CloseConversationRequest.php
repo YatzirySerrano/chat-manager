@@ -8,7 +8,6 @@ use App\Models\Conversation;
 use App\Services\ControlDesk\RequestCompleteness;
 use App\Services\Conversations\ConversationLifecycle;
 use App\Support\RequestFields\RequestFieldCatalog;
-use App\Support\RequestFields\RequestFieldParser;
 use App\Support\RequestOutcomeEvidence;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\Access\Response;
@@ -97,7 +96,7 @@ class CloseConversationRequest extends ConversationOperationRequest
     /** Whether a written «Tipo» reads as «Reestructura». */
     public static function restructureType(mixed $type): bool
     {
-        return is_string($type) && RequestFieldParser::typeOf(RequestFieldCatalog::normalize($type)) === RequestFieldCatalog::RESTRUCTURE;
+        return RequestFieldCatalog::restructureType($type);
     }
 
     public static function plainAmount(string $value): string

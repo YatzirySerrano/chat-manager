@@ -118,13 +118,8 @@ class ConversationRequestSplitController extends ConversationOperationController
             'groups.*.client' => [$required, 'string', 'max:255'],
             'groups.*.branch' => [$required, 'string', 'max:255'],
             'groups.*.type' => ['nullable', 'string', 'max:255'],
-            // A restructuring («Reestructura») has no product nor requested amount.
-            'groups.*.product' => [$complete ? 'required_unless:groups.*.type,'.RequestFieldCatalog::RESTRUCTURE : 'nullable', 'nullable', 'string', 'max:255'],
-            'groups.*.requested' => [$complete ? 'required_unless:groups.*.type,'.RequestFieldCatalog::RESTRUCTURE : 'nullable', 'nullable', 'string', 'regex:'.CloseConversationRequest::AMOUNT_REGEX],
+            ...$this->perGroupRules($request->input('groups'), $complete),
             'groups.*.outcome' => [$required, Rule::in($outcomes)],
-            'groups.*.amount' => $complete
-                ? ['nullable', 'required_if:groups.*.outcome,'.ConversationOutcome::Approved->value, 'exclude_if:groups.*.type,'.RequestFieldCatalog::RESTRUCTURE, 'numeric', 'min:0', 'max:99999999.99']
-                : ['nullable', 'numeric', 'min:0', 'max:99999999.99'],
             'groups.*.date' => ['nullable', 'date_format:Y-m-d'],
             'groups.*.message_ids' => ['nullable', 'array', 'max:500'],
             'groups.*.message_ids.*' => ['integer'],
@@ -246,6 +241,34 @@ class ConversationRequestSplitController extends ConversationOperationController
         }
 
         return [ConversationOutcome::Cancelled, null];
+    }
+
+    /**
+     * Product, requested and authorized amount of each group, by its own
+     * type: a restructuring («Reestructura») asks for none of them and
+     * authorizes no amount, whatever the other requests are.
+     *
+     * @return array<string, list<string>>
+     */
+    private function perGroupRules(mixed $groups, bool $complete): array
+    {
+        $rules = [];
+
+        foreach (is_array($groups) ? array_keys($groups) : [] as $index) {
+            $group = $groups[$index];
+            $restructure = is_array($group) && ($group['type'] ?? null) === RequestFieldCatalog::RESTRUCTURE;
+            $required = $complete && ! $restructure ? 'required' : 'nullable';
+
+            $rules["groups.{$index}.product"] = [$required, 'nullable', 'string', 'max:255'];
+            $rules["groups.{$index}.requested"] = [$required, 'nullable', 'string', 'regex:'.CloseConversationRequest::AMOUNT_REGEX];
+            $rules["groups.{$index}.amount"] = $restructure
+                ? ['nullable']
+                : ($complete
+                    ? ['nullable', 'required_if:groups.'.$index.'.outcome,'.ConversationOutcome::Approved->value, 'numeric', 'min:0', 'max:99999999.99']
+                    : ['nullable', 'numeric', 'min:0', 'max:99999999.99']);
+        }
+
+        return $rules;
     }
 
     /**

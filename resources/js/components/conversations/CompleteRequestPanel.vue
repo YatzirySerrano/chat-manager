@@ -17,6 +17,7 @@ import InputError from '@/components/InputError.vue';
 import ReprocessQuestion from '@/components/conversations/ReprocessQuestion.vue';
 import {
     amountInputValue,
+    amountTyped,
     isRestructureType,
     REQUEST_TYPE_OPTIONS,
     requestFieldValue,
@@ -253,6 +254,16 @@ async function loadSuggestion(): Promise<void> {
         // Only a convenience: without it the analyst chooses by hand.
     }
 }
+
+/* Amounts take numbers only: a letter typed is dropped at once. */
+watch(
+    () => [data.monto_solicitado, authorized.value],
+    () => {
+        data.monto_solicitado = amountTyped(data.monto_solicitado);
+        authorized.value = amountTyped(authorized.value);
+    },
+    { flush: 'sync' },
+);
 
 /* «Monto autorizado» follows «Monto solicitado» until the analyst types it. */
 watch(

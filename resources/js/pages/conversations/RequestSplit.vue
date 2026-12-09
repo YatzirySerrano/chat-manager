@@ -18,6 +18,10 @@ import {
 import { useEventListener } from '@vueuse/core';
 import { computed, nextTick, ref, watch } from 'vue';
 import ReprocessQuestion from '@/components/conversations/ReprocessQuestion.vue';
+import {
+    amountFromInput,
+    isRestructureType,
+} from '@/components/conversations/requestFields';
 import { Button } from '@/components/ui/button';
 import { normalizeAmount } from '@/lib/outcomes';
 import { index as conversationsIndex } from '@/routes/conversations';
@@ -632,7 +636,7 @@ const money = new Intl.NumberFormat('es-MX', {
 const total = computed(() =>
     groups.value.reduce(
         (sum, group) =>
-            group.outcome === 'approved'
+            group.outcome === 'approved' && !isRestructureType(group.type)
                 ? sum + (Number(normalizeAmount(group.amount)) || 0)
                 : sum,
         0,
@@ -671,17 +675,22 @@ function validate(): Record<string, string> {
             );
         if (group.client.trim() === '') at('client', 'falta el cliente');
         if (group.branch.trim() === '') at('branch', 'falta la sucursal');
-        if (group.product.trim() === '') at('product', 'falta el producto');
+        // «Reestructura»: no product nor amount asked, none authorized.
+        const restructure = isRestructureType(group.type);
+
+        if (group.product.trim() === '' && !restructure)
+            at('product', 'falta el producto');
 
         const requested = normalizeAmount(group.requested);
 
-        if (requested === '') at('requested', 'falta el monto solicitado');
+        if (requested === '' && !restructure)
+            at('requested', 'falta el monto solicitado');
         if (requested === null)
             at('requested', `${NOT_A_NUMBER} (monto solicitado)`);
 
         if (!group.outcome) {
             at('outcome', 'elige el resultado');
-        } else if (group.outcome === 'approved') {
+        } else if (group.outcome === 'approved' && !restructure) {
             const amount = normalizeAmount(group.amount);
 
             if (amount === '') at('amount', 'falta el monto autorizado');
@@ -795,7 +804,11 @@ function save(): void {
                 product: group.product.trim(),
                 requested: group.requested.trim(),
                 outcome: group.outcome,
-                amount: group.outcome === 'approved' ? group.amount.trim() : '',
+                amount:
+                    group.outcome === 'approved' &&
+                    !isRestructureType(group.type)
+                        ? group.amount.trim()
+                        : '',
                 date: group.outcome ? group.date : null,
                 message_ids: messagesOf(index),
             })),
@@ -1168,7 +1181,12 @@ const labelClass = 'text-[11px] font-semibold text-muted-foreground';
                                 </label>
                                 <label class="grid content-start gap-1">
                                     <span :class="labelClass"
-                                        >Producto<template v-if="completing">
+                                        >Producto<template
+                                            v-if="
+                                                completing &&
+                                                !isRestructureType(group.type)
+                                            "
+                                        >
                                             *</template
                                         ></span
                                     >
@@ -1190,7 +1208,10 @@ const labelClass = 'text-[11px] font-semibold text-muted-foreground';
                                 <label class="grid content-start gap-1">
                                     <span :class="labelClass"
                                         >Monto solicitado<template
-                                            v-if="completing"
+                                            v-if="
+                                                completing &&
+                                                !isRestructureType(group.type)
+                                            "
                                         >
                                             *</template
                                         ></span
@@ -1221,9 +1242,7 @@ const labelClass = 'text-[11px] font-semibold text-muted-foreground';
                                             @input="
                                                 setRequested(
                                                     group,
-                                                    (
-                                                        $event.target as HTMLInputElement
-                                                    ).value,
+                                                    amountFromInput($event),
                                                 )
                                             "
                                         />
@@ -1330,7 +1349,10 @@ const labelClass = 'text-[11px] font-semibold text-muted-foreground';
                                 enter-from-class="opacity-0 -translate-y-1"
                             >
                                 <div
-                                    v-if="group.outcome === 'approved'"
+                                    v-if="
+                                        group.outcome === 'approved' &&
+                                        !isRestructureType(group.type)
+                                    "
                                     class="grid gap-1"
                                 >
                                     <label
@@ -1369,9 +1391,7 @@ const labelClass = 'text-[11px] font-semibold text-muted-foreground';
                                             @input="
                                                 setAmount(
                                                     group,
-                                                    (
-                                                        $event.target as HTMLInputElement
-                                                    ).value,
+                                                    amountFromInput($event),
                                                 )
                                             "
                                         />

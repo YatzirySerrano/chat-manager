@@ -118,11 +118,12 @@ class ConversationRequestSplitController extends ConversationOperationController
             'groups.*.client' => [$required, 'string', 'max:255'],
             'groups.*.branch' => [$required, 'string', 'max:255'],
             'groups.*.type' => ['nullable', 'string', 'max:255'],
-            'groups.*.product' => [$required, 'string', 'max:255'],
-            'groups.*.requested' => [$required, 'string', 'regex:'.CloseConversationRequest::AMOUNT_REGEX],
+            // A restructuring («Reestructura») has no product nor requested amount.
+            'groups.*.product' => [$complete ? 'required_unless:groups.*.type,'.RequestFieldCatalog::RESTRUCTURE : 'nullable', 'nullable', 'string', 'max:255'],
+            'groups.*.requested' => [$complete ? 'required_unless:groups.*.type,'.RequestFieldCatalog::RESTRUCTURE : 'nullable', 'nullable', 'string', 'regex:'.CloseConversationRequest::AMOUNT_REGEX],
             'groups.*.outcome' => [$required, Rule::in($outcomes)],
             'groups.*.amount' => $complete
-                ? ['nullable', 'required_if:groups.*.outcome,'.ConversationOutcome::Approved->value, 'numeric', 'min:0', 'max:99999999.99']
+                ? ['nullable', 'required_if:groups.*.outcome,'.ConversationOutcome::Approved->value, 'exclude_if:groups.*.type,'.RequestFieldCatalog::RESTRUCTURE, 'numeric', 'min:0', 'max:99999999.99']
                 : ['nullable', 'numeric', 'min:0', 'max:99999999.99'],
             'groups.*.date' => ['nullable', 'date_format:Y-m-d'],
             'groups.*.message_ids' => ['nullable', 'array', 'max:500'],
@@ -190,7 +191,7 @@ class ConversationRequestSplitController extends ConversationOperationController
                     'sucursal' => (string) ($first['branch'] ?? ''),
                     'producto' => (string) ($first['product'] ?? ''),
                     'tipo' => (string) ($first['type'] ?? ''),
-                    'monto_solicitado' => RequestOutcomeEvidence::display((string) ($first['requested'] ?? '0')),
+                    'monto_solicitado' => ($first['requested'] ?? '') === '' ? '' : RequestOutcomeEvidence::display((string) $first['requested']),
                 ], fn (string $value): bool => trim($value) !== ''),
             );
 
@@ -267,6 +268,12 @@ class ConversationRequestSplitController extends ConversationOperationController
                 if (is_string($group[$key] ?? null)) {
                     $groups[$index][$key] = CloseConversationRequest::plainAmount($group[$key]);
                 }
+            }
+
+            // A restructuring authorizes no amount; its type is read as written («restructuración»).
+            if (CloseConversationRequest::restructureType($group['type'] ?? null)) {
+                $groups[$index]['type'] = RequestFieldCatalog::RESTRUCTURE;
+                $groups[$index]['amount'] = '';
             }
         }
 

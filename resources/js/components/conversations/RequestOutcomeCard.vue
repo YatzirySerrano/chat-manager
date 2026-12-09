@@ -9,8 +9,13 @@ import {
     X,
     XCircle,
 } from '@lucide/vue';
-import { computed, defineAsyncComponent, nextTick, ref } from 'vue';
+import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue';
 import { toast } from 'vue-sonner';
+import {
+    amountTyped,
+    isRestructureType,
+    requestFieldValue,
+} from '@/components/conversations/requestFields';
 import { Input } from '@/components/ui/input';
 import { formatMoney, normalizeAmount } from '@/lib/outcomes';
 import { update as updateOutcome } from '@/routes/conversations/outcome';
@@ -43,6 +48,13 @@ const canChange = computed(() =>
     Boolean(props.conversation.can.record_outcome),
 );
 
+/* «Reestructura»: no amount is authorized. */
+const restructure = computed(() =>
+    isRestructureType(
+        requestFieldValue(props.conversation.request_fields, 'tipo'),
+    ),
+);
+
 const open = ref(false);
 const saving = ref(false);
 const error = ref<string | undefined>(undefined);
@@ -51,6 +63,15 @@ const editingAmount = ref(false);
 const amountDraft = ref('');
 const amountError = ref<string | undefined>(undefined);
 const amountInput = ref<InstanceType<typeof Input> | null>(null);
+
+/* Numbers only: a letter typed is dropped at once. */
+watch(
+    amountDraft,
+    (value) => {
+        amountDraft.value = amountTyped(value);
+    },
+    { flush: 'sync' },
+);
 
 async function startAmountEdit(): Promise<void> {
     amountDraft.value = outcome.value?.amount
@@ -150,7 +171,10 @@ function save(
             </span>
             <form
                 v-if="
-                    outcome?.value === 'approved' && canChange && editingAmount
+                    outcome?.value === 'approved' &&
+                    canChange &&
+                    editingAmount &&
+                    !restructure
                 "
                 class="flex items-center gap-1"
                 data-request-outcome-amount-form
@@ -197,7 +221,9 @@ function save(
                 </button>
             </form>
             <button
-                v-else-if="outcome?.value === 'approved' && canChange"
+                v-else-if="
+                    outcome?.value === 'approved' && canChange && !restructure
+                "
                 type="button"
                 class="inline-flex items-center gap-1 rounded text-xs font-medium text-muted-foreground outline-none hover:text-primary focus-visible:ring-[3px] focus-visible:ring-ring/40"
                 :disabled="saving"
@@ -258,6 +284,7 @@ function save(
             v-model:open="open"
             :conversation-id="conversation.id"
             :current="outcome"
+            :no-amount="restructure"
             :processing="saving"
             :error="error"
             @confirm="save"

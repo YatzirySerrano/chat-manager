@@ -105,6 +105,17 @@ final class RequestFieldCatalog
     /** The type of a restructuring request, where no amount is authorized. */
     public const RESTRUCTURE = 'Reestructura';
 
+    /**
+     * Whether stored request data (conversations.request_fields) is of a
+     * restructuring: its «Tipo» reads as «Reestructura».
+     */
+    public static function isRestructure(mixed $stored): bool
+    {
+        $type = self::values($stored)['tipo'] ?? null;
+
+        return is_string($type) && RequestFieldParser::typeOf(self::normalize($type)) === self::RESTRUCTURE;
+    }
+
     /** Longest label kept (characters). */
     public const LABEL_MAX = 40;
 

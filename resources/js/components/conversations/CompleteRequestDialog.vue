@@ -2,6 +2,7 @@
 import { useHttp } from '@inertiajs/vue3';
 import { Ban, BadgeCheck, CircleSlash, Sparkles, XCircle } from '@lucide/vue';
 import { computed, nextTick, ref, watch } from 'vue';
+import { amountTyped } from '@/components/conversations/requestFields';
 import FormField from '@/components/FormField.vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -41,6 +42,8 @@ const props = defineProps<{
     current?: ConversationOutcome | null;
     processing?: boolean;
     error?: string;
+    /** «Reestructura»: no amount is authorized. */
+    noAmount?: boolean;
 }>();
 
 const open = defineModel<boolean>('open', { required: true });
@@ -58,6 +61,15 @@ type Choice = ConversationOutcomeValue | 'none';
 
 const choice = ref<Choice>('none');
 const amount = ref('');
+
+/* Numbers only: a letter typed is dropped at once. */
+watch(
+    amount,
+    (value) => {
+        amount.value = amountTyped(value);
+    },
+    { flush: 'sync' },
+);
 const amountError = ref<string | undefined>(undefined);
 /* The person chose something: a late suggestion never overrides it. */
 const touched = ref(false);
@@ -186,7 +198,7 @@ function submit(): void {
 
     let money: string | null = null;
 
-    if (choice.value === 'approved') {
+    if (choice.value === 'approved' && !props.noAmount) {
         const normalized = normalizeAmount(amount.value);
 
         if (normalized === null) {
@@ -251,7 +263,7 @@ function submit(): void {
                 </p>
 
                 <FormField
-                    v-if="choice === 'approved'"
+                    v-if="choice === 'approved' && !noAmount"
                     id="outcome-amount"
                     label="Monto autorizado (opcional)"
                     :error="amountError ?? error"

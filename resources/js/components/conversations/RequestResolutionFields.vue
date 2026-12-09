@@ -3,7 +3,13 @@ import { router } from '@inertiajs/vue3';
 import { BadgeDollarSign } from '@lucide/vue';
 import { computed, reactive, ref, watch } from 'vue';
 import { toast } from 'vue-sonner';
-import { RESOLUTION_FIELDS } from '@/components/conversations/requestFields';
+import {
+    amountFromInput,
+    amountTyped,
+    isRestructureType,
+    RESOLUTION_FIELDS,
+    requestFieldValue,
+} from '@/components/conversations/requestFields';
 import { Input } from '@/components/ui/input';
 import { formatMoney, normalizeAmount } from '@/lib/outcomes';
 import { update as updateRoute } from '@/routes/conversations/request-fields';
@@ -58,6 +64,13 @@ watch(
         }
     },
     { immediate: true, deep: true },
+);
+
+/* «Reestructura»: no amount is authorized, so no «Monto autorizado». */
+const shown = computed(() =>
+    isRestructureType(requestFieldValue(stored.value, 'tipo'))
+        ? RESOLUTION_FIELDS.filter((field) => field.key !== 'monto_autorizado')
+        : RESOLUTION_FIELDS,
 );
 
 const hasAny = computed(() =>
@@ -149,7 +162,7 @@ function undo(key: Key, event: KeyboardEvent): void {
         <div
             class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1"
         >
-            <template v-for="field in RESOLUTION_FIELDS" :key="field.key">
+            <template v-for="field in shown" :key="field.key">
                 <label
                     :for="`resolution-${conversation.id}-${field.key}`"
                     class="text-xs text-muted-foreground"
@@ -173,8 +186,10 @@ function undo(key: Key, event: KeyboardEvent): void {
                         :title="errors[field.key]"
                         :data-resolution-input="field.key"
                         @update:model-value="
-                            (value) => (drafts[field.key] = String(value))
+                            (value) =>
+                                (drafts[field.key] = amountTyped(String(value)))
                         "
+                        @input="amountFromInput($event)"
                         @focus="focused = field.key"
                         @blur="save(field.key, field.label)"
                         @keydown.enter.prevent="

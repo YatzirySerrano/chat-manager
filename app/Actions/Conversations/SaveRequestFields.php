@@ -109,7 +109,8 @@ class SaveRequestFields
                 'changes' => $changes,
             ], $actor);
 
-            if (in_array('monto_autorizado', $changedKeys, true)) {
+            // A restructuring («Reestructura») authorizes no amount: its result keeps none.
+            if (in_array('monto_autorizado', $changedKeys, true) && ! RequestFieldCatalog::isRestructure($next)) {
                 $this->followAuthorizedAmount($conversation, $next, $actor);
             }
 

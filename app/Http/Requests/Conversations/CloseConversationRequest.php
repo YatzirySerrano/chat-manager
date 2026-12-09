@@ -91,8 +91,12 @@ class CloseConversationRequest extends ConversationOperationRequest
      */
     public function isRestructure(): bool
     {
-        $type = $this->input('request_fields.tipo');
+        return self::restructureType($this->input('request_fields.tipo'));
+    }
 
+    /** Whether a written «Tipo» reads as «Reestructura». */
+    public static function restructureType(mixed $type): bool
+    {
         return is_string($type) && RequestFieldParser::typeOf(RequestFieldCatalog::normalize($type)) === RequestFieldCatalog::RESTRUCTURE;
     }
 

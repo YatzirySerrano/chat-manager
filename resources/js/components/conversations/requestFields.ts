@@ -109,6 +109,29 @@ export const REQUEST_TYPE_OPTIONS = [
 ] as const;
 
 /**
+ * An amount as it is typed: only digits, separators and the decimal point
+ * stay, so a letter never gets into it («3,0a0» → «3,00»).
+ */
+export function amountTyped(input: string): string {
+    return input.replace(/[^\d.,]/g, '');
+}
+
+/**
+ * The amount typed in an input, its letters dropped from the input itself
+ * too (the model may not change, so the field is corrected here).
+ */
+export function amountFromInput(event: Event): string {
+    const input = event.target as HTMLInputElement;
+    const clean = amountTyped(input.value);
+
+    if (input.value !== clean) {
+        input.value = clean;
+    }
+
+    return clean;
+}
+
+/**
  * Whether a «Tipo» is a restructuring («Reestructura», «restructuración»):
  * it has no product nor requested amount, and no amount is authorized.
  */

@@ -11,6 +11,7 @@ use App\Policies\ConversationPolicy;
 use App\Services\Conversations\ConversationLifecycle;
 use App\Services\Conversations\RequestOutcomeSuggestions;
 use App\Support\OutcomeText;
+use App\Support\RequestFields\RequestFieldCatalog;
 use App\Support\SaveToast;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -65,7 +66,10 @@ class ConversationOutcomeController extends ConversationOperationController
         );
 
         $outcome = $request->filled('outcome') ? ConversationOutcome::tryFrom($request->string('outcome')->value()) : null;
-        $amount = $request->filled('outcome_amount') ? $request->string('outcome_amount')->value() : null;
+        // A restructuring («Reestructura») authorizes no amount.
+        $amount = $request->filled('outcome_amount') && ! RequestFieldCatalog::isRestructure($conversation->request_fields)
+            ? $request->string('outcome_amount')->value()
+            : null;
 
         $changed = $record->handle($conversation, $actor, $outcome, $amount);
 

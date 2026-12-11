@@ -350,6 +350,7 @@ const CHANNELS: ConnectionChannel[] = [
     'instagram',
     'telegram',
     'web_chat',
+    'internal',
 ];
 
 function channelOf(contact: Contact): ConnectionChannel | null {

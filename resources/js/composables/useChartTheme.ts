@@ -54,6 +54,7 @@ const channelTokens: Record<ConnectionChannel, string> = {
     messenger: 'var(--chart-cat-7)',
     instagram: 'var(--chart-cat-5)',
     telegram: 'var(--chart-cat-2)',
+    internal: 'var(--chart-cat-4)',
 };
 
 export function channelColor(channel: ConnectionChannel | null): string {

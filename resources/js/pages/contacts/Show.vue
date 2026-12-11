@@ -137,6 +137,7 @@ const KNOWN_CHANNELS: ConnectionChannel[] = [
     'instagram',
     'telegram',
     'web_chat',
+    'internal',
 ];
 
 /* One chip per channel the person used, with its brand color. */

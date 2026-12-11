@@ -145,7 +145,8 @@ class ChannelAttachmentPolicy
     {
         return match ($channel) {
             ConnectionChannel::Whatsapp => $this->whatsapp(),
-            ConnectionChannel::WebChat => $this->webChat(),
+            // Chat interno is hosted by the platform like the web chat: same files and limits.
+            ConnectionChannel::WebChat, ConnectionChannel::Internal => $this->webChat($channel),
             ConnectionChannel::Messenger => $this->messenger(),
             ConnectionChannel::Instagram => $this->instagram(),
             ConnectionChannel::Telegram => $this->telegram(),
@@ -297,12 +298,12 @@ class ChannelAttachmentPolicy
         return new ChannelAttachmentRules(ConnectionChannel::Whatsapp, $kinds, oggRequiresOpus: true);
     }
 
-    private function webChat(): ChannelAttachmentRules
+    private function webChat(ConnectionChannel $channel = ConnectionChannel::WebChat): ChannelAttachmentRules
     {
         $max = (int) config('attachments.web_chat.max_bytes', 25 * self::MB);
         $max = $max > 0 ? $max : 25 * self::MB;
 
-        return new ChannelAttachmentRules(ConnectionChannel::WebChat, [
+        return new ChannelAttachmentRules($channel, [
             new AttachmentKind('image', MessageType::Image, 'imágenes', $this->extensionsFor(['image/jpeg', 'image/png', 'image/webp', 'image/gif']), $max, true),
             new AttachmentKind('document', MessageType::Document, 'documentos', $this->extensionsFor(['application/pdf', 'text/plain', 'text/csv', ...self::OFFICE]), $max, true),
             new AttachmentKind('archive', MessageType::Document, 'archivos ZIP', $this->extensionsFor(['application/zip']), $max, true),

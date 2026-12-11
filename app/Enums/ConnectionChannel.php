@@ -12,6 +12,12 @@ enum ConnectionChannel: string
     case Messenger = 'messenger';
     case Instagram = 'instagram';
     case Telegram = 'telegram';
+    /**
+     * Chat interno: field staff with a user account write from the platform
+     * itself (the fallback when WhatsApp is unavailable). The sender is a
+     * User acting as the contact; every conversation rule applies unchanged.
+     */
+    case Internal = 'internal';
 
     public function label(): string
     {
@@ -21,6 +27,7 @@ enum ConnectionChannel: string
             self::Messenger => 'Facebook Messenger',
             self::Instagram => 'Instagram',
             self::Telegram => 'Telegram',
+            self::Internal => 'Chat interno',
         };
     }
 
@@ -51,7 +58,7 @@ enum ConnectionChannel: string
      */
     public function isCreatedFromForm(): bool
     {
-        return in_array($this, [self::Whatsapp, self::WebChat, self::Telegram], true);
+        return in_array($this, [self::Whatsapp, self::WebChat, self::Telegram, self::Internal], true);
     }
 
     /**
@@ -90,6 +97,7 @@ enum ConnectionChannel: string
             self::Messenger => ContactSource::Messenger,
             self::Instagram => ContactSource::Instagram,
             self::Telegram => ContactSource::Telegram,
+            self::Internal => ContactSource::Internal,
         };
     }
 
@@ -101,6 +109,7 @@ enum ConnectionChannel: string
             self::Messenger => ConnectionProvider::MetaMessenger,
             self::Instagram => ConnectionProvider::MetaInstagram,
             self::Telegram => ConnectionProvider::TelegramBot,
+            self::Internal => ConnectionProvider::InternalChat,
         };
     }
 
@@ -117,6 +126,7 @@ enum ConnectionChannel: string
             self::Messenger => 'Usuario de Messenger '.mb_substr($externalId, -6),
             self::Instagram => 'Usuario de Instagram '.mb_substr($externalId, -6),
             self::Telegram => 'Usuario de Telegram '.mb_substr($externalId, -6),
+            self::Internal => 'Usuario interno '.mb_substr($externalId, -6),
         };
     }
 

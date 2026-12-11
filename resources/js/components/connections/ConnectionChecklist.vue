@@ -112,6 +112,8 @@ const configurationDetail = computed(() => {
             return complete
                 ? 'Token del bot guardado y aceptado por Telegram.'
                 : 'Falta el token del bot.';
+        case 'internal':
+            return 'El chat interno no necesita credenciales: lo aloja la plataforma.';
         default:
             return complete
                 ? 'La cuenta está autorizada con Meta.'
@@ -281,13 +283,17 @@ const items = computed<Check[]>(() => {
                 ? `${capitalize(formatRelative(checks.last_outbound_at))}: ${
                       props.channel === 'web_chat'
                           ? 'se entregó una respuesta al visitante.'
+                          : props.channel === 'internal'
+                            ? 'se entregó una respuesta por el chat interno.'
                           : props.channel === 'telegram'
                             ? 'Telegram aceptó un mensaje.'
                             : isWhatsAppWeb.value
                               ? 'WhatsApp recibió un mensaje.'
                               : 'Meta aceptó un mensaje.'
                   }`
-                : props.channel === 'web_chat' || props.channel === 'telegram'
+                : props.channel === 'web_chat' ||
+                    props.channel === 'telegram' ||
+                    props.channel === 'internal'
                   ? 'Aún no se ha entregado ninguna respuesta.'
                   : isWhatsAppWeb.value
                     ? 'Aún no se ha enviado ningún mensaje por esta sesión.'

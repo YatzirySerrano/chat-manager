@@ -181,7 +181,7 @@ class DeliverOutboundMessage implements ShouldQueue
             ->whereHas('attachments', fn (Builder $attachment) => $attachment
                 ->where('delivery_method', AttachmentDeliveryMethod::Native)
                 ->whereNull('whatsapp_media_id'))
-            ->whereHas('conversation.channelConnection', fn (Builder $connection) => $connection->where('channel', '!=', ConnectionChannel::WebChat))
+            ->whereHas('conversation.channelConnection', fn (Builder $connection) => $connection->whereNotIn('channel', [ConnectionChannel::WebChat, ConnectionChannel::Internal]))
             ->exists();
     }
 

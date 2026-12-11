@@ -22,6 +22,8 @@ class LandingPage
         [Permission::ViewDashboard, 'dashboard'],
         [Permission::ViewConversations, 'conversations.index'],
         [Permission::UseTeamChat, 'team-chat.index'],
+        // Field staff who only write to the analysts (Chat interno channel).
+        [Permission::WriteInternalChannel, 'team-chat.internal.index'],
     ];
 
     public function routeFor(User $user): string

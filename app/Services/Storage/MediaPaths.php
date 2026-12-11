@@ -149,6 +149,7 @@ class MediaPaths
             ConnectionChannel::Messenger => 'Messenger',
             ConnectionChannel::Instagram => 'Instagram',
             ConnectionChannel::Telegram => 'Telegram',
+            ConnectionChannel::Internal => 'Chat interno',
             default => 'WhatsApp',
         };
     }

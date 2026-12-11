@@ -64,7 +64,8 @@ enum ConnectionHealth: string
      */
     public static function resolveConfiguration(Connection $connection): self
     {
-        if ($connection->isWebChat()) {
+        // Chat interno has no provider: like the web chat, its health is its traffic.
+        if ($connection->isWebChat() || $connection->isInternal()) {
             return self::resolveWebChat($connection);
         }
 

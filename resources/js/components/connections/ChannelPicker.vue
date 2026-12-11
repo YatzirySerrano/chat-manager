@@ -75,6 +75,13 @@ const baseChoices: Choice[] = [
         description: 'Un bot de Telegram creado con @BotFather.',
     },
     {
+        key: 'internal',
+        channel: 'internal',
+        title: 'Chat interno',
+        description:
+            'Respaldo de WhatsApp: gestores y asesores con cuenta de usuario escriben desde la plataforma y sus mensajes llegan a Conversaciones con las mismas reglas.',
+    },
+    {
         key: 'messenger',
         channel: 'messenger',
         title: 'Facebook Messenger',

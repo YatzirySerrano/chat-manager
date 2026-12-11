@@ -20,6 +20,8 @@ enum ContactSource: string
     case Instagram = 'instagram';
     /** Registered automatically from a Telegram bot message. */
     case Telegram = 'telegram';
+    /** Registered automatically from a message of a user through Chat interno. */
+    case Internal = 'internal';
 
     public function label(): string
     {
@@ -31,6 +33,7 @@ enum ContactSource: string
             self::Messenger => 'Creado al escribir por Messenger',
             self::Instagram => 'Creado al escribir por Instagram',
             self::Telegram => 'Creado al escribir por Telegram',
+            self::Internal => 'Creado al escribir por Chat interno',
         };
     }
 

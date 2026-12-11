@@ -4,6 +4,7 @@ namespace App\Services\Messaging;
 
 use App\Enums\ConnectionChannel;
 use App\Models\Connection;
+use App\Services\InternalChat\InternalChatTransport;
 use App\Services\Meta\MetaMessagingTransport;
 use App\Services\Meta\WhatsAppTransport;
 use App\Services\Telegram\TelegramTransport;
@@ -19,7 +20,9 @@ use App\Services\WhatsAppWeb\WhatsAppWebTransport;
  * connection whose provider is "whatsapp_web" (a phone linked by QR) uses
  * the private WhatsApp Web service instead (WhatsAppWebTransport): the
  * modality is decided per connection, never by one global value. Telegram
- * uses the Bot API with the bot's token (TelegramTransport).
+ * uses the Bot API with the bot's token (TelegramTransport). Chat interno
+ * keeps the message in the database, where the user reads it
+ * (InternalChatTransport).
  */
 class ChannelTransports
 {
@@ -36,6 +39,7 @@ class ChannelTransports
             ConnectionChannel::Whatsapp => app(WhatsAppTransport::class),
             ConnectionChannel::WebChat => app(WebChatTransport::class),
             ConnectionChannel::Telegram => app(TelegramTransport::class),
+            ConnectionChannel::Internal => app(InternalChatTransport::class),
             ConnectionChannel::Messenger, ConnectionChannel::Instagram => app(MetaMessagingTransport::class, ['channel' => $connection->channel]),
         };
     }

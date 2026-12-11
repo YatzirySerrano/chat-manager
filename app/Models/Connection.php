@@ -304,7 +304,7 @@ class Connection extends Model
         return match ($this->channel) {
             ConnectionChannel::Whatsapp => filled($this->phone_number_id) && filled($this->business_account_id) && filled($this->access_token),
             ConnectionChannel::Messenger, ConnectionChannel::Instagram => filled($this->external_account_id) && filled($this->access_token),
-            ConnectionChannel::WebChat, ConnectionChannel::Telegram => false,
+            ConnectionChannel::WebChat, ConnectionChannel::Telegram, ConnectionChannel::Internal => false,
         };
     }
 
@@ -319,6 +319,24 @@ class Connection extends Model
     public function isWebChat(): bool
     {
         return $this->channel === ConnectionChannel::WebChat;
+    }
+
+    /**
+     * Whether the platform itself hosts the other side (web chat, Chat
+     * interno): sending only accepts the message, nothing leaves the server.
+     */
+    public function isHostedByPlatform(): bool
+    {
+        return $this->isWebChat() || $this->isInternal();
+    }
+
+    /**
+     * Whether the connection is the Chat interno channel: users of the
+     * platform write from inside it, so there is no provider to call.
+     */
+    public function isInternal(): bool
+    {
+        return $this->channel === ConnectionChannel::Internal;
     }
 
     /**
@@ -392,6 +410,8 @@ class Connection extends Model
             ConnectionChannel::Messenger, ConnectionChannel::Instagram => $this->hasRequiredCredentials(),
             // A bot whose token Telegram accepted (getMe) when it was saved.
             ConnectionChannel::Telegram => filled($this->access_token) && filled($this->external_account_id),
+            // Hosted by the platform itself: nothing to configure.
+            ConnectionChannel::Internal => true,
         };
     }
 
@@ -426,6 +446,7 @@ class Connection extends Model
             ! $this->is_active => "La conexión de {$channel} «{$this->name}» está desactivada: no se pueden enviar mensajes hasta que un administrador la vuelva a activar.",
             $this->isWebChat() && ! $this->isConfigured() => "La conexión de {$channel} «{$this->name}» no tiene configurado su widget ni sus dominios autorizados: un administrador debe completarlos antes de enviar mensajes.",
             $this->isWebChat() => null,
+            $this->isInternal() => null,
             $this->isWhatsAppWeb() => $this->webSessionBlockReason(),
             $this->isTelegram() && ! $this->isConfigured() => "La conexión de Telegram «{$this->name}» no tiene guardado el token del bot: un administrador debe completarlo antes de enviar mensajes.",
             $this->isTelegram() && filled($this->credentials_error) => "Telegram rechazó el token del bot de «{$this->name}»: un administrador debe pegar uno vigente desde Conexiones.",

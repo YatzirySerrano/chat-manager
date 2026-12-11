@@ -67,7 +67,7 @@ class ReconcileStuckDeliveries
                 return false;
             }
 
-            if ($conversation->channelConnection?->isWebChat() ?? false) {
+            if ($conversation->channelConnection?->isHostedByPlatform() ?? false) {
                 return $this->reconcileWebChat($message, $conversation);
             }
 

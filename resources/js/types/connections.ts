@@ -8,7 +8,8 @@ export type ConnectionChannel =
     | 'web_chat'
     | 'messenger'
     | 'instagram'
-    | 'telegram';
+    | 'telegram'
+    | 'internal';
 
 export type WebChatPosition = 'right' | 'left';
 

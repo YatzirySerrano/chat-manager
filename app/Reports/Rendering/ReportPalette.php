@@ -65,6 +65,7 @@ final class ReportPalette
         'messenger' => '#6250D6',
         'instagram' => '#D55181',
         'telegram' => '#EB6834',
+        'internal' => '#5C6B7A',
     ];
 
     /**

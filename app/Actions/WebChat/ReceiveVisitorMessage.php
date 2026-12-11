@@ -3,23 +3,20 @@
 namespace App\Actions\WebChat;
 
 use App\Actions\Conversations\ReceiveInboundMessage;
-use App\Enums\AttachmentStatus;
 use App\Enums\ConnectionChannel;
 use App\Enums\ConnectionProvider;
 use App\Enums\InboundMessageOutcome;
 use App\Enums\MessageType;
-use App\Events\Conversations\ConversationChanged;
 use App\Exceptions\ConversationConflict;
 use App\Exceptions\StorageUnavailable;
 use App\Models\Contact;
 use App\Models\Message;
-use App\Models\MessageAttachment;
 use App\Models\WebChatSession;
 use App\Models\WebChatWidget;
+use App\Services\Messaging\InboundUploadStore;
 use App\Services\Meta\ConnectionMonitor;
 use App\Services\Meta\MediaFileName;
 use App\Services\Storage\MediaDisk;
-use App\Services\Storage\MediaPaths;
 use App\Services\WebChat\VisitorFiles;
 use App\Services\WebChat\VisitorSessions;
 use App\Support\InboundMessage;
@@ -27,10 +24,8 @@ use App\Support\InboundSender;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Throwable;
 
 /**
  * A message written by a web chat visitor enters the SAME pipeline as a
@@ -47,7 +42,7 @@ use Throwable;
  * A file (handleFile) is an image, video, audio or document message whose
  * attachment the pipeline registers as pending, like a WhatsApp file whose
  * download is queued. The upload is then stored right away through
- * MediaDisk::putNamedFile in the contact's folder (MediaPaths: "Chat web /
+ * InboundUploadStore (MediaDisk::putNamedFile) in the contact's folder (MediaPaths: "Chat web /
  * contact / month / dated name"), so it lands on the media disk (the NAS
  * when mounted) exactly like inbound WhatsApp media, and the attachment
  * becomes available. A media disk that is not ready refuses the upload
@@ -62,7 +57,7 @@ class ReceiveVisitorMessage
         private ConnectionMonitor $monitor,
         private VisitorSessions $sessions,
         private MediaDisk $mediaDisk,
-        private MediaPaths $paths,
+        private InboundUploadStore $uploads,
     ) {}
 
     /**
@@ -109,7 +104,7 @@ class ReceiveVisitorMessage
 
         $received = $this->receive($session, $clientMessageId, VisitorFiles::messageType($inspected['kind']), $caption, $content);
 
-        $this->storeUpload($received['message'], $file, $inspected);
+        $this->uploads->store($received['message'], $file, $inspected);
 
         return $received;
     }
@@ -170,91 +165,6 @@ class ReceiveVisitorMessage
         }
 
         return ['message' => $receipt->message, 'created' => $created];
-    }
-
-    /**
-     * Stores the upload in the contact's folder and makes the attachment
-     * available. Only an attachment that is not available yet is written
-     * (a retried send whose first copy was stored changes nothing); the row
-     * is settled under a lock, so a concurrent retry never leaves two
-     * copies referenced.
-     *
-     * @param  array{kind: string, mime: string}  $inspected
-     *
-     * @throws StorageUnavailable
-     */
-    private function storeUpload(Message $message, UploadedFile $file, array $inspected): void
-    {
-        $attachment = MessageAttachment::query()->where('message_id', $message->id)->orderBy('id')->first();
-
-        if ($attachment === null || $attachment->status === AttachmentStatus::Available) {
-            return;
-        }
-
-        $localPath = (string) $file->getRealPath();
-
-        try {
-            $placement = $this->paths->forMessage($message, $inspected['mime'], $attachment->file_name, $inspected['kind'])
-                ?? throw new StorageUnavailable('write_failed', $this->mediaDisk->name());
-            $stored = $this->mediaDisk->putNamedFile($localPath, $placement['directory'], $placement['stem'], $placement['extension']);
-        } catch (StorageUnavailable $exception) {
-            $this->markFailed($attachment, $message);
-
-            throw $exception;
-        }
-
-        try {
-            $recorded = DB::transaction(function () use ($attachment, $stored, $inspected, $localPath): bool {
-                $current = MessageAttachment::query()->lockForUpdate()->find($attachment->id);
-
-                if ($current === null || $current->status === AttachmentStatus::Available) {
-                    return false;
-                }
-
-                $current->forceFill([
-                    'disk' => $stored['disk'],
-                    'path' => $stored['path'],
-                    'mime_type' => $inspected['mime'],
-                    'size_bytes' => (int) filesize($localPath),
-                    'sha256' => (string) hash_file('sha256', $localPath),
-                    'status' => AttachmentStatus::Available,
-                    'error_code' => null,
-                    'downloaded_at' => now(),
-                ])->save();
-
-                return true;
-            });
-        } catch (Throwable $exception) {
-            $this->mediaDisk->discard($stored['disk'], $stored['path']);
-            $this->markFailed($attachment, $message);
-
-            throw $exception;
-        }
-
-        if (! $recorded) {
-            // Another attempt already stored it: this copy is unreferenced.
-            $this->mediaDisk->discard($stored['disk'], $stored['path']);
-
-            return;
-        }
-
-        // The conversation shows the file as soon as it is stored.
-        ConversationChanged::dispatch($message->conversation_id, 'message', messageId: $message->id);
-    }
-
-    /**
-     * The file could not be stored: the message keeps saying it had one.
-     */
-    private function markFailed(MessageAttachment $attachment, Message $message): void
-    {
-        $updated = MessageAttachment::query()
-            ->whereKey($attachment->id)
-            ->where('status', '!=', AttachmentStatus::Available)
-            ->update(['status' => AttachmentStatus::Unavailable, 'error_code' => 'upload_failed', 'updated_at' => now()]);
-
-        if ($updated > 0) {
-            ConversationChanged::dispatch($message->conversation_id, 'message', messageId: $message->id);
-        }
     }
 
     /**

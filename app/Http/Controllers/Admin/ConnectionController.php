@@ -86,7 +86,7 @@ class ConnectionController extends Controller
             'stats' => [
                 'total' => $all->count(),
                 'active' => $all->where('is_active', true)->count(),
-                'verified' => $all->filter(fn (Connection $connection): bool => ! $connection->isWebChat() && in_array(
+                'verified' => $all->filter(fn (Connection $connection): bool => ! $connection->isHostedByPlatform() && in_array(
                     $connection->configurationHealth(),
                     [ConnectionHealth::CredentialsVerified, ConnectionHealth::Receiving, ConnectionHealth::Operational],
                     true,

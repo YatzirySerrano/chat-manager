@@ -82,6 +82,7 @@ enum Permission: string
     case ManageTeamChatGroups = 'team-chat.manage-groups';
     case UseCrossDepartmentTeamChat = 'team-chat.cross-department';
     case AttendControlDesk = 'team-chat.control-desk.attend';
+    case WriteInternalChannel = 'team-chat.internal-channel.write';
 
     case SaveVideosToNas = 'videos.save-to-nas';
 
@@ -188,6 +189,7 @@ enum Permission: string
             self::ManageTeamChatGroups => 'Administrar los grupos internos en los que participa',
             self::UseCrossDepartmentTeamChat => 'Iniciar chats internos con personas de otros departamentos',
             self::AttendControlDesk => 'Atender mesa de control',
+            self::WriteInternalChannel => 'Escribir a analistas por Chat interno (respaldo de WhatsApp)',
             self::SaveVideosToNas => 'Guardar archivos en Synology',
             self::ViewOwnControlDesk => 'Ver su tablero de Mesa de Control',
             self::ViewTeamControlDesk => 'Ver el panel de Gerencia de Mesa de Control',
@@ -285,6 +287,7 @@ enum Permission: string
             self::ManageTeamChatGroups => 'Cambiar el nombre y los miembros de los grupos internos en los que participa.',
             self::UseCrossDepartmentTeamChat => 'Escribir por chat interno a personas de otros departamentos.',
             self::AttendControlDesk => 'Aceptar, responder y completar solicitudes de la mesa de control. Sin este permiso, el chat interno solo escribe a la mesa.',
+            self::WriteInternalChannel => 'Para gestores y asesores: enviar solicitudes a Conversaciones desde la plataforma cuando WhatsApp no funciona.',
             self::SaveVideosToNas => 'Copiar fotos, videos, PDF, documentos y audios de los chats a una carpeta de Synology y crear carpetas. El original no se mueve.',
             self::ViewOwnControlDesk => 'Consultar su propio tablero de Mesa de Control: solicitudes procesadas, meta, tiempos y calidad, y escribir sus hallazgos.',
             self::ViewTeamControlDesk => 'Consultar el panel de Gerencia y el tablero de cada analista de su alcance, y escribir hallazgos y planes de acción.',

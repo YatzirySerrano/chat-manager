@@ -5,6 +5,11 @@ y actualización en tiempo real. Es **independiente de las conversaciones con cl
 mensajes nunca se envían a Meta/WhatsApp y nunca aparecen en el historial de un cliente, en reportes de atención ni en
 exportaciones.
 
+> **Respaldo de WhatsApp («Escribir a analistas»).** Es distinto de lo que describe este documento: es el canal
+> «Chat interno» de **Conversaciones** (`/team-chat/internal`, permiso `team-chat.internal-channel.write`). Lo que
+> escriben los gestores llega a la bandeja de Conversaciones con todas sus reglas. La paridad y la arquitectura están
+> en [chat-interno/paridad.md](chat-interno/paridad.md).
+
 Página: **Chat interno** (`/team-chat`), en el menú lateral, sección _Equipo_, visible con `team-chat.use`. El menú
 muestra el total de mensajes sin leer (los chats silenciados no suman).
 

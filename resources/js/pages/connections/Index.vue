@@ -394,6 +394,7 @@ function credentialsHint(connection: Connection): {
     if (
         connection.channel.value === 'web_chat' ||
         connection.channel.value === 'telegram' ||
+        connection.channel.value === 'internal' ||
         isWhatsAppWeb(connection)
     ) {
         return null;
@@ -439,6 +440,10 @@ function phoneLabel(connection: Connection): string {
         return origins.length === 1
             ? origins[0]
             : `${origins[0]} y ${origins.length - 1} más`;
+    }
+
+    if (connection.channel.value === 'internal') {
+        return 'Usuarios de la plataforma';
     }
 
     if (connection.telegram_bot) {

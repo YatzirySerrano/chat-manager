@@ -204,6 +204,25 @@ class ConnectionFactory extends Factory
         });
     }
 
+    /**
+     * An active Chat interno connection: hosted by the platform, no
+     * credentials (users of the platform write through it).
+     */
+    public function internal(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'channel' => ConnectionChannel::Internal,
+            'provider' => ConnectionProvider::InternalChat,
+            'display_phone_number' => null,
+            'phone_number_id' => null,
+            'business_account_id' => null,
+            'access_token' => null,
+            'app_secret' => null,
+            'webhook_verify_token' => null,
+            'is_active' => true,
+        ]);
+    }
+
     private function metaAccount(ConnectionChannel $channel, ConnectionProvider $provider, mixed $expiresAt): static
     {
         return $this->state(fn (array $attributes) => [

@@ -264,6 +264,7 @@ class ConnectionResource extends JsonResource
     {
         $webChat = match (true) {
             $this->isWebChat() => self::webChatHealth($health),
+            $this->isInternal() => self::internalHealth($health),
             $this->isTelegram() => self::telegramHealth($health),
             $this->isWhatsAppWeb() => self::whatsAppWebHealth($health),
             default => null,
@@ -310,6 +311,24 @@ class ConnectionResource extends JsonResource
             ConnectionHealth::Receiving => ['label' => 'Conectada', 'description' => 'La sesión está conectada; aún no se confirmó el envío y la recepción de mensajes.'],
             ConnectionHealth::Operational => ['label' => 'Operativa', 'description' => 'La sesión está conectada y se confirmó la recepción y el envío de mensajes.'],
             ConnectionHealth::Error => ['label' => 'Con error', 'description' => 'La sesión de WhatsApp Web no está disponible. Revisa el estado de la sesión más abajo.'],
+            default => null,
+        };
+    }
+
+    /**
+     * Wording of the health of a Chat interno connection, hosted by the
+     * platform: nothing to configure, only its traffic.
+     *
+     * @return array{label: string, description: string}|null
+     */
+    private static function internalHealth(ConnectionHealth $health): ?array
+    {
+        return match ($health) {
+            ConnectionHealth::Inactive => ['label' => 'Inactiva', 'description' => 'El chat interno con analistas está desactivado: los gestores no pueden escribir por aquí.'],
+            ConnectionHealth::Configured => ['label' => 'Lista', 'description' => 'Activa y lista; aún no ha escrito ningún gestor.'],
+            ConnectionHealth::Receiving => ['label' => 'Recibiendo', 'description' => 'Ya escribió al menos un gestor; aún no hay respuestas entregadas.'],
+            ConnectionHealth::Operational => ['label' => 'Operativa', 'description' => 'Se confirmó la recepción de mensajes de gestores y el envío de respuestas.'],
+            ConnectionHealth::Error => ['label' => 'Error', 'description' => 'El evento más reciente fue un error posterior al último éxito.'],
             default => null,
         };
     }

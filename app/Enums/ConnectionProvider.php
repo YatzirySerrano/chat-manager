@@ -16,6 +16,7 @@ enum ConnectionProvider: string
     case MetaInstagram = 'meta_instagram';
     case WhatsappWeb = 'whatsapp_web';
     case TelegramBot = 'telegram_bot';
+    case InternalChat = 'internal_chat';
 
     public function label(): string
     {
@@ -26,6 +27,7 @@ enum ConnectionProvider: string
             self::MetaInstagram => 'Instagram Messaging API (Meta)',
             self::WhatsappWeb => 'WhatsApp Web (QR)',
             self::TelegramBot => 'Telegram Bot API',
+            self::InternalChat => 'Chat interno de la plataforma',
         };
     }
 
@@ -38,6 +40,7 @@ enum ConnectionProvider: string
             self::MetaInstagram => ConnectionChannel::Instagram,
             self::WhatsappWeb => ConnectionChannel::Whatsapp,
             self::TelegramBot => ConnectionChannel::Telegram,
+            self::InternalChat => ConnectionChannel::Internal,
         };
     }
 
@@ -48,7 +51,7 @@ enum ConnectionProvider: string
      */
     public function usesMetaApi(): bool
     {
-        return ! in_array($this, [self::WebWidget, self::WhatsappWeb, self::TelegramBot], true);
+        return ! in_array($this, [self::WebWidget, self::WhatsappWeb, self::TelegramBot, self::InternalChat], true);
     }
 
     /**

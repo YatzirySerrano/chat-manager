@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\InternalChat\InternalChatController;
 use App\Http\Controllers\TeamChat\TeamAttachmentController;
 use App\Http\Controllers\TeamChat\TeamChatController;
 use App\Http\Controllers\TeamChat\TeamChatPeopleController;
@@ -65,4 +66,15 @@ Route::middleware(['auth', 'verified'])->prefix('team-chat')->name('team-chat.')
     Route::get('threads/{thread}/messages/{message}/attachments/{attachment}', [TeamAttachmentController::class, 'show'])
         ->scopeBindings()
         ->name('attachments.show');
+
+    // «Escribir a analistas»: the Chat interno channel of Conversaciones
+    // (fallback of WhatsApp). The writer only reaches their own conversation.
+    Route::prefix('internal')->name('internal.')->group(function () {
+        Route::get('/', [InternalChatController::class, 'index'])->name('index');
+        Route::get('attachments/{attachment}', [InternalChatController::class, 'attachment'])->middleware('throttle:120,1')->name('attachments.show');
+        Route::get('{connection}/messages', [InternalChatController::class, 'messages'])->middleware('throttle:120,1')->name('messages.index');
+        Route::post('{connection}/messages', [InternalChatController::class, 'store'])->middleware('throttle:60,1')->name('messages.store');
+        Route::post('{connection}/files', [InternalChatController::class, 'storeFile'])->middleware('throttle:30,1')->name('files.store');
+        Route::post('{connection}/read', [InternalChatController::class, 'read'])->middleware('throttle:120,1')->name('read');
+    });
 });

@@ -11,7 +11,8 @@ export type ContactSourceValue =
     | 'web_chat'
     | 'messenger'
     | 'instagram'
-    | 'telegram';
+    | 'telegram'
+    | 'internal';
 
 export type ContactOriginTypeValue =
     | 'unknown'

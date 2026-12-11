@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Globe, MessageCircle, Send } from '@lucide/vue';
+import { Globe, MessageCircle, MessagesSquare, Send } from '@lucide/vue';
 import type { ConnectionChannel } from '@/types';
 
 /**
@@ -15,6 +15,7 @@ defineProps<{ channel: ConnectionChannel }>();
     <MessageCircle v-if="channel === 'whatsapp'" />
     <Globe v-else-if="channel === 'web_chat'" />
     <Send v-else-if="channel === 'telegram'" />
+    <MessagesSquare v-else-if="channel === 'internal'" />
     <svg
         v-else-if="channel === 'messenger'"
         xmlns="http://www.w3.org/2000/svg"

@@ -19,6 +19,7 @@ import {
     Palette,
     PlugZap,
     ScrollText,
+    Send,
     ServerCog,
     FolderTree,
     ListChecks,
@@ -53,6 +54,7 @@ import { index as usersIndex } from "@/routes/admin/users";
 import { index as connectionsIndex } from "@/routes/connections";
 import { index as contactsIndex } from "@/routes/contacts";
 import { index as conversationsIndex } from "@/routes/conversations";
+import { index as internalChatIndex } from "@/routes/team-chat/internal";
 import { index as webMessagesIndex } from "@/routes/web-messages";
 import { index as departmentsIndex } from "@/routes/departments";
 import { index as integrationTokensIndex } from "@/routes/integrations/tokens";
@@ -217,6 +219,16 @@ export function useNavigation() {
                 href: teamChatIndex(),
                 icon: MessageCircle,
                 badge: teamChatUnread.value,
+            });
+        }
+
+        // Field staff writing to the analysts (Chat interno channel).
+        if (can("team-chat.internal-channel.write")) {
+            team.push({
+                title: "Escribir a analistas",
+                description: "Envía tus solicitudes sin WhatsApp",
+                href: internalChatIndex(),
+                icon: Send,
             });
         }
 

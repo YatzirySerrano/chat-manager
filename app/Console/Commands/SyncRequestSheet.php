@@ -129,7 +129,7 @@ class SyncRequestSheet extends Command
      */
     private function preview(RequestSheetSync $sheet, CarbonImmutable $from): int
     {
-        $totals = ['ya está' => 0, 'tomar fila' => 0, 'nueva' => 0, 'nueva pestaña' => 0];
+        $totals = ['ya está' => 0, 'tomar fila' => 0, 'nueva' => 0, 'nueva pestaña' => 0, 'no se escribe: ya está ese cliente ese día' => 0, 'no se escribe: cliente inválido' => 0];
         $listed = [];
 
         try {

@@ -116,6 +116,14 @@ class RequestSheetSync
                 $row = $this->locate($title, $data['key'], $known?->sheet_title === $title ? $known->row_number : null);
                 // Typed by hand before ChatManager wrote it (same client and date, no key): taken, never duplicated.
                 $adopted = $row === null && ($row = $this->adopt($title, $data)) !== null;
+
+                // Never a second row for the same client and day, nor a «client» that is not a name.
+                if ($row === null && ($this->duplicateOf($title, $data) || ! self::validClient($data['cliente']))) {
+                    $result['unchanged']++;
+
+                    continue;
+                }
+
                 $new = $row === null;
                 $row ??= $this->nextRow($title);
 
@@ -193,7 +201,18 @@ class RequestSheetSync
                 $this->keys[$title][$row] = $data['key'];
             }
 
-            $plan[] = [...$base, 'tab' => $title, 'action' => $row === null ? 'nueva' : 'tomar fila', 'row' => $row];
+            $action = match (true) {
+                $row !== null => 'tomar fila',
+                ! self::validClient($data['cliente']) => 'no se escribe: cliente inválido',
+                $this->duplicateOf($title, $data) => 'no se escribe: ya está ese cliente ese día',
+                default => 'nueva',
+            };
+
+            if ($action === 'nueva') {
+                $this->manual[$title][-count($plan) - 1] = [SheetRow::serial($data['date']), self::person($data['cliente'])];
+            }
+
+            $plan[] = [...$base, 'tab' => $title, 'action' => $action, 'row' => $row];
         }
 
         return $plan;
@@ -341,12 +360,53 @@ class RequestSheetSync
         $keys = $this->keysOf($title);
 
         foreach ($this->manualRowsOf($title) as $row => [$date, $name]) {
-            if (! isset($keys[$row]) && $name === $client && $date === $day) {
+            if ($row > 1 && ! isset($keys[$row]) && $name === $client && $date === $day) {
+                return $row;
+            }
+        }
+
+        // A typo in the sheet («MICHELL» / «MICHELLE»): the closest name of that day.
+        foreach ($this->manualRowsOf($title) as $row => [$date, $name]) {
+            if ($row > 1 && ! isset($keys[$row]) && $date === $day && self::sameName($name, $client)) {
                 return $row;
             }
         }
 
         return null;
+    }
+
+    /**
+     * Whether the tab already has a row of that client and day (typed by
+     * hand or written for another conversation): a request completed twice.
+     *
+     * @param  array{cliente: string, date: \DateTimeInterface}  $data
+     */
+    private function duplicateOf(string $title, array $data): bool
+    {
+        $client = self::person($data['cliente']);
+        $day = SheetRow::serial($data['date']);
+
+        foreach ($this->manualRowsOf($title) as [$date, $name]) {
+            if ($date === $day && self::sameName($name, $client)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Equal names, or a typo apart (two letters at most, in names of 8 or more). */
+    public static function sameName(string $a, string $b): bool
+    {
+        return $a === $b || (min(strlen($a), strlen($b)) >= 8 && levenshtein($a, $b) <= 2);
+    }
+
+    /** A client is a name: letters, without digits («35 CICLO, REFINANCIAMIENTO» is not). */
+    public static function validClient(string $client): bool
+    {
+        $client = self::person($client);
+
+        return $client !== '' && preg_match('/\d/', $client) !== 1;
     }
 
     /**
@@ -487,6 +547,11 @@ class RequestSheetSync
 
         $this->client->write($this->range($title, $this->keyColumn($title).$row), [[$key]]);
         $this->keys[$title][$row] = $key;
+
+        // Written now: the next request of this run sees its client and day.
+        if (isset($values['NOMBREDELCLIENTE'], $values['FECHA']) && array_key_exists($title, $this->manual)) {
+            $this->manual[$title][$row] = [(int) $values['FECHA'], self::person((string) $values['NOMBREDELCLIENTE'])];
+        }
 
         $cells = [];
 

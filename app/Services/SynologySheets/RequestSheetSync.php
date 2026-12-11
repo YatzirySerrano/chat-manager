@@ -8,6 +8,7 @@ use App\Support\Sheets\SheetMonth;
 use App\Support\Sheets\SheetRow;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 
 /**
  * Writes the requests of one conversation to «ATENCION A SOLICITUDES»
@@ -55,6 +56,9 @@ class RequestSheetSync
     /** Last used row of a tab, read once per run. @var array<string, int> */
     private array $lastRow = [];
 
+    /** Rows typed by hand (no key), per tab: row number => [date serial|null, client]. @var array<string, array<int, array{0: int|null, 1: string}>> */
+    private array $manual = [];
+
     public function __construct(
         private SpreadsheetClient $client,
         private RequestSheetRows $rows,
@@ -86,6 +90,7 @@ class RequestSheetSync
             $this->columns = [];
             $this->keys = [];
             $this->lastRow = [];
+            $this->manual = [];
             $result = ['written' => 0, 'unchanged' => 0, 'cleared' => 0];
 
             foreach ($desired as $data) {
@@ -109,6 +114,8 @@ class RequestSheetSync
                 }
 
                 $row = $this->locate($title, $data['key'], $known?->sheet_title === $title ? $known->row_number : null);
+                // Typed by hand before ChatManager wrote it (same client and date, no key): taken, never duplicated.
+                $adopted = $row === null && ($row = $this->adopt($title, $data)) !== null;
                 $new = $row === null;
                 $row ??= $this->nextRow($title);
 
@@ -116,7 +123,12 @@ class RequestSheetSync
                     $this->format($title, $row);
                 }
 
-                $this->put($title, $row, $data['key'], $new ? [...$values, ...$notes, ...SheetRow::initialValues()] : [...$values, ...$notesChanged]);
+                $this->put($title, $row, $data['key'], match (true) {
+                    $new => [...$values, ...$notes, ...SheetRow::initialValues()],
+                    // Only what ChatManager knows: what the team typed and the app lacks stays.
+                    $adopted => array_filter([...$values, ...$notes], fn (int|float|string $value): bool => $value !== ''),
+                    default => [...$values, ...$notesChanged],
+                });
                 $this->verify($title, $row, $data['key']);
 
                 SynologySheetRow::query()->updateOrCreate(
@@ -140,6 +152,51 @@ class RequestSheetSync
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * What sync() would do with a conversation, without writing a row: per
+     * row, «ya está» (its key is in the sheet), «tomar fila» (typed by hand,
+     * same client and date), «nueva» or «nueva pestaña». Rows planned in the
+     * same run are reserved, so two requests never take the same row.
+     *
+     * @return list<array{key: string, tab: string, action: string, row: int|null, client: string}>
+     */
+    public function preview(int $conversationId): array
+    {
+        $desired = $this->rows->for(Conversation::query()->find($conversationId)) ?? [];
+        $tracked = SynologySheetRow::query()->where('conversation_id', $conversationId)->get()->keyBy('row_key');
+        $plan = [];
+
+        foreach ($desired as $data) {
+            $title = SheetMonth::find(array_keys($this->tabs()), SheetMonth::title($data['date']));
+            $base = ['key' => $data['key'], 'client' => $data['cliente']];
+
+            if ($title === null) {
+                $plan[] = [...$base, 'tab' => SheetMonth::title($data['date']), 'action' => 'nueva pestaña', 'row' => null];
+
+                continue;
+            }
+
+            $known = $tracked->get($data['key']);
+            $row = $this->locate($title, $data['key'], $known?->sheet_title === $title ? $known->row_number : null);
+
+            if ($row !== null) {
+                $plan[] = [...$base, 'tab' => $title, 'action' => 'ya está', 'row' => $row];
+
+                continue;
+            }
+
+            $row = $this->adopt($title, $data);
+
+            if ($row !== null) {
+                $this->keys[$title][$row] = $data['key'];
+            }
+
+            $plan[] = [...$base, 'tab' => $title, 'action' => $row === null ? 'nueva' : 'tomar fila', 'row' => $row];
+        }
+
+        return $plan;
     }
 
     /**
@@ -262,6 +319,98 @@ class RequestSheetSync
         $found = array_search($key, $keys, true);
 
         return $found === false ? null : (int) $found;
+    }
+
+    /**
+     * A row the team typed by hand for this request: no key, the same
+     * client (case, accents and spaces aside) and the same date. Null when
+     * there is none, or the tab has no date or client column.
+     *
+     * @param  array{cliente: string, date: \DateTimeInterface}  $data
+     */
+    private function adopt(string $title, array $data): ?int
+    {
+        $client = self::person($data['cliente']);
+
+        if ($client === '') {
+            return null;
+        }
+
+        $day = SheetRow::serial($data['date']);
+        $keys = $this->keysOf($title);
+
+        foreach ($this->manualRowsOf($title) as $row => [$date, $name]) {
+            if (! isset($keys[$row]) && $name === $client && $date === $day) {
+                return $row;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * FECHA and NOMBRE DEL CLIENTE of the rows of a tab that have a client.
+     *
+     * @return array<int, array{0: int|null, 1: string}>
+     */
+    private function manualRowsOf(string $title): array
+    {
+        if (array_key_exists($title, $this->manual)) {
+            return $this->manual[$title];
+        }
+
+        $columns = $this->columnsOf($title);
+        $rows = max(1, $this->tabs()[$title]['rowCount'] ?? 1);
+
+        if (! isset($columns['FECHA'], $columns['NOMBREDELCLIENTE'])) {
+            return $this->manual[$title] = [];
+        }
+
+        $read = function (int $index) use ($title, $rows): array {
+            $column = SheetRow::columnLetter($index);
+            $cells = [];
+
+            foreach ($this->client->values($this->range($title, "{$column}2:{$column}{$rows}")) as $offset => $row) {
+                $cells[$offset + 2] = is_array($row) ? ($row[0] ?? null) : null;
+            }
+
+            return $cells;
+        };
+
+        $dates = $read($columns['FECHA']);
+        $manual = [];
+
+        foreach ($read($columns['NOMBREDELCLIENTE']) as $row => $name) {
+            $name = self::person((string) $name);
+
+            if ($name !== '') {
+                $manual[$row] = [self::daySerial($dates[$row] ?? null), $name];
+            }
+        }
+
+        return $this->manual[$title] = $manual;
+    }
+
+    /** «  Ana  Leticia Pérez » → «ANA LETICIA PEREZ». */
+    public static function person(string $name): string
+    {
+        return trim((string) preg_replace('/[^A-Z0-9]+/', ' ', Str::upper(Str::ascii($name))));
+    }
+
+    /** A FECHA cell as a date serial: a number (the serial itself) or «30/11/2026», «30/11-2026». */
+    public static function daySerial(mixed $cell): ?int
+    {
+        if (is_int($cell) || is_float($cell) || (is_string($cell) && is_numeric(trim($cell)))) {
+            $serial = (int) floor((float) $cell);
+
+            return $serial > 0 ? $serial : null;
+        }
+
+        if (is_string($cell) && preg_match('/^\s*(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/', $cell, $match) === 1 && checkdate((int) $match[2], (int) $match[1], (int) $match[3])) {
+            return SheetRow::serial(new \DateTimeImmutable(sprintf('%04d-%02d-%02d', $match[3], $match[2], $match[1])));
+        }
+
+        return null;
     }
 
     /**

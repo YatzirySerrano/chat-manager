@@ -16,7 +16,9 @@ enum QuickReplyVariable: string
     case AgentName = 'agente.nombre';
     case DepartmentName = 'departamento.nombre';
     case CompanyName = 'empresa.nombre';
+    case Today = 'fecha.hoy';
     case RequestClient = 'solicitud.cliente';
+    case RequestGroup = 'solicitud.grupo';
     case RequestBranch = 'solicitud.sucursal';
     case RequestProduct = 'solicitud.producto';
     case RequestCycle = 'solicitud.ciclo';
@@ -48,7 +50,9 @@ enum QuickReplyVariable: string
             self::AgentName => 'Nombre del agente',
             self::DepartmentName => 'Nombre del departamento',
             self::CompanyName => 'Nombre de la empresa',
+            self::Today => 'Fecha de hoy',
             self::RequestClient => 'Cliente',
+            self::RequestGroup => 'Grupo',
             self::RequestBranch => 'Sucursal',
             self::RequestProduct => 'Producto',
             self::RequestCycle => 'Ciclo',
@@ -74,7 +78,9 @@ enum QuickReplyVariable: string
             self::AgentName => 'Carlos Ruiz',
             self::DepartmentName => 'Ventas',
             self::CompanyName => 'Mi Empresa',
+            self::Today => '11/12/2026',
             self::RequestClient => 'Beatriz Guerrero Olvera',
+            self::RequestGroup => 'Emprendedoras',
             self::RequestBranch => 'Tula',
             self::RequestProduct => 'S12',
             self::RequestCycle => '01',

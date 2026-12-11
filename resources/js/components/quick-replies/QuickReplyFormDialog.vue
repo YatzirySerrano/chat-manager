@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useForm } from "@inertiajs/vue3";
+import { useForm } from '@inertiajs/vue3';
 import {
     Braces,
     Building2,
@@ -7,39 +7,39 @@ import {
     Globe,
     Lock,
     Users,
-} from "@lucide/vue";
-import { computed, nextTick, ref, watch } from "vue";
-import DepartmentTag from "@/components/DepartmentTag.vue";
-import FieldHelp from "@/components/FieldHelp.vue";
-import FormDialog from "@/components/FormDialog.vue";
-import FormField from "@/components/FormField.vue";
-import InputError from "@/components/InputError.vue";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { useFormValidation } from "@/composables/useFormValidation";
+} from '@lucide/vue';
+import { computed, nextTick, ref, watch } from 'vue';
+import DepartmentTag from '@/components/DepartmentTag.vue';
+import FieldHelp from '@/components/FieldHelp.vue';
+import FormDialog from '@/components/FormDialog.vue';
+import FormField from '@/components/FormField.vue';
+import InputError from '@/components/InputError.vue';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { useFormValidation } from '@/composables/useFormValidation';
 import {
     maxLength,
     normalizers,
     pattern,
     required,
     when,
-} from "@/lib/validation";
-import { REQUEST_TYPE_OPTIONS } from "@/components/conversations/requestFields";
-import { store, update } from "@/routes/quick-replies";
+} from '@/lib/validation';
+import { REQUEST_TYPE_OPTIONS } from '@/components/conversations/requestFields';
+import { store, update } from '@/routes/quick-replies';
 import type {
     DepartmentOption,
     QuickReplySummary,
     QuickReplyVariableOption,
-} from "@/types";
-import QuickReplyPreview from "./QuickReplyPreview.vue";
+} from '@/types';
+import QuickReplyPreview from './QuickReplyPreview.vue';
 import {
     containsHtmlTag,
     inspectBraces,
     renderTemplate,
-} from "./whatsappFormat";
+} from './whatsappFormat';
 
 const props = defineProps<{
     quickReply: QuickReplySummary | null;
@@ -52,10 +52,10 @@ const props = defineProps<{
     canCreateCorporate: boolean;
     /** May create own personal replies. */
     canCreatePersonal: boolean;
-    defaultType: "corporate" | "personal";
+    defaultType: 'corporate' | 'personal';
 }>();
 
-const open = defineModel<boolean>("open", { required: true });
+const open = defineModel<boolean>('open', { required: true });
 
 const isEditing = computed(() => props.quickReply !== null);
 
@@ -65,41 +65,41 @@ const choosesType = computed(
         !isEditing.value && props.canCreateCorporate && props.canCreatePersonal,
 );
 
-const isPersonal = computed(() => form.type === "personal");
+const isPersonal = computed(() => form.type === 'personal');
 
 /** Editing another user's personal reply (supervision). */
 const supervisedOwner = computed(() =>
     props.quickReply?.is_personal && !props.quickReply.is_own
-        ? (props.quickReply.owner?.name ?? "otro usuario")
+        ? (props.quickReply.owner?.name ?? 'otro usuario')
         : null,
 );
 
 const form = useForm<{
-    type: "corporate" | "personal";
+    type: 'corporate' | 'personal';
     title: string;
     shortcut: string;
     body: string;
     is_global: boolean;
     department_ids: number[];
     /* «Usar al completar solicitud»: optional, '' for an ordinary reply. */
-    completion_outcome: "" | "approved" | "rejected" | "cancelled";
+    completion_outcome: '' | 'approved' | 'rejected' | 'cancelled';
     completion_types: string[];
 }>({
-    type: "corporate",
-    title: "",
-    shortcut: "",
-    body: "",
+    type: 'corporate',
+    title: '',
+    shortcut: '',
+    body: '',
     is_global: false,
     department_ids: [],
-    completion_outcome: "",
+    completion_outcome: '',
     completion_types: [],
 });
 
 const COMPLETION_OUTCOMES = [
-    { value: "", label: "No, solo para insertar con «/»" },
-    { value: "approved", label: "Crédito aprobado" },
-    { value: "rejected", label: "Rechazada" },
-    { value: "cancelled", label: "Cancelada" },
+    { value: '', label: 'No, solo para insertar con «/»' },
+    { value: 'approved', label: 'Crédito aprobado' },
+    { value: 'rejected', label: 'Rechazada' },
+    { value: 'cancelled', label: 'Cancelada' },
 ] as const;
 const completionTypes = REQUEST_TYPE_OPTIONS;
 
@@ -113,24 +113,24 @@ watch(open, (isOpen) => {
 
     const type = props.quickReply
         ? props.quickReply.is_personal
-            ? "personal"
-            : "corporate"
+            ? 'personal'
+            : 'corporate'
         : !props.canCreateCorporate
-          ? "personal"
+          ? 'personal'
           : !props.canCreatePersonal
-            ? "corporate"
+            ? 'corporate'
             : props.defaultType;
 
     validation.load({
         type,
-        title: props.quickReply?.title ?? "",
-        shortcut: props.quickReply?.shortcut ?? "",
-        body: props.quickReply?.body ?? "",
+        title: props.quickReply?.title ?? '',
+        shortcut: props.quickReply?.shortcut ?? '',
+        body: props.quickReply?.body ?? '',
         is_global: props.quickReply?.is_global ?? props.canManageGlobal,
         department_ids:
             props.quickReply?.departments.map((department) => department.id) ??
             ownDepartments,
-        completion_outcome: props.quickReply?.completion_outcome ?? "",
+        completion_outcome: props.quickReply?.completion_outcome ?? '',
         completion_types: props.quickReply?.completion_types ?? [],
     });
 });
@@ -159,8 +159,8 @@ function toggleDepartment(id: number, checked: boolean): void {
 function normalizeShortcut(value: string | number): void {
     form.shortcut = String(value)
         .toLowerCase()
-        .replace(/^\/+/, "")
-        .replace(/\s+/g, "-");
+        .replace(/^\/+/, '')
+        .replace(/\s+/g, '-');
 }
 
 const bodyField = ref<InstanceType<typeof Textarea> | null>(null);
@@ -179,10 +179,10 @@ async function insertVariable(token: string): Promise<void> {
 
 /* Buttons: the general variables, then the request data ones. */
 const generalVariables = computed(() =>
-    props.variables.filter((variable) => variable.group !== "solicitud"),
+    props.variables.filter((variable) => variable.group !== 'solicitud'),
 );
 const requestVariables = computed(() =>
-    props.variables.filter((variable) => variable.group === "solicitud"),
+    props.variables.filter((variable) => variable.group === 'solicitud'),
 );
 
 const allowedVariables = computed(() =>
@@ -195,7 +195,7 @@ const preview = computed(() =>
     renderTemplate(
         form.body,
         simulateMissingContactName.value
-            ? { ...props.sampleValues, "contacto.nombre": "" }
+            ? { ...props.sampleValues, 'contacto.nombre': '' }
             : props.sampleValues,
         allowedVariables.value,
     ),
@@ -206,7 +206,7 @@ const preview = computed(() =>
  */
 const bodyWarning = computed(() => {
     if (containsHtmlTag(form.body)) {
-        return "El mensaje no puede contener etiquetas HTML. Usa *negritas*, _cursivas_ o ~tachado~.";
+        return 'El mensaje no puede contener etiquetas HTML. Usa *negritas*, _cursivas_ o ~tachado~.';
     }
 
     const { unknown, strayBraces } = inspectBraces(
@@ -215,11 +215,11 @@ const bodyWarning = computed(() => {
     );
 
     if (unknown.length > 0) {
-        return `Variable no reconocida: ${unknown.join(", ")}. Usa los botones para insertar variables válidas.`;
+        return `Variable no reconocida: ${unknown.join(', ')}. Usa los botones para insertar variables válidas.`;
     }
 
     if (strayBraces) {
-        return "Las llaves { } solo se usan para escribir variables completas.";
+        return 'Las llaves { } solo se usan para escribir variables completas.';
     }
 
     return undefined;
@@ -227,24 +227,24 @@ const bodyWarning = computed(() => {
 
 const validation = useFormValidation(form, {
     rules: () => ({
-        title: [required("Escribe el título."), maxLength(120)],
+        title: [required('Escribe el título.'), maxLength(120)],
         shortcut: [
-            required("Escribe el atajo."),
+            required('Escribe el atajo.'),
             maxLength(32),
             pattern(
                 /^[a-z0-9][a-z0-9_-]*$/,
-                "Usa minúsculas sin acentos, números, guion o guion bajo, empezando con letra o número.",
+                'Usa minúsculas sin acentos, números, guion o guion bajo, empezando con letra o número.',
             ),
         ],
         body: [
-            required("Escribe el mensaje."),
+            required('Escribe el mensaje.'),
             maxLength(props.bodyMaxLength),
             () => bodyWarning.value,
         ],
         department_ids: [
             when(
-                (data) => data.type === "corporate" && !data.is_global,
-                [required("Elige al menos un departamento.")],
+                (data) => data.type === 'corporate' && !data.is_global,
+                [required('Elige al menos un departamento.')],
             ),
         ],
     }),
@@ -268,7 +268,7 @@ function submit(): void {
                 : [],
         };
 
-        return type === "personal"
+        return type === 'personal'
             ? {
                   type,
                   title: data.title,
@@ -379,7 +379,7 @@ function submit(): void {
                     {{
                         supervisedOwner
                             ? `Respuesta personal de ${supervisedOwner}: no se comparte con nadie más.`
-                            : "Respuesta personal: no se comparte con ningún departamento ni con otros usuarios."
+                            : 'Respuesta personal: no se comparte con ningún departamento ni con otros usuarios.'
                     }}
                 </p>
 

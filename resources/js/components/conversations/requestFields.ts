@@ -1,9 +1,9 @@
-import { toast } from "vue-sonner";
-import { formatMoney, normalizeAmount } from "@/lib/outcomes";
+import { toast } from 'vue-sonner';
+import { formatMoney, normalizeAmount } from '@/lib/outcomes';
 import type {
     ConversationOutcomeValue,
     ConversationRequestField,
-} from "@/types";
+} from '@/types';
 
 /**
  * «Datos de la solicitud»: the request data kept on the conversation. The
@@ -15,21 +15,21 @@ import type {
 
 /** Known labels offered by «Marcar como…» (RequestFieldCatalog). */
 export const REQUEST_FIELD_LABELS = [
-    "Cliente",
-    "Grupo",
-    "Sucursal",
-    "Monto anterior",
-    "Monto solicitado",
-    "Ciclo",
-    "Producto",
-    "Giro de negocio",
-    "Teléfono",
-    "Día de pago",
-    "Tipo",
-    "Monto autorizado",
-    "Desembolso",
-    "Cantidad a pagar",
-    "Plazo",
+    'Cliente',
+    'Grupo',
+    'Sucursal',
+    'Monto anterior',
+    'Monto solicitado',
+    'Ciclo',
+    'Producto',
+    'Giro de negocio',
+    'Teléfono',
+    'Día de pago',
+    'Tipo',
+    'Monto autorizado',
+    'Desembolso',
+    'Cantidad a pagar',
+    'Plazo',
 ] as const;
 
 /**
@@ -38,9 +38,9 @@ export const REQUEST_FIELD_LABELS = [
  * (RequestResolutionCapture). Quick replies fill their lines from them.
  */
 export const RESOLUTION_FIELDS = [
-    { key: "monto_autorizado", label: "Monto autorizado" },
-    { key: "desembolso", label: "Desembolso" },
-    { key: "cantidad_a_pagar", label: "Cantidad a pagar" },
+    { key: 'monto_autorizado', label: 'Monto autorizado' },
+    { key: 'desembolso', label: 'Desembolso' },
+    { key: 'cantidad_a_pagar', label: 'Cantidad a pagar' },
 ] as const;
 
 export const RESOLUTION_KEYS: ReadonlySet<string> = new Set(
@@ -61,25 +61,25 @@ export type RequestFieldRow = {
 };
 
 export async function copyRequestField(
-    field: Pick<ConversationRequestField, "label" | "value">,
+    field: Pick<ConversationRequestField, 'label' | 'value'>,
 ): Promise<void> {
     try {
         await navigator.clipboard.writeText(field.value);
         toast.success(`${field.label} copiado`);
     } catch {
         toast.error(
-            "No se pudo copiar. Selecciona el texto y cópialo con Ctrl+C.",
+            'No se pudo copiar. Selecciona el texto y cópialo con Ctrl+C.',
         );
     }
 }
 
 /** Request fields that hold an amount of money (QuickReplyRenderer). */
 export const MONEY_FIELD_KEYS: ReadonlySet<string> = new Set([
-    "monto_solicitado",
-    "monto_anterior",
-    "monto_autorizado",
-    "desembolso",
-    "cantidad_a_pagar",
+    'monto_solicitado',
+    'monto_anterior',
+    'monto_autorizado',
+    'desembolso',
+    'cantidad_a_pagar',
 ]);
 
 /**
@@ -87,7 +87,7 @@ export const MONEY_FIELD_KEYS: ReadonlySet<string> = new Set([
  * («3000» → «$3,000»); the stored value is not changed.
  */
 export function displayRequestFieldValue(
-    field: Pick<ConversationRequestField, "key" | "value">,
+    field: Pick<ConversationRequestField, 'key' | 'value'>,
 ): string {
     if (!MONEY_FIELD_KEYS.has(field.key)) {
         return field.value;
@@ -100,12 +100,12 @@ export function displayRequestFieldValue(
 
 /** «Tipo» of a credit request, offered by the completion form. */
 export const REQUEST_TYPE_OPTIONS = [
-    "Nuevo",
-    "Renovación",
-    "Reactivación",
-    "Refinanciamiento",
-    "Adicional",
-    "Reestructura",
+    'Nuevo',
+    'Renovación',
+    'Reactivación',
+    'Refinanciamiento',
+    'Adicional',
+    'Reestructura',
 ] as const;
 
 /**
@@ -113,7 +113,7 @@ export const REQUEST_TYPE_OPTIONS = [
  * stay, so a letter never gets into it («3,0a0» → «3,00»).
  */
 export function amountTyped(input: string): string {
-    return input.replace(/[^\d.,]/g, "");
+    return input.replace(/[^\d.,]/g, '');
 }
 
 /**
@@ -138,8 +138,8 @@ export function amountFromInput(event: Event): string {
 export function isRestructureType(type: string): boolean {
     return /^re?e?structura/.test(
         type
-            .normalize("NFD")
-            .replace(/\p{Diacritic}/gu, "")
+            .normalize('NFD')
+            .replace(/\p{Diacritic}/gu, '')
             .toLowerCase()
             .trim(),
     );
@@ -150,7 +150,7 @@ export function requestFieldValue(
     fields: ConversationRequestField[] | undefined,
     key: string,
 ): string {
-    return fields?.find((field) => field.key === key)?.value.trim() ?? "";
+    return fields?.find((field) => field.key === key)?.value.trim() ?? '';
 }
 
 /**
@@ -165,7 +165,7 @@ export function amountInputValue(input: string): string {
         return input.trim();
     }
 
-    return Number(amount).toLocaleString("es-MX", {
+    return Number(amount).toLocaleString('es-MX', {
         maximumFractionDigits: 2,
     });
 }
@@ -189,7 +189,7 @@ export type CompletedRequestFields = {
 };
 
 /** «STATUS DE VIDEO DESEMBOLSO» of the requests sheet. */
-export const VIDEO_OPTIONS = ["SI", "NO", "RETRO", "NA"] as const;
+export const VIDEO_OPTIONS = ['SI', 'NO', 'RETRO', 'NA'] as const;
 
 /** What «Solicitud completada» sends besides `completed` and `farewell`. */
 export type CompleteRequestPayload = {

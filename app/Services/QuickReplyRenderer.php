@@ -98,6 +98,8 @@ class QuickReplyRenderer
             QuickReplyVariable::AgentName->value => $agent?->name,
             QuickReplyVariable::DepartmentName->value => $department?->name,
             QuickReplyVariable::CompanyName->value => (string) $this->settings->get('general.platform_name', ''),
+            // «11/12/2026», the day in Mexico City (the team's day, not the server's).
+            QuickReplyVariable::Today->value => now((string) config('synology_sheets.timezone', 'America/Mexico_City'))->format('d/m/Y'),
         ];
 
         $values = $conversation === null ? [] : RequestFieldCatalog::values($conversation->request_fields);

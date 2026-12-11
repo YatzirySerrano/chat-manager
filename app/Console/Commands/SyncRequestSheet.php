@@ -31,7 +31,8 @@ class SyncRequestSheet extends Command
         {--status : Only print the figures}
         {--check : Log in and list the tabs of the document}
         {--conversation= : Write this conversation now}
-        {--since= : Queue every request completed since this day (Y-m-d)}';
+        {--since= : Queue every request completed since this day (Y-m-d)}
+        {--preview : With --since, only show what would be written (nothing is written)}';
 
     protected $description = 'Write the completed requests to the Synology sheet «ATENCION A SOLICITUDES»';
 
@@ -83,6 +84,10 @@ class SyncRequestSheet extends Command
 
         if (is_string($since = $this->option('since')) && $since !== '') {
             $from = CarbonImmutable::parse($since, (string) config('synology_sheets.timezone'))->startOfDay()->utc();
+
+            if ($this->option('preview')) {
+                return $this->preview($sheet, $from);
+            }
             $count = 0;
 
             Conversation::query()->whereNotNull('completed_at')->where('completed_at', '>=', $from)
@@ -114,6 +119,45 @@ class SyncRequestSheet extends Command
         if ($due->isNotEmpty()) {
             $this->info("Solicitudes que vuelven a intentarse en la hoja: {$due->count()}.");
         }
+
+        return self::SUCCESS;
+    }
+
+    /**
+     * Per completed request since $from: already in the sheet, a row typed
+     * by hand that would be taken (same client and date) or a new row.
+     */
+    private function preview(RequestSheetSync $sheet, CarbonImmutable $from): int
+    {
+        $totals = ['ya está' => 0, 'tomar fila' => 0, 'nueva' => 0, 'nueva pestaña' => 0];
+        $listed = [];
+
+        try {
+            Conversation::query()->whereNotNull('completed_at')->where('completed_at', '>=', $from)
+                ->select('id')->orderBy('id')
+                ->chunkById(200, function ($conversations) use ($sheet, &$totals, &$listed): void {
+                    foreach ($conversations as $conversation) {
+                        foreach ($sheet->preview($conversation->id) as $row) {
+                            $totals[$row['action']]++;
+
+                            if ($row['action'] !== 'ya está') {
+                                $listed[] = [$conversation->id, $row['client'], $row['tab'], $row['action'], $row['row'] ?? ''];
+                            }
+                        }
+                    }
+                });
+        } catch (Throwable $exception) {
+            $this->error($exception->getMessage());
+
+            return self::FAILURE;
+        }
+
+        if ($listed !== []) {
+            $this->table(['Conversación', 'Cliente', 'Pestaña', 'Qué haría', 'Fila'], $listed);
+        }
+
+        $this->table(['Qué haría', 'Filas'], array_map(fn (string $action, int $count): array => [$action, $count], array_keys($totals), $totals));
+        $this->line('Nada se escribió. «tomar fila»: ya la capturaron a mano (mismo cliente y fecha); se completa sin duplicarla.');
 
         return self::SUCCESS;
     }

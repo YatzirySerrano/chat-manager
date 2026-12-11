@@ -122,3 +122,14 @@ test('status and columns read as the team writes them', function () {
         ->and(SheetRow::columnLetter(26))->toBe('AA')
         ->and(SheetRow::columnLetter(51))->toBe('AZ');
 });
+
+test('a row typed by hand is recognized by client and date', function () {
+    expect(RequestSheetSync::person('  Ana  Leticia Pérez '))->toBe('ANA LETICIA PEREZ')
+        ->and(RequestSheetSync::person('MARIA DE LOS ANGELES BONILLA LOERA'))->toBe('MARIA DE LOS ANGELES BONILLA LOERA')
+        ->and(RequestSheetSync::daySerial('30/11/2026'))->toBe(SheetRow::serial(new DateTimeImmutable('2026-11-30')))
+        ->and(RequestSheetSync::daySerial('30/11-2026'))->toBe(SheetRow::serial(new DateTimeImmutable('2026-11-30')))
+        ->and(RequestSheetSync::daySerial(46356))->toBe(46356)
+        ->and(RequestSheetSync::daySerial('46356'))->toBe(46356)
+        ->and(RequestSheetSync::daySerial(''))->toBeNull()
+        ->and(RequestSheetSync::daySerial('31/02/2026'))->toBeNull();
+});

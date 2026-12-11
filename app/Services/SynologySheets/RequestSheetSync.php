@@ -131,7 +131,7 @@ class RequestSheetSync
                     $this->clear($known->sheet_title, $data['key'], $known->row_number);
                 }
 
-                $row = $this->locate($title, $data['key'], $known?->sheet_title === $title ? $known->row_number : null);
+                $row = $this->locate($title, $data['key'], $known?->sheet_title === $title ? $known->row_number : null, (string) $data['cliente'], SheetRow::serial($data['date']));
 
                 // Written at the end of the tab, away from its day: emptied there and placed in its block.
                 if ($row !== null && $layout->misplaced($row)) {
@@ -165,7 +165,7 @@ class RequestSheetSync
                     $adopted => array_filter([...$values, ...$notes], fn (int|float|string $value): bool => $value !== ''),
                     default => [...$values, ...$notesChanged],
                 });
-                $this->verify($title, $row, $data['key']);
+                $this->verify($title, $row, (string) $data['cliente']);
                 unset($this->layouts[$title]);
 
                 if (array_key_exists($title, $this->manual)) {
@@ -223,7 +223,7 @@ class RequestSheetSync
             $layout = $this->layout($title);
             $data['analista'] = $layout->analyst((string) $data['analista']);
             $data['sucursal'] = $layout->branch((string) $data['sucursal']);
-            $row = $this->locate($title, $data['key'], $known?->sheet_title === $title ? $known->row_number : null);
+            $row = $this->locate($title, $data['key'], $known?->sheet_title === $title ? $known->row_number : null, (string) $data['cliente'], SheetRow::serial($data['date']));
 
             if ($row !== null) {
                 $plan[] = [...$base, 'tab' => $title, 'action' => $layout->misplaced($row) ? 'reubicar en su bloque ('.$data['analista'].')' : 'ya está', 'row' => $row];
@@ -262,6 +262,52 @@ class RequestSheetSync
         }
 
         return $plan;
+    }
+
+    /**
+     * Empties the «ID CHATMANAGER» column the app added to each tab
+     * (header and keys); the rows stay where they are.
+     *
+     * @return array<string, int> tab => cells emptied
+     */
+    public function removeKeyColumn(): array
+    {
+        $lock = Cache::lock('synology-sheets:'.$this->client->spreadsheetId(), self::LOCK_SECONDS);
+        $lock->block(120);
+
+        try {
+            $this->tabs = null;
+            $removed = [];
+
+            foreach ($this->tabs() as $title => $tab) {
+                $headers = $this->client->values($this->range($title, 'A1:'.self::HEADER_WIDTH.'1'))[0] ?? [];
+                $index = null;
+
+                foreach ($headers as $i => $header) {
+                    if (is_scalar($header) && SheetRow::headerKey((string) $header) === SheetRow::headerKey(SheetRow::KEY_HEADER)) {
+                        $index = $i;
+                    }
+                }
+
+                if ($index === null) {
+                    continue;
+                }
+
+                $column = SheetRow::columnLetter($index);
+                $rows = max(1, $tab['rowCount']);
+
+                for ($from = 1; $from <= $rows; $from += 2000) {
+                    $to = min($rows, $from + 1999);
+                    $this->client->write($this->range($title, "{$column}{$from}:{$column}{$to}"), array_fill(0, $to - $from + 1, ['']));
+                }
+
+                $removed[$title] = $rows;
+            }
+
+            return $removed;
+        } finally {
+            $lock->release();
+        }
     }
 
     /**
@@ -355,36 +401,41 @@ class RequestSheetSync
             }
         }
 
-        $keyHeader = SheetRow::headerKey(SheetRow::KEY_HEADER);
-
-        if (! isset($columns[$keyHeader])) {
-            $columns[$keyHeader] = $last + 1;
-            $this->client->write($this->range($title, SheetRow::columnLetter($last + 1).'1'), [[SheetRow::KEY_HEADER]]);
-        }
-
         return $this->columns[$title] = $columns;
-    }
-
-    private function keyColumn(string $title): string
-    {
-        return SheetRow::columnLetter($this->columnsOf($title)[SheetRow::headerKey(SheetRow::KEY_HEADER)]);
     }
 
     /**
      * The row holding that key: where it was last written if the key is
      * still there, else wherever it is now (sorted or filtered), or null.
      */
-    private function locate(string $title, string $key, ?int $hint): ?int
+    private function locate(string $title, string $key, ?int $hint, ?string $client = null, ?int $day = null): ?int
     {
         $keys = $this->keysOf($title);
+        $person = $client === null ? null : self::person($client);
+        $manual = $person === null ? [] : $this->manualRowsOf($title);
 
-        if ($hint !== null && ($keys[$hint] ?? null) === $key) {
+        // Where it was last written, while that row still holds its client.
+        if ($hint !== null && ($keys[$hint] ?? null) === $key
+            && ($person === null || (isset($manual[$hint]) && self::sameName($manual[$hint][1], $person)))) {
             return $hint;
         }
 
-        $found = array_search($key, $keys, true);
+        // The team moved it (inserted or sorted rows): its client that day, in a row no other request holds.
+        foreach ($manual as $row => [$date, $name]) {
+            if ($row > 1 && $date === $day && self::sameName($name, (string) $person) && in_array($keys[$row] ?? $key, [$key], true)) {
+                $old = array_search($key, $keys, true);
 
-        return $found === false ? null : (int) $found;
+                if ($old !== false) {
+                    unset($this->keys[$title][$old]);
+                }
+
+                $this->keys[$title][$row] = $key;
+
+                return $row;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -527,23 +578,9 @@ class RequestSheetSync
      */
     private function keysOf(string $title): array
     {
-        if (! array_key_exists($title, $this->keys)) {
-            $rows = max(1, $this->tabs()[$title]['rowCount'] ?? 1);
-            $column = $this->keyColumn($title);
-            $keys = [];
-
-            foreach ($this->client->values($this->range($title, "{$column}2:{$column}{$rows}")) as $index => $cells) {
-                $value = is_array($cells) ? ($cells[0] ?? null) : null;
-
-                if (is_string($value) && trim($value) !== '') {
-                    $keys[$index + 2] = trim($value);
-                }
-            }
-
-            $this->keys[$title] = $keys;
-        }
-
-        return $this->keys[$title];
+        // Kept in ChatManager, not in the sheet (the team did not want an extra column).
+        return $this->keys[$title] ??= SynologySheetRow::query()->where('sheet_title', $title)->pluck('row_key', 'row_number')
+            ->mapWithKeys(fn (string $key, int|string $row): array => [(int) $row => $key])->all();
     }
 
     /**
@@ -557,7 +594,8 @@ class RequestSheetSync
         }
 
         $columns = $this->columnsOf($title);
-        $wanted = ['day' => 'FECHA', 'branch' => 'SUCURSAL', 'client' => 'NOMBREDELCLIENTE', 'analyst' => 'ANALISTA', 'key' => SheetRow::headerKey(SheetRow::KEY_HEADER)];
+        $wanted = ['day' => 'FECHA', 'branch' => 'SUCURSAL', 'client' => 'NOMBREDELCLIENTE', 'analyst' => 'ANALISTA'];
+        $keys = $this->keysOf($title);
         $indexes = array_filter(array_map(fn (string $header): ?int => $columns[$header] ?? null, $wanted), fn (?int $index): bool => $index !== null);
         $rows = max(2, $this->tabs()[$title]['rowCount'] ?? 2);
         $grid = [];
@@ -571,7 +609,7 @@ class RequestSheetSync
                 'branch' => $text('branch'),
                 'client' => self::person($text('client')),
                 'analyst' => isset($indexes['analyst']) && is_scalar($cells[$indexes['analyst']] ?? null) && trim((string) $cells[$indexes['analyst']]) !== '' ? (string) $cells[$indexes['analyst']] : '',
-                'key' => $text('key'),
+                'key' => $keys[$offset + 2] ?? '',
             ];
         }
 
@@ -670,8 +708,6 @@ class RequestSheetSync
     {
         $columns = $this->columnsOf($title);
         $keyHeader = SheetRow::headerKey(SheetRow::KEY_HEADER);
-
-        $this->client->write($this->range($title, $this->keyColumn($title).$row), [[$key]]);
         $this->keys[$title][$row] = $key;
 
         // Written now: the next request of this run sees its client and day.
@@ -704,11 +740,12 @@ class RequestSheetSync
         }
     }
 
-    private function verify(string $title, int $row, string $key): void
+    private function verify(string $title, int $row, string $client): void
     {
-        $cells = $this->client->values($this->range($title, $this->keyColumn($title).$row))[0] ?? [];
+        $column = SheetRow::columnLetter($this->columnsOf($title)['NOMBREDELCLIENTE']);
+        $cells = $this->client->values($this->range($title, $column.$row))[0] ?? [];
 
-        if (trim((string) ($cells[0] ?? '')) !== $key) {
+        if (! self::sameName(self::person((string) ($cells[0] ?? '')), self::person($client))) {
             throw new SheetsUnavailable("La fila {$row} de «{$title}» no quedó escrita; se reintenta.");
         }
     }
@@ -769,7 +806,6 @@ class RequestSheetSync
 
             // The key column goes right after the team's headers.
             $headers = array_values(array_filter($headers, fn (string $header): bool => SheetRow::headerKey($header) !== SheetRow::headerKey(SheetRow::KEY_HEADER)));
-            $headers[] = SheetRow::KEY_HEADER;
 
             $styles = $this->client->styles($this->range($title, 'A1:'.SheetRow::columnLetter(count($headers) - 1).'2'));
 

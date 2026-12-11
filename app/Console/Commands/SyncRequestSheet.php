@@ -32,7 +32,8 @@ class SyncRequestSheet extends Command
         {--check : Log in and list the tabs of the document}
         {--conversation= : Write this conversation now}
         {--since= : Queue every request completed since this day (Y-m-d)}
-        {--preview : With --since, only show what would be written (nothing is written)}';
+        {--preview : With --since, only show what would be written (nothing is written)}
+        {--quitar-id : Empty the «ID CHATMANAGER» column the app added to each tab}';
 
     protected $description = 'Write the completed requests to the Synology sheet «ATENCION A SOLICITUDES»';
 
@@ -44,6 +45,20 @@ class SyncRequestSheet extends Command
 
         if (! $queue->enabled()) {
             $this->warn('La hoja de Synology está apagada (SYNOLOGY_SHEETS_ENABLED=false).');
+
+            return self::SUCCESS;
+        }
+
+        if ($this->option('quitar-id')) {
+            try {
+                foreach ($sheet->removeKeyColumn() as $title => $rows) {
+                    $this->line("«{$title}»: columna ID CHATMANAGER vaciada ({$rows} filas).");
+                }
+            } catch (Throwable $exception) {
+                $this->error($exception->getMessage());
+
+                return self::FAILURE;
+            }
 
             return self::SUCCESS;
         }

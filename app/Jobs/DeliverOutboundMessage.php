@@ -573,7 +573,10 @@ class DeliverOutboundMessage implements ShouldQueue
         // before closing it; it leaves after the close, so only seeing the
         // conversation is asked.
         if (($message->metadata[CompletionMessage::MESSAGE_FLAG] ?? false) === true) {
-            return $sender !== null && Gate::forUser($sender)->allows('view', $conversation);
+            // Closed by then: whoever closed it, or who can still consult it, may send it.
+            return $sender !== null && ($conversation->closed_by_user_id === $sender->id
+                || Gate::forUser($sender)->allows('view', $conversation)
+                || Gate::forUser($sender)->allows('consult', $conversation));
         }
 
         // A template is an administrative send: its sender must still hold templates.send.

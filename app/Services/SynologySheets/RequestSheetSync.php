@@ -328,6 +328,47 @@ class RequestSheetSync
     }
 
     /**
+     * Where each request of a conversation is and where it would go: for
+     * checking the placement without writing.
+     *
+     * @return list<array<string, string|int|null>>
+     */
+    public function explain(int $conversationId): array
+    {
+        $tracked = SynologySheetRow::query()->where('conversation_id', $conversationId)->get()->keyBy('row_key');
+        $lines = [];
+
+        foreach ($this->rows->for(Conversation::query()->find($conversationId)) ?? [] as $data) {
+            $title = SheetMonth::find(array_keys($this->tabs()), SheetMonth::title($data['date']));
+
+            if ($title === null) {
+                continue;
+            }
+
+            $layout = $this->layout($title);
+            $analyst = $layout->analyst((string) $data['analista']);
+            $branch = $layout->branch((string) $data['sucursal']);
+            $day = SheetRow::serial($data['date']);
+            $known = $tracked->get($data['key']);
+
+            $lines[] = [
+                'solicitud' => $data['key'],
+                'cliente' => $data['cliente'],
+                'fecha' => $data['date']->format('d/m/Y'),
+                'analista app' => (string) $data['analista'],
+                'analista hoja' => $analyst,
+                'sucursal hoja' => $branch,
+                'fila actual' => $known?->row_number,
+                'fuera de bloque' => $known !== null && $layout->misplaced($known->row_number) ? 'sí' : 'no',
+                'fila preparada' => $layout->placeholder($day, $analyst, $branch),
+                'insertar tras' => $layout->anchor($day, $analyst, $branch),
+            ];
+        }
+
+        return $lines;
+    }
+
+    /**
      * Deletes the copies left at the end of a tab: rows away from their
      * day's block whose client is already written inside it.
      *
@@ -345,7 +386,10 @@ class RequestSheetSync
             $this->keys = [];
             $deleted = [];
 
-            foreach (array_keys($this->tabs()) as $title) {
+            // Only the tabs ChatManager writes (never AGOSTO and the rest of the team's months).
+            $written = SynologySheetRow::query()->distinct()->pluck('sheet_title')->all();
+
+            foreach (array_intersect(array_keys($this->tabs()), $written) as $title) {
                 try {
                     $strays = $this->layout($title)->strays();
                 } catch (SheetsUnavailable) {

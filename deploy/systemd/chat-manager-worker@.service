@@ -37,6 +37,7 @@ ExecStart=/bin/sh -c 'group="$${0%%-*}"; case "$$group" in \
   media) exec php artisan queue:work --queue=media --sleep=2 --tries=3 --backoff=30 --timeout=180 --max-time=3600 --memory=512 ;; \
   default) exec php artisan queue:work --queue=default --sleep=2 --tries=3 --backoff=10 --timeout=120 --max-time=3600 --memory=256 ;; \
   exports) exec php artisan queue:work --queue=exports --sleep=3 --tries=1 --timeout=660 --max-time=7200 --memory=1024 ;; \
+  sheets) exec php artisan queue:work --queue=sheets --sleep=3 --tries=1 --timeout=620 --max-time=3600 --memory=256 ;; \
   *) echo "unknown worker group $$group" >&2; exit 1 ;; esac' %i
 Restart=always
 RestartSec=3

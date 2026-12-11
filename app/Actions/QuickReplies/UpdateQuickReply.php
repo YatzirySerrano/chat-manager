@@ -49,6 +49,8 @@ class UpdateQuickReply
                 'shortcut' => $data['shortcut'],
                 'body' => $data['body'],
                 'is_global' => $data['is_global'],
+                'completion_outcome' => $data['completion_outcome'] ?? null,
+                'completion_types' => $data['completion_types'] ?? null,
             ]);
 
             $departmentsChanged = $departmentIds !== $currentDepartmentIds;
@@ -63,7 +65,7 @@ class UpdateQuickReply
 
             $changes = [];
 
-            foreach (['title', 'shortcut', 'is_global'] as $attribute) {
+            foreach (['title', 'shortcut', 'is_global', 'completion_outcome', 'completion_types'] as $attribute) {
                 if ($quickReply->isDirty($attribute)) {
                     $changes[$attribute] = ['old' => $quickReply->getOriginal($attribute), 'new' => $quickReply->getAttribute($attribute)];
                 }
@@ -106,6 +108,8 @@ class UpdateQuickReply
             'title' => $data['title'],
             'shortcut' => $data['shortcut'],
             'body' => $data['body'],
+            'completion_outcome' => $data['completion_outcome'] ?? null,
+            'completion_types' => $data['completion_types'] ?? null,
         ]);
 
         if (! $quickReply->isDirty()) {
@@ -121,7 +125,7 @@ class UpdateQuickReply
 
         $changes = [];
 
-        foreach (['title', 'shortcut'] as $attribute) {
+        foreach (['title', 'shortcut', 'completion_outcome', 'completion_types'] as $attribute) {
             if ($quickReply->isDirty($attribute)) {
                 $changes[$attribute] = ['old' => $quickReply->getOriginal($attribute), 'new' => $quickReply->getAttribute($attribute)];
             }

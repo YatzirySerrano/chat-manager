@@ -55,6 +55,10 @@ final class RequestFieldCatalog
         'plazo' => ['Plazo', ['plazo', 'plazo de pago', 'numero de pagos', 'semanas']],
         // Why a restructuring was authorized or rejected.
         'motivo' => ['Motivo', ['motivo', 'motivo de rechazo']],
+        // «STATUS DE VIDEO DESEMBOLSO» of the requests sheet: SI, NO, RETRO or NA.
+        'video_desembolso' => ['Video de desembolso', ['video de desembolso', 'video desembolso', 'status de video desembolso', 'status video desembolso', 'estatus de video desembolso', 'video del desembolso']],
+        // «OBSERVACIONES» of the requests sheet.
+        'observaciones' => ['Observaciones', ['observaciones', 'observacion', 'obs', 'comentarios', 'comentario']],
     ];
 
     /** A request written by a field manager (the default reading). */

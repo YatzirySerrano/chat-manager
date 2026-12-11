@@ -2,12 +2,14 @@
 
 namespace App\Http\Requests\QuickReplies;
 
+use App\Enums\ConversationOutcome;
 use App\Enums\DataScope;
 use App\Enums\RecordState;
 use App\Models\Department;
 use App\Models\QuickReply;
 use App\Models\User;
 use App\Rules\QuickReplyBody;
+use App\Support\RequestFields\RequestFieldCatalog;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -93,6 +95,10 @@ class QuickReplyRequest extends FormRequest
             'is_global' => [Rule::excludeIf(fn (): bool => $this->isPersonal()), 'required', 'boolean'],
             'department_ids' => [Rule::excludeIf(fn (): bool => $this->isPersonal() || $this->boolean('is_global')), 'required', 'array', 'min:1', 'max:100'],
             'department_ids.*' => ['integer', 'distinct', Rule::exists(Department::class, 'id')],
+            // «Usar al completar solicitud»: optional, an ordinary reply sends nothing of this.
+            'completion_outcome' => ['nullable', 'string', Rule::enum(ConversationOutcome::class)],
+            'completion_types' => ['nullable', 'array', 'max:20'],
+            'completion_types.*' => ['string', 'distinct', Rule::in(array_values(array_unique(RequestFieldCatalog::TYPES)))],
         ];
     }
 
@@ -178,6 +184,8 @@ class QuickReplyRequest extends FormRequest
             'is_global' => 'disponibilidad',
             'department_ids' => 'departamentos',
             'department_ids.*' => 'departamento',
+            'completion_outcome' => 'resultado al completar',
+            'completion_types' => 'tipos de crédito',
         ];
     }
 
@@ -197,6 +205,7 @@ class QuickReplyRequest extends FormRequest
                 'is_global' => false,
                 'department_ids' => [],
                 'personal' => true,
+                ...$this->completion(),
             ];
         }
 
@@ -213,6 +222,24 @@ class QuickReplyRequest extends FormRequest
             'is_global' => $isGlobal,
             'department_ids' => $isGlobal ? [] : array_values(array_unique([...$this->departmentIds(), ...$keptDeleted])),
             'personal' => false,
+            ...$this->completion(),
+        ];
+    }
+
+    /**
+     * «Usar al completar solicitud»: the result and the types (none: any
+     * type); without a result the types are dropped.
+     *
+     * @return array{completion_outcome: string|null, completion_types: list<string>|null}
+     */
+    private function completion(): array
+    {
+        $outcome = $this->validated('completion_outcome');
+        $types = array_values(array_unique(array_filter((array) $this->validated('completion_types', []), 'is_string')));
+
+        return [
+            'completion_outcome' => is_string($outcome) && $outcome !== '' ? $outcome : null,
+            'completion_types' => is_string($outcome) && $outcome !== '' && $types !== [] ? $types : null,
         ];
     }
 

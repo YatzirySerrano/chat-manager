@@ -1,25 +1,25 @@
-import type { DepartmentOption } from './admin';
-import type { RecordStateValue } from './ui';
+import type { DepartmentOption } from "./admin";
+import type { RecordStateValue } from "./ui";
 
 export type QuickReplyVariableValue =
-    | 'contacto.nombre'
-    | 'agente.nombre'
-    | 'departamento.nombre'
-    | 'empresa.nombre'
+    | "contacto.nombre"
+    | "agente.nombre"
+    | "departamento.nombre"
+    | "empresa.nombre"
     // Request data of the conversation («Datos de la solicitud»).
-    | 'solicitud.cliente'
-    | 'solicitud.sucursal'
-    | 'solicitud.producto'
-    | 'solicitud.ciclo'
-    | 'solicitud.monto_solicitado'
-    | 'solicitud.monto_anterior'
-    | 'solicitud.telefono'
-    | 'solicitud.giro_de_negocio'
-    | 'solicitud.dia_de_pago'
-    | 'solicitud.tipo'
-    | 'solicitud.monto_autorizado'
-    | 'solicitud.desembolso'
-    | 'solicitud.cantidad_a_pagar';
+    | "solicitud.cliente"
+    | "solicitud.sucursal"
+    | "solicitud.producto"
+    | "solicitud.ciclo"
+    | "solicitud.monto_solicitado"
+    | "solicitud.monto_anterior"
+    | "solicitud.telefono"
+    | "solicitud.giro_de_negocio"
+    | "solicitud.dia_de_pago"
+    | "solicitud.tipo"
+    | "solicitud.monto_autorizado"
+    | "solicitud.desembolso"
+    | "solicitud.cantidad_a_pagar";
 
 export type QuickReplyVariableOption = {
     value: QuickReplyVariableValue;
@@ -27,7 +27,7 @@ export type QuickReplyVariableOption = {
     label: string;
     example: string;
     /** «solicitud»: filled from the request data of the conversation. */
-    group?: 'general' | 'solicitud';
+    group?: "general" | "solicitud";
 };
 
 export type QuickReplySummary = {
@@ -38,6 +38,10 @@ export type QuickReplySummary = {
     is_active: boolean;
     is_deleted: boolean;
     is_global: boolean;
+    /** «Usar al completar solicitud»: the result it answers, null for an ordinary reply. */
+    completion_outcome: "approved" | "rejected" | "cancelled" | null;
+    /** Request types it answers; empty for any. */
+    completion_types: string[];
     /** Personal replies belong to one user and are never shared. */
     is_personal: boolean;
     /** Whether the personal reply belongs to the viewer. */
@@ -55,9 +59,9 @@ export type QuickReplySummary = {
     };
 };
 
-export type QuickReplySegment = 'corporate' | 'mine' | 'others';
+export type QuickReplySegment = "corporate" | "mine" | "others";
 
-export type QuickReplySort = 'shortcut' | 'title' | 'recent';
+export type QuickReplySort = "shortcut" | "title" | "recent";
 
 export type QuickReplySegmentOption = {
     value: QuickReplySegment;
@@ -72,7 +76,7 @@ export type QuickReplyFilters = {
     department: number | null;
     owner: number | null;
     record: RecordStateValue;
-    availability: 'global' | 'departments' | null;
+    availability: "global" | "departments" | null;
     sort: QuickReplySort;
 };
 

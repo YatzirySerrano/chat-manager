@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Concerns\DeletesLogically;
+use App\Enums\ConversationOutcome;
 use App\Enums\DataScope;
 use Database\Factories\QuickReplyFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -27,13 +28,15 @@ use Illuminate\Support\Carbon;
  * @property string $body
  * @property bool $is_active
  * @property bool $is_global
+ * @property ConversationOutcome|null $completion_outcome «Usar al completar solicitud»: the result it answers; null for an ordinary reply.
+ * @property list<string>|null $completion_types Request types it answers («Nuevo», «Adicional»); null for any.
  * @property int|null $owner_user_id Owner of a personal reply; null for corporate replies (global or by department).
  * @property int|null $created_by_user_id
  * @property int|null $updated_by_user_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['title', 'shortcut', 'body', 'is_global'])]
+#[Fillable(['title', 'shortcut', 'body', 'is_global', 'completion_outcome', 'completion_types'])]
 class QuickReply extends Model
 {
     /** @use HasFactory<QuickReplyFactory> */
@@ -59,6 +62,8 @@ class QuickReply extends Model
         return [
             'is_active' => 'boolean',
             'is_global' => 'boolean',
+            'completion_outcome' => ConversationOutcome::class,
+            'completion_types' => 'array',
         ];
     }
 

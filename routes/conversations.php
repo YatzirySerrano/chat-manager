@@ -4,6 +4,7 @@ use App\Http\Controllers\Conversations\BulkConversationPurgeController;
 use App\Http\Controllers\Conversations\ConversationAssignmentController;
 use App\Http\Controllers\Conversations\ConversationBoundaryController;
 use App\Http\Controllers\Conversations\ConversationCategoryController;
+use App\Http\Controllers\Conversations\ConversationCompletionMessageController;
 use App\Http\Controllers\Conversations\ConversationController;
 use App\Http\Controllers\Conversations\ConversationFullHistoryController;
 use App\Http\Controllers\Conversations\ConversationMessageController;
@@ -98,6 +99,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('conversations/{conversation}/outcome/suggestion', [ConversationOutcomeController::class, 'suggestion'])
         ->middleware('throttle:120,1')
         ->name('conversations.outcome.suggestion');
+    // «Mensaje al asesor» of the completion form: the reply format filled with the form's data.
+    Route::post('conversations/{conversation}/completion-message', ConversationCompletionMessageController::class)
+        ->middleware('throttle:240,1')
+        ->name('conversations.completion-message');
     Route::put('conversations/{conversation}/outcome', [ConversationOutcomeController::class, 'update'])
         ->middleware('throttle:60,1')
         ->name('conversations.outcome.update');

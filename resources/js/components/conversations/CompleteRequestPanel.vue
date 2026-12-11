@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { router, useHttp } from '@inertiajs/vue3';
+import { router, useHttp } from "@inertiajs/vue3";
 import {
     Ban,
     BadgeCheck,
@@ -9,34 +9,37 @@ import {
     Sparkles,
     X,
     XCircle,
-} from '@lucide/vue';
-import { useMediaQuery } from '@vueuse/core';
-import { computed, nextTick, reactive, ref, useId, watch } from 'vue';
-import type { Component } from 'vue';
-import InputError from '@/components/InputError.vue';
-import ReprocessQuestion from '@/components/conversations/ReprocessQuestion.vue';
+} from "@lucide/vue";
+import { useMediaQuery } from "@vueuse/core";
+import { computed, nextTick, reactive, ref, useId, watch } from "vue";
+import type { Component } from "vue";
+import InputError from "@/components/InputError.vue";
+import ReprocessQuestion from "@/components/conversations/ReprocessQuestion.vue";
 import {
     amountInputValue,
     amountTyped,
     isRestructureType,
     REQUEST_TYPE_OPTIONS,
     requestFieldValue,
-} from '@/components/conversations/requestFields';
+    VIDEO_OPTIONS,
+} from "@/components/conversations/requestFields";
 import type {
     CompletedRequestFields,
     CompleteRequestPayload,
-} from '@/components/conversations/requestFields';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { useFloatingPanel } from '@/composables/useFloatingPanel';
-import { formatMoney, normalizeAmount } from '@/lib/outcomes';
-import { suggestion as suggestionRoute } from '@/routes/conversations/outcome';
-import { edit as requestSplitRoute } from '@/routes/conversations/request-split';
+} from "@/components/conversations/requestFields";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { useFloatingPanel } from "@/composables/useFloatingPanel";
+import { formatMoney, normalizeAmount } from "@/lib/outcomes";
+import { completionMessage as completionMessageRoute } from "@/routes/conversations";
+import { suggestion as suggestionRoute } from "@/routes/conversations/outcome";
+import { edit as requestSplitRoute } from "@/routes/conversations/request-split";
 import type {
     ConversationOutcomeSuggestion,
     ConversationOutcomeValue,
     ConversationSummary,
-} from '@/types';
+} from "@/types";
 
 /**
  * «Solicitud completada»: the one form that ends a request, with or
@@ -55,7 +58,14 @@ import type {
  * 3. The credit result; an approval asks for its «Monto autorizado»,
  *    prefilled with the known one, else with the requested amount (and it
  *    follows it until the analyst types another).
- * 4. «¿Fue reproceso?» and how many times.
+ * 4. What was resolved, as the requests sheet records it: Desembolso,
+ *    Cantidad a pagar and the disbursement video (SI / NO / RETRO) of an
+ *    approval, Observaciones and the customer's Teléfono.
+ * 5. «Mensaje al asesor»: the team's own reply format for that result and
+ *    type (a quick reply «Se autoriza crédito adicional…») filled with this
+ *    data, editable, sent before completing. The data is written once: the
+ *    form fills the reply instead of the reply being typed again.
+ * 6. «¿Fue reproceso?» and how many times.
  *
  * Outside Mesa de Control (`request_form` false) only the result is asked,
  * and it is optional, as completing always was there.
@@ -76,7 +86,7 @@ const props = withDefaults(
     { processing: false, errors: () => ({}), canMarkNotRequest: false },
 );
 
-const open = defineModel<boolean>('open', { required: true });
+const open = defineModel<boolean>("open", { required: true });
 
 const emit = defineEmits<{
     confirm: [payload: CompleteRequestPayload];
@@ -90,57 +100,71 @@ const panel = ref<HTMLElement | null>(null);
 
 /* ---------- Placement: floating and draggable, a bottom sheet on phones */
 
-const phone = useMediaQuery('(max-width: 639.98px)');
+const phone = useMediaQuery("(max-width: 639.98px)");
 const floating = computed(() => !phone.value);
 const {
     style: placement,
     dragging,
     onPointerDown,
 } = useFloatingPanel({
-    storageKey: 'complete-request-panel',
+    storageKey: "complete-request-panel",
     panel,
     enabled: floating,
-    anchor: () => document.querySelector<HTMLElement>('[data-chat-pane]'),
+    anchor: () => document.querySelector<HTMLElement>("[data-chat-pane]"),
     width: 416,
 });
 
 /* ---------- State */
 
 type DataKey =
-    | 'cliente'
-    | 'sucursal'
-    | 'producto'
-    | 'tipo'
-    | 'monto_solicitado';
+    "cliente" | "sucursal" | "producto" | "tipo" | "monto_solicitado";
+type ResolvedKey =
+    | "desembolso"
+    | "cantidad_a_pagar"
+    | "video_desembolso"
+    | "observaciones"
+    | "telefono";
 type ErrorKey =
-    | 'multiple'
-    | Exclude<DataKey, 'tipo'>
-    | 'outcome'
-    | 'outcome_amount'
-    | 'feedback_count';
+    | "multiple"
+    | Exclude<DataKey, "tipo">
+    | "outcome"
+    | "outcome_amount"
+    | "desembolso"
+    | "cantidad_a_pagar"
+    | "video_desembolso"
+    | "advisor_message"
+    | "feedback_count";
 
 /** Mesa de Control asks for the data; other departments only the result. */
 const requestForm = computed(() => props.conversation.request_form !== false);
 
-const multiple = ref<'no' | 'yes' | null>(null);
+const multiple = ref<"no" | "yes" | null>(null);
 const data = reactive<Record<DataKey, string>>({
-    cliente: '',
-    sucursal: '',
-    producto: '',
-    tipo: '',
-    monto_solicitado: '',
+    cliente: "",
+    sucursal: "",
+    producto: "",
+    tipo: "",
+    monto_solicitado: "",
+});
+/* What was resolved («ATENCION A SOLICITUDES»). */
+const resolved = reactive<Record<ResolvedKey, string>>({
+    desembolso: "",
+    cantidad_a_pagar: "",
+    video_desembolso: "",
+    observaciones: "",
+    telefono: "",
 });
 /* What the server read from the message, to say «del mensaje». */
 const fromMessage = ref<Partial<Record<DataKey, string>>>({});
 const outcome = ref<ConversationOutcomeValue | null>(null);
 const outcomeTouched = ref(false);
-const authorized = ref('');
+const authorized = ref("");
 /*
  * Where «Monto autorizado» comes from: following the requested amount, a
  * known one (typed in «Resolución», or the team's «Se autoriza…»), or typed
  * here by the analyst. Only `sync` follows «Monto solicitado».
  */
-const authorizedSource = ref<'sync' | 'known' | 'manual'>('sync');
+const authorizedSource = ref<"sync" | "known" | "manual">("sync");
 const feedback = ref<number | null>(null);
 const suggestion = ref<ConversationOutcomeSuggestion | null>(null);
 const clientErrors = ref<Partial<Record<ErrorKey, string>>>({});
@@ -151,12 +175,12 @@ const types = REQUEST_TYPE_OPTIONS;
 /* «Reestructura»: no product nor amount asked, none authorized. */
 const restructure = computed(() => isRestructureType(data.tipo));
 /* Side by side under «Cliente». */
-const PAIRED = ['sucursal', 'producto'] as const;
+const PAIRED = ["sucursal", "producto"] as const;
 
 function fold(text: string): string {
     return text
-        .normalize('NFD')
-        .replace(/\p{Diacritic}/gu, '')
+        .normalize("NFD")
+        .replace(/\p{Diacritic}/gu, "")
         .toLowerCase()
         .trim();
 }
@@ -175,28 +199,41 @@ function reset(): void {
     const fields = props.conversation.request_fields;
     const read: Record<DataKey, string> = {
         cliente:
-            requestFieldValue(fields, 'cliente') ||
-            requestFieldValue(fields, 'grupo'),
-        sucursal: requestFieldValue(fields, 'sucursal'),
-        producto: requestFieldValue(fields, 'producto'),
-        tipo: knownType(requestFieldValue(fields, 'tipo')),
+            requestFieldValue(fields, "cliente") ||
+            requestFieldValue(fields, "grupo"),
+        sucursal: requestFieldValue(fields, "sucursal"),
+        producto: requestFieldValue(fields, "producto"),
+        tipo: knownType(requestFieldValue(fields, "tipo")),
         monto_solicitado: amountInputValue(
-            requestFieldValue(fields, 'monto_solicitado'),
+            requestFieldValue(fields, "monto_solicitado"),
         ),
     };
 
     Object.assign(data, read);
     fromMessage.value = Object.fromEntries(
-        Object.entries(read).filter(([, value]) => value !== ''),
+        Object.entries(read).filter(([, value]) => value !== ""),
     );
 
     const known = normalizeAmount(
-        requestFieldValue(fields, 'monto_autorizado'),
+        requestFieldValue(fields, "monto_autorizado"),
     );
 
-    authorizedSource.value = known ? 'known' : 'sync';
+    Object.assign(resolved, {
+        desembolso: amountInputValue(requestFieldValue(fields, "desembolso")),
+        cantidad_a_pagar: amountInputValue(
+            requestFieldValue(fields, "cantidad_a_pagar"),
+        ),
+        video_desembolso: requestFieldValue(fields, "video_desembolso")
+            .trim()
+            .toUpperCase(),
+        observaciones: requestFieldValue(fields, "observaciones"),
+        telefono: requestFieldValue(fields, "telefono"),
+    });
+    resetMessage();
+
+    authorizedSource.value = known ? "known" : "sync";
     authorized.value = known ? amountInputValue(known) : data.monto_solicitado;
-    multiple.value = requestForm.value ? null : 'no';
+    multiple.value = requestForm.value ? null : "no";
     outcome.value = null;
     outcomeTouched.value = false;
     feedback.value = null;
@@ -236,12 +273,12 @@ async function loadSuggestion(): Promise<void> {
         }
 
         if (
-            found?.outcome === 'approved' &&
+            found?.outcome === "approved" &&
             found.amount &&
-            authorizedSource.value === 'sync'
+            authorizedSource.value === "sync"
         ) {
             authorized.value = amountInputValue(found.amount);
-            authorizedSource.value = 'known';
+            authorizedSource.value = "known";
         }
 
         // A reopened request: what was answered the last time.
@@ -257,26 +294,226 @@ async function loadSuggestion(): Promise<void> {
 
 /* Amounts take numbers only: a letter typed is dropped at once. */
 watch(
-    () => [data.monto_solicitado, authorized.value],
+    () => [
+        data.monto_solicitado,
+        authorized.value,
+        resolved.desembolso,
+        resolved.cantidad_a_pagar,
+    ],
     () => {
         data.monto_solicitado = amountTyped(data.monto_solicitado);
         authorized.value = amountTyped(authorized.value);
+        resolved.desembolso = amountTyped(resolved.desembolso);
+        resolved.cantidad_a_pagar = amountTyped(resolved.cantidad_a_pagar);
     },
-    { flush: 'sync' },
+    { flush: "sync" },
+);
+
+/* ---------- «Mensaje al asesor»: the team's reply filled from the form */
+
+type MessageOption = {
+    id: number;
+    title: string;
+    shortcut: string;
+    outcome: ConversationOutcomeValue;
+};
+
+const sendMessage = ref(true);
+const messageOptions = ref<MessageOption[]>([]);
+const replyId = ref<number | null>(null);
+/* Chosen by hand: the suggestion no longer replaces it. */
+const replyPicked = ref(false);
+const messageText = ref("");
+/* Edited by hand: the form no longer rewrites it. */
+const messageEdited = ref(false);
+/* The result was already sent in the chat: sending it again is off by default. */
+const alreadySent = ref(false);
+const messageLoaded = ref(false);
+let messageReference = "";
+
+function newReference(): string {
+    return typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID()
+        : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+              const r = (Math.random() * 16) | 0;
+
+              return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
+          });
+}
+
+function resetMessage(): void {
+    sendMessage.value = true;
+    messageOptions.value = [];
+    replyId.value = null;
+    replyPicked.value = false;
+    messageText.value = "";
+    messageEdited.value = false;
+    alreadySent.value = false;
+    messageLoaded.value = false;
+    messageReference = newReference();
+}
+
+const messageRequest = useHttp<
+    {
+        quick_reply_id: number | null;
+        outcome: ConversationOutcomeValue | null;
+        fields: Record<string, string>;
+    },
+    {
+        options: MessageOption[];
+        selected_id: number | null;
+        text: string | null;
+        already_sent: boolean;
+    }
+>({ quick_reply_id: null, outcome: null, fields: {} });
+
+function messageFields(): Record<string, string> {
+    return {
+        cliente: data.cliente.trim(),
+        sucursal: data.sucursal.trim(),
+        producto: data.producto.trim(),
+        tipo: data.tipo.trim(),
+        monto_solicitado: normalizeAmount(data.monto_solicitado) ?? "",
+        monto_autorizado:
+            outcome.value === "approved"
+                ? (normalizeAmount(authorized.value) ?? "")
+                : "",
+        desembolso: normalizeAmount(resolved.desembolso) ?? "",
+        cantidad_a_pagar: normalizeAmount(resolved.cantidad_a_pagar) ?? "",
+        video_desembolso: resolved.video_desembolso,
+        observaciones: resolved.observaciones.trim(),
+        telefono: resolved.telefono.trim(),
+    };
+}
+
+async function loadMessage(): Promise<void> {
+    if (!open.value || !requestForm.value) {
+        return;
+    }
+
+    messageRequest.cancel();
+    messageRequest.quick_reply_id = replyPicked.value ? replyId.value : null;
+    messageRequest.outcome = outcome.value;
+    messageRequest.fields = messageFields();
+
+    try {
+        const result = await messageRequest.post(
+            completionMessageRoute.url(props.conversation.id),
+        );
+
+        if (!open.value) {
+            return;
+        }
+
+        messageOptions.value = result.options;
+
+        if (!messageLoaded.value) {
+            alreadySent.value = result.already_sent;
+            sendMessage.value = !result.already_sent;
+            messageLoaded.value = true;
+        }
+
+        if (!replyPicked.value) {
+            replyId.value = result.selected_id;
+        }
+
+        if (!messageEdited.value) {
+            messageText.value = result.text ?? "";
+        }
+    } catch {
+        // Only a convenience: the analyst can still write the reply in the chat.
+    }
+}
+
+let messageTimer: ReturnType<typeof setTimeout> | undefined;
+
+function scheduleMessage(): void {
+    clearTimeout(messageTimer);
+    messageTimer = setTimeout(() => void loadMessage(), 350);
+}
+
+/* The proposal follows the form until the analyst edits it. */
+watch(
+    () => [
+        outcome.value,
+        authorized.value,
+        data.cliente,
+        data.sucursal,
+        data.producto,
+        data.tipo,
+        data.monto_solicitado,
+        resolved.desembolso,
+        resolved.cantidad_a_pagar,
+        resolved.video_desembolso,
+        resolved.observaciones,
+        resolved.telefono,
+    ],
+    () => {
+        if (open.value && multiple.value === "no" && !messageEdited.value) {
+            scheduleMessage();
+        }
+    },
+);
+
+watch(multiple, (value) => {
+    if (value === "no") {
+        scheduleMessage();
+    }
+});
+
+function pickReply(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value;
+
+    replyId.value = value === "" ? null : Number(value);
+    replyPicked.value = true;
+    messageEdited.value = false;
+
+    if (replyId.value === null) {
+        messageText.value = "";
+    } else {
+        void loadMessage();
+    }
+}
+
+function onMessageInput(): void {
+    messageEdited.value = true;
+    clearError("advisor_message");
+}
+
+function refillMessage(): void {
+    messageEdited.value = false;
+    void loadMessage();
+}
+
+/* Only the formats of the chosen result, or all of them before choosing. */
+const shownOptions = computed(() =>
+    outcome.value === null
+        ? messageOptions.value
+        : messageOptions.value.filter(
+              (option) => option.outcome === outcome.value,
+          ),
+);
+
+const willSendMessage = computed(
+    () =>
+        requestForm.value &&
+        sendMessage.value &&
+        shownOptions.value.length > 0 &&
+        messageText.value.trim() !== "",
 );
 
 /* «Monto autorizado» follows «Monto solicitado» until the analyst types it. */
 watch(
     () => data.monto_solicitado,
     (value) => {
-        if (authorizedSource.value === 'sync') {
+        if (authorizedSource.value === "sync") {
             authorized.value = value;
         }
     },
 );
 
 function onAuthorizedInput(): void {
-    authorizedSource.value = 'manual';
+    authorizedSource.value = "manual";
 }
 
 function pickOutcome(value: ConversationOutcomeValue): void {
@@ -285,10 +522,10 @@ function pickOutcome(value: ConversationOutcomeValue): void {
     outcome.value =
         !requestForm.value && outcome.value === value ? null : value;
 
-    if (value === 'approved' && outcome.value === 'approved') {
+    if (value === "approved" && outcome.value === "approved") {
         void nextTick(() => {
-            if (normalizeAmount(authorized.value) === '') {
-                focusIn(`#${CSS.escape(fieldId('outcome_amount'))}`);
+            if (normalizeAmount(authorized.value) === "") {
+                focusIn(`#${CSS.escape(fieldId("outcome_amount"))}`);
             }
         });
     }
@@ -297,36 +534,44 @@ function pickOutcome(value: ConversationOutcomeValue): void {
 /* ---------- Errors: the analyst's own check first, then the server's */
 
 const LABELS: Record<ErrorKey, string> = {
-    multiple: '¿Fue más de una solicitud?',
-    cliente: 'Cliente',
-    sucursal: 'Sucursal',
-    producto: 'Producto',
-    monto_solicitado: 'Monto solicitado',
-    outcome: 'Resultado',
-    outcome_amount: 'Monto autorizado',
-    feedback_count: '¿Fue reproceso?',
+    multiple: "¿Fue más de una solicitud?",
+    cliente: "Cliente",
+    sucursal: "Sucursal",
+    producto: "Producto",
+    monto_solicitado: "Monto solicitado",
+    outcome: "Resultado",
+    outcome_amount: "Monto autorizado",
+    desembolso: "Desembolso",
+    cantidad_a_pagar: "Cantidad a pagar",
+    video_desembolso: "Video de desembolso",
+    advisor_message: "Mensaje al asesor",
+    feedback_count: "¿Fue reproceso?",
 };
 const ORDER = Object.keys(LABELS) as ErrorKey[];
 
 const MISSING: Record<ErrorKey, string> = {
-    multiple: 'Responde si fue más de una solicitud.',
-    cliente: 'Falta el cliente.',
-    sucursal: 'Falta la sucursal.',
-    producto: 'Falta el producto.',
-    monto_solicitado: 'Falta el monto solicitado.',
-    outcome: 'Elige el resultado del crédito.',
-    outcome_amount: 'Falta el monto autorizado.',
-    feedback_count: 'Responde si fue reproceso.',
+    multiple: "Responde si fue más de una solicitud.",
+    cliente: "Falta el cliente.",
+    sucursal: "Falta la sucursal.",
+    producto: "Falta el producto.",
+    monto_solicitado: "Falta el monto solicitado.",
+    outcome: "Elige el resultado del crédito.",
+    outcome_amount: "Falta el monto autorizado.",
+    desembolso: "Falta el desembolso.",
+    cantidad_a_pagar: "Falta la cantidad a pagar.",
+    video_desembolso: "Indica el video de desembolso: SI, NO o RETRO.",
+    advisor_message: "Escribe el mensaje al asesor o desmarca «Enviar».",
+    feedback_count: "Responde si fue reproceso.",
 };
 const NOT_A_NUMBER =
-    'Escribe el monto solo con números, por ejemplo 3,000 o 3000.50.';
+    "Escribe el monto solo con números, por ejemplo 3,000 o 3000.50.";
 
 function validate(): Partial<Record<ErrorKey, string>> {
     const found: Partial<Record<ErrorKey, string>> = {};
     const approvedAmount =
-        outcome.value === 'approved' && !restructure.value
+        outcome.value === "approved" && !restructure.value
             ? normalizeAmount(authorized.value)
-            : '';
+            : "";
 
     if (!requestForm.value) {
         if (approvedAmount === null) {
@@ -340,10 +585,10 @@ function validate(): Partial<Record<ErrorKey, string>> {
         found.multiple = MISSING.multiple;
     }
 
-    for (const key of ['cliente', 'sucursal', 'producto'] as const) {
+    for (const key of ["cliente", "sucursal", "producto"] as const) {
         if (
-            data[key].trim() === '' &&
-            !(key === 'producto' && restructure.value)
+            data[key].trim() === "" &&
+            !(key === "producto" && restructure.value)
         ) {
             found[key] = MISSING[key];
         }
@@ -353,7 +598,7 @@ function validate(): Partial<Record<ErrorKey, string>> {
 
     if (requested === null) {
         found.monto_solicitado = NOT_A_NUMBER;
-    } else if (requested === '' && !restructure.value) {
+    } else if (requested === "" && !restructure.value) {
         found.monto_solicitado = MISSING.monto_solicitado;
     }
 
@@ -362,11 +607,38 @@ function validate(): Partial<Record<ErrorKey, string>> {
     } else if (approvedAmount === null) {
         found.outcome_amount = NOT_A_NUMBER;
     } else if (
-        outcome.value === 'approved' &&
-        approvedAmount === '' &&
+        outcome.value === "approved" &&
+        approvedAmount === "" &&
         !restructure.value
     ) {
         found.outcome_amount = MISSING.outcome_amount;
+    }
+
+    if (outcome.value === "approved") {
+        for (const key of ["desembolso", "cantidad_a_pagar"] as const) {
+            const value = normalizeAmount(resolved[key]);
+
+            if (value === null) {
+                found[key] = NOT_A_NUMBER;
+            } else if (
+                value === "" &&
+                !(key === "desembolso" && restructure.value)
+            ) {
+                found[key] = MISSING[key];
+            }
+        }
+
+        if (resolved.video_desembolso === "" && !restructure.value) {
+            found.video_desembolso = MISSING.video_desembolso;
+        }
+    }
+
+    if (
+        sendMessage.value &&
+        shownOptions.value.length > 0 &&
+        messageText.value.trim() === ""
+    ) {
+        found.advisor_message = MISSING.advisor_message;
     }
 
     if (feedback.value === null) {
@@ -393,10 +665,10 @@ function clearError(key: ErrorKey): void {
 }
 
 for (const key of [
-    'cliente',
-    'sucursal',
-    'producto',
-    'monto_solicitado',
+    "cliente",
+    "sucursal",
+    "producto",
+    "monto_solicitado",
 ] as const) {
     watch(
         () => data[key],
@@ -404,13 +676,26 @@ for (const key of [
     );
 }
 
-watch(multiple, () => clearError('multiple'));
+watch(multiple, () => clearError("multiple"));
 watch(outcome, () => {
-    clearError('outcome');
-    clearError('outcome_amount');
+    clearError("outcome");
+    clearError("outcome_amount");
 });
-watch(authorized, () => clearError('outcome_amount'));
-watch(feedback, () => clearError('feedback_count'));
+watch(authorized, () => clearError("outcome_amount"));
+watch(
+    () => resolved.desembolso,
+    () => clearError("desembolso"),
+);
+watch(
+    () => resolved.cantidad_a_pagar,
+    () => clearError("cantidad_a_pagar"),
+);
+watch(
+    () => resolved.video_desembolso,
+    () => clearError("video_desembolso"),
+);
+watch(sendMessage, () => clearError("advisor_message"));
+watch(feedback, () => clearError("feedback_count"));
 
 /*
  * The server's answer to the last attempt: `request_fields.cliente` and the
@@ -428,11 +713,11 @@ watch(
                 continue;
             }
 
-            const field = key.replace(/^request_fields\./, '') as ErrorKey;
+            const field = key.replace(/^request_fields\./, "") as ErrorKey;
 
-            if (ORDER.includes(field) && field !== 'multiple') {
+            if (ORDER.includes(field) && field !== "multiple") {
                 mapped[field] = message;
-            } else if (!key.startsWith('conversation_')) {
+            } else if (!key.startsWith("conversation_")) {
                 general ??= message;
             }
         }
@@ -448,7 +733,9 @@ watch(
 
 /* ---------- Focus */
 
-function fieldId(key: DataKey | 'outcome_amount'): string {
+function fieldId(
+    key: DataKey | ResolvedKey | "outcome_amount" | "advisor_message",
+): string {
     return `${uid}-${key}`;
 }
 
@@ -465,8 +752,12 @@ const FOCUS_TARGET: Record<ErrorKey, string> = {
     sucursal: `[data-field="sucursal"]`,
     producto: `[data-field="producto"]`,
     monto_solicitado: `[data-field="monto_solicitado"]`,
-    outcome: '[data-outcome-option]',
+    outcome: "[data-outcome-option]",
     outcome_amount: '[data-field="outcome_amount"]',
+    desembolso: '[data-field="desembolso"]',
+    cantidad_a_pagar: '[data-field="cantidad_a_pagar"]',
+    video_desembolso: "[data-video-option]",
+    advisor_message: "[data-advisor-message]",
     feedback_count: '[data-reprocess-option="no"]',
 };
 
@@ -483,7 +774,7 @@ function focusFirstPending(): void {
     const first = ORDER.find((key) => validate()[key]);
 
     if (!first || !focusIn(FOCUS_TARGET[first])) {
-        focusIn('[data-complete-submit]');
+        focusIn("[data-complete-submit]");
     }
 }
 
@@ -494,6 +785,8 @@ watch(
     (isOpen) => {
         if (!isOpen) {
             suggestionRequest.cancel();
+            messageRequest.cancel();
+            clearTimeout(messageTimer);
 
             if (
                 returnFocus?.isConnected &&
@@ -528,11 +821,11 @@ watch(
 
 /* ---------- «¿Fue más de una solicitud?» */
 
-function answerMultiple(value: 'no' | 'yes'): void {
+function answerMultiple(value: "no" | "yes"): void {
     multiple.value = value;
     void nextTick(() =>
-        value === 'yes'
-            ? focusIn('[data-split-requests]')
+        value === "yes"
+            ? focusIn("[data-split-requests]")
             : focusFirstPending(),
     );
 }
@@ -554,12 +847,12 @@ function isTyping(target: EventTarget | null): boolean {
     return (
         target instanceof HTMLElement &&
         (target.isContentEditable ||
-            ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+            ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
     );
 }
 
 function onKeydown(event: KeyboardEvent): void {
-    if (event.key === 'Escape' && !event.defaultPrevented) {
+    if (event.key === "Escape" && !event.defaultPrevented) {
         event.preventDefault();
         close();
 
@@ -579,12 +872,12 @@ function onKeydown(event: KeyboardEvent): void {
 
     const key = event.key.toLowerCase();
 
-    if (key === 'n' || key === '1') {
+    if (key === "n" || key === "1") {
         event.preventDefault();
-        answerMultiple('no');
-    } else if (key === 's' || key === '2') {
+        answerMultiple("no");
+    } else if (key === "s" || key === "2") {
         event.preventDefault();
-        answerMultiple('yes');
+        answerMultiple("yes");
     }
 }
 
@@ -594,7 +887,7 @@ function onEnter(event: KeyboardEvent): void {
 
     if (
         !(target instanceof HTMLInputElement) ||
-        !target.matches('[data-field]') ||
+        !target.matches("[data-field]") ||
         event.isComposing
     ) {
         return;
@@ -602,7 +895,7 @@ function onEnter(event: KeyboardEvent): void {
 
     event.preventDefault();
     const fields = [
-        ...(panel.value?.querySelectorAll<HTMLInputElement>('[data-field]') ??
+        ...(panel.value?.querySelectorAll<HTMLInputElement>("[data-field]") ??
             []),
     ];
     const next = fields[fields.indexOf(target) + 1];
@@ -621,7 +914,7 @@ function submit(): void {
         return;
     }
 
-    if (requestForm.value && multiple.value === 'yes') {
+    if (requestForm.value && multiple.value === "yes") {
         goSplit();
 
         return;
@@ -638,9 +931,9 @@ function submit(): void {
     }
 
     const amount =
-        outcome.value === 'approved' && !restructure.value
+        outcome.value === "approved" && !restructure.value
             ? normalizeAmount(authorized.value)
-            : '';
+            : "";
     const payload: CompleteRequestPayload = {
         outcome: outcome.value,
         outcome_amount: amount ? amount : null,
@@ -649,25 +942,44 @@ function submit(): void {
     if (requestForm.value) {
         const grupo = requestFieldValue(
             props.conversation.request_fields,
-            'grupo',
+            "grupo",
         );
         const fields: CompletedRequestFields = {
             cliente: data.cliente.trim(),
             sucursal: data.sucursal.trim(),
             producto: data.producto.trim(),
             tipo: data.tipo.trim(),
-            monto_solicitado: normalizeAmount(data.monto_solicitado) ?? '',
+            monto_solicitado: normalizeAmount(data.monto_solicitado) ?? "",
         };
 
         if (grupo) {
             fields.grupo = grupo;
         }
 
+        const approved = outcome.value === "approved";
+
+        Object.assign(fields, {
+            desembolso: approved
+                ? (normalizeAmount(resolved.desembolso) ?? "")
+                : "",
+            cantidad_a_pagar: approved
+                ? (normalizeAmount(resolved.cantidad_a_pagar) ?? "")
+                : "",
+            video_desembolso: approved ? resolved.video_desembolso : "",
+            observaciones: resolved.observaciones.trim(),
+            telefono: resolved.telefono.trim(),
+        });
+
         payload.request_fields = fields;
         payload.feedback_count = feedback.value ?? 0;
+
+        if (willSendMessage.value) {
+            payload.advisor_message = messageText.value.trim();
+            payload.message_reference = messageReference;
+        }
     }
 
-    emit('confirm', payload);
+    emit("confirm", payload);
 }
 
 function close(): void {
@@ -686,25 +998,25 @@ const OUTCOMES: {
     tone: string;
 }[] = [
     {
-        value: 'approved',
-        label: 'Crédito aprobado',
+        value: "approved",
+        label: "Crédito aprobado",
         icon: BadgeCheck,
-        on: 'border-success bg-success text-white',
-        tone: 'text-success',
+        on: "border-success bg-success text-white",
+        tone: "text-success",
     },
     {
-        value: 'rejected',
-        label: 'Rechazada',
+        value: "rejected",
+        label: "Rechazada",
         icon: XCircle,
-        on: 'border-destructive bg-destructive text-white',
-        tone: 'text-destructive',
+        on: "border-destructive bg-destructive text-white",
+        tone: "text-destructive",
     },
     {
-        value: 'cancelled',
-        label: 'Cancelada',
+        value: "cancelled",
+        label: "Cancelada",
         icon: Ban,
-        on: 'border-warning bg-warning text-white',
-        tone: 'text-warning',
+        on: "border-warning bg-warning text-white",
+        tone: "text-warning",
     },
 ];
 
@@ -716,22 +1028,22 @@ const suggestionText = computed(() => {
     }
 
     const result =
-        found.outcome === 'approved' && found.amount
+        found.outcome === "approved" && found.amount
             ? `${found.label} por ${formatMoney(found.amount)}`
             : found.label;
 
-    return found.source === 'message' && found.excerpt
+    return found.source === "message" && found.excerpt
         ? `Sugerido por tu mensaje «${found.excerpt}»: ${result}.`
         : `Sugerido por los datos de la solicitud: ${result}.`;
 });
 
 const authorizedHint = computed(() => {
-    if (authorizedSource.value === 'known') {
-        return 'El monto autorizado que ya estaba registrado.';
+    if (authorizedSource.value === "known") {
+        return "El monto autorizado que ya estaba registrado.";
     }
 
-    return authorizedSource.value === 'sync'
-        ? 'Igual al monto solicitado; cámbialo si se autorizó otro.'
+    return authorizedSource.value === "sync"
+        ? "Igual al monto solicitado; cámbialo si se autorizó otro."
         : null;
 });
 
@@ -742,14 +1054,30 @@ const noRequestDetected = computed(
         Object.keys(fromMessage.value).length === 0,
 );
 
-const submitLabel = computed(() =>
-    props.farewell ? 'Completar solicitud' : 'Completar sin despedida',
-);
+const submitLabel = computed(() => {
+    if (willSendMessage.value) {
+        return props.farewell
+            ? "Enviar y completar"
+            : "Enviar y completar sin despedida";
+    }
 
-const effect = computed(
-    () =>
-        `${props.farewell ? 'Se envía al cliente el mensaje de despedida.' : 'No se envía ningún mensaje al cliente.'} Si vuelve a escribir, entra como solicitud nueva.`,
-);
+    return props.farewell ? "Completar solicitud" : "Completar sin despedida";
+});
+
+const effect = computed(() => {
+    const message = willSendMessage.value
+        ? "Se envía al asesor el mensaje de arriba"
+        : "";
+    const farewell = props.farewell
+        ? message
+            ? " y después la despedida."
+            : "Se envía el mensaje de despedida."
+        : message
+          ? ", sin despedida."
+          : "No se envía ningún mensaje.";
+
+    return `${message}${farewell} Si vuelve a escribir, entra como solicitud nueva.`;
+});
 
 function isFromMessage(key: DataKey): boolean {
     const read = fromMessage.value[key];
@@ -758,27 +1086,36 @@ function isFromMessage(key: DataKey): boolean {
 }
 
 /* A valid amount reads «3,000» once the field is left. */
-function tidyAmount(key: 'monto_solicitado' | 'authorized'): void {
-    if (key === 'authorized') {
+function tidyAmount(
+    key: "monto_solicitado" | "authorized" | "desembolso" | "cantidad_a_pagar",
+): void {
+    if (key === "authorized") {
         authorized.value = amountInputValue(authorized.value);
-    } else {
+    } else if (key === "monto_solicitado") {
         data.monto_solicitado = amountInputValue(data.monto_solicitado);
+    } else {
+        resolved[key] = amountInputValue(resolved[key]);
     }
 }
 
+/* NA (nothing disbursed) only fits a restructuring. */
+const videoOptions = computed(() =>
+    VIDEO_OPTIONS.filter((option) => option !== "NA" || restructure.value),
+);
+
 const reveal = {
     enterActiveClass:
-        'transition-[opacity,translate] duration-(--duration-panel) ease-(--ease-spring-soft) motion-reduce:transition-none',
-    enterFromClass: 'opacity-0 translate-y-2',
+        "transition-[opacity,translate] duration-(--duration-panel) ease-(--ease-spring-soft) motion-reduce:transition-none",
+    enterFromClass: "opacity-0 translate-y-2",
     leaveActiveClass:
-        'transition-opacity duration-(--duration-fast) ease-(--ease-exit) motion-reduce:transition-none',
-    leaveToClass: 'opacity-0',
+        "transition-opacity duration-(--duration-fast) ease-(--ease-exit) motion-reduce:transition-none",
+    leaveToClass: "opacity-0",
 };
 
 const segment =
-    'inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-3 text-sm font-semibold outline-none transition-[background-color,border-color,color,box-shadow,scale] duration-(--duration-fast) ease-(--ease-standard) focus-visible:ring-[3px] focus-visible:ring-ring/40 active:not-disabled:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11';
+    "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-3 text-sm font-semibold outline-none transition-[background-color,border-color,color,box-shadow,scale] duration-(--duration-fast) ease-(--ease-standard) focus-visible:ring-[3px] focus-visible:ring-ring/40 active:not-disabled:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11";
 const labelClass =
-    'flex items-center gap-1 text-xs font-semibold text-foreground';
+    "flex items-center gap-1 text-xs font-semibold text-foreground";
 </script>
 
 <template>
@@ -888,7 +1225,7 @@ const labelClass =
                         role="alert"
                         data-complete-missing
                     >
-                        Falta: {{ missingLabels.join(', ') }}
+                        Falta: {{ missingLabels.join(", ") }}
                     </p>
                     <p
                         v-if="noRequestDetected"
@@ -1308,7 +1645,316 @@ const labelClass =
                                 </Transition>
                             </fieldset>
 
-                            <!-- 4. Reworked or right at the first try. -->
+                            <!-- 4. What was resolved, as the requests sheet records it. -->
+                            <fieldset
+                                v-if="requestForm && outcome !== null"
+                                class="grid grid-cols-2 gap-x-2 gap-y-2.5"
+                                data-resolution-fields
+                            >
+                                <legend class="mb-2 text-sm font-semibold">
+                                    Resolución
+                                </legend>
+                                <template v-if="outcome === 'approved'">
+                                    <div class="grid content-start gap-1">
+                                        <label
+                                            :for="fieldId('desembolso')"
+                                            :class="labelClass"
+                                        >
+                                            Desembolso
+                                            <span
+                                                v-if="!restructure"
+                                                class="text-destructive"
+                                                aria-hidden="true"
+                                                >*</span
+                                            >
+                                        </label>
+                                        <div class="relative">
+                                            <span
+                                                class="pointer-events-none absolute inset-y-0 left-3 grid place-items-center text-sm text-muted-foreground"
+                                                aria-hidden="true"
+                                                >$</span
+                                            >
+                                            <Input
+                                                :id="fieldId('desembolso')"
+                                                v-model="resolved.desembolso"
+                                                inputmode="decimal"
+                                                autocomplete="off"
+                                                maxlength="16"
+                                                class="h-9 pl-7 tabular-nums"
+                                                :aria-invalid="
+                                                    Boolean(
+                                                        errorOf('desembolso'),
+                                                    )
+                                                "
+                                                :disabled="processing"
+                                                data-field="desembolso"
+                                                @blur="tidyAmount('desembolso')"
+                                            />
+                                        </div>
+                                        <InputError
+                                            :message="errorOf('desembolso')"
+                                        />
+                                    </div>
+                                    <div class="grid content-start gap-1">
+                                        <label
+                                            :for="fieldId('cantidad_a_pagar')"
+                                            :class="labelClass"
+                                        >
+                                            Cantidad a pagar
+                                            <span
+                                                v-if="true"
+                                                class="text-destructive"
+                                                aria-hidden="true"
+                                                >*</span
+                                            >
+                                        </label>
+                                        <div class="relative">
+                                            <span
+                                                class="pointer-events-none absolute inset-y-0 left-3 grid place-items-center text-sm text-muted-foreground"
+                                                aria-hidden="true"
+                                                >$</span
+                                            >
+                                            <Input
+                                                :id="
+                                                    fieldId('cantidad_a_pagar')
+                                                "
+                                                v-model="
+                                                    resolved.cantidad_a_pagar
+                                                "
+                                                inputmode="decimal"
+                                                autocomplete="off"
+                                                maxlength="16"
+                                                class="h-9 pl-7 tabular-nums"
+                                                :aria-invalid="
+                                                    Boolean(
+                                                        errorOf(
+                                                            'cantidad_a_pagar',
+                                                        ),
+                                                    )
+                                                "
+                                                :disabled="processing"
+                                                data-field="cantidad_a_pagar"
+                                                @blur="
+                                                    tidyAmount(
+                                                        'cantidad_a_pagar',
+                                                    )
+                                                "
+                                            />
+                                        </div>
+                                        <InputError
+                                            :message="
+                                                errorOf('cantidad_a_pagar')
+                                            "
+                                        />
+                                    </div>
+                                    <div
+                                        class="col-span-2 grid gap-1"
+                                        role="radiogroup"
+                                        :aria-labelledby="`${uid}-video`"
+                                    >
+                                        <span
+                                            :id="`${uid}-video`"
+                                            :class="labelClass"
+                                        >
+                                            Video de desembolso
+                                            <span
+                                                v-if="!restructure"
+                                                class="text-destructive"
+                                                aria-hidden="true"
+                                                >*</span
+                                            >
+                                        </span>
+                                        <div
+                                            class="grid gap-1.5"
+                                            :class="
+                                                videoOptions.length === 4
+                                                    ? 'grid-cols-4'
+                                                    : 'grid-cols-3'
+                                            "
+                                        >
+                                            <button
+                                                v-for="option in videoOptions"
+                                                :key="option"
+                                                type="button"
+                                                role="radio"
+                                                :class="[
+                                                    segment,
+                                                    resolved.video_desembolso ===
+                                                    option
+                                                        ? 'border-primary bg-primary text-primary-foreground'
+                                                        : 'bg-card hover:bg-accent',
+                                                    errorOf(
+                                                        'video_desembolso',
+                                                    ) &&
+                                                        'border-destructive/60',
+                                                ]"
+                                                :aria-checked="
+                                                    resolved.video_desembolso ===
+                                                    option
+                                                "
+                                                :disabled="processing"
+                                                data-video-option
+                                                @click="
+                                                    resolved.video_desembolso =
+                                                        option
+                                                "
+                                            >
+                                                {{ option }}
+                                            </button>
+                                        </div>
+                                        <InputError
+                                            :message="
+                                                errorOf('video_desembolso')
+                                            "
+                                        />
+                                    </div>
+                                </template>
+                                <div class="col-span-2 grid gap-1">
+                                    <label
+                                        :for="fieldId('observaciones')"
+                                        :class="labelClass"
+                                    >
+                                        Observaciones
+                                        <span
+                                            class="font-normal text-muted-foreground"
+                                            >(opcional)</span
+                                        >
+                                    </label>
+                                    <Input
+                                        :id="fieldId('observaciones')"
+                                        v-model="resolved.observaciones"
+                                        autocomplete="off"
+                                        maxlength="255"
+                                        class="h-9"
+                                        :placeholder="
+                                            outcome === 'approved'
+                                                ? 'Video retro, reprogramación…'
+                                                : 'Motivo, por ejemplo 1.1 Negocio no establecido'
+                                        "
+                                        :disabled="processing"
+                                        data-field="observaciones"
+                                    />
+                                </div>
+                                <div class="col-span-2 grid gap-1">
+                                    <label
+                                        :for="fieldId('telefono')"
+                                        :class="labelClass"
+                                    >
+                                        Teléfono del cliente
+                                        <span
+                                            class="font-normal text-muted-foreground"
+                                            >(opcional)</span
+                                        >
+                                    </label>
+                                    <Input
+                                        :id="fieldId('telefono')"
+                                        v-model="resolved.telefono"
+                                        inputmode="tel"
+                                        autocomplete="off"
+                                        maxlength="40"
+                                        class="h-9 tabular-nums"
+                                        :disabled="processing"
+                                        data-field="telefono"
+                                    />
+                                </div>
+                            </fieldset>
+
+                            <!-- 5. The reply to the field manager, filled from the form. -->
+                            <fieldset
+                                v-if="requestForm && outcome !== null"
+                                class="grid gap-2"
+                                data-advisor-message-section
+                            >
+                                <legend class="mb-2 text-sm font-semibold">
+                                    Mensaje al asesor
+                                </legend>
+                                <template v-if="shownOptions.length > 0">
+                                    <label
+                                        class="flex cursor-pointer items-center gap-2 text-sm"
+                                    >
+                                        <input
+                                            v-model="sendMessage"
+                                            type="checkbox"
+                                            class="size-4 accent-primary"
+                                            :disabled="processing"
+                                        />
+                                        Enviar al completar
+                                    </label>
+                                    <p
+                                        v-if="alreadySent"
+                                        class="text-xs text-muted-foreground"
+                                    >
+                                        Ya enviaste el resultado en el chat; no
+                                        hace falta enviarlo otra vez.
+                                    </p>
+                                    <template v-if="sendMessage">
+                                        <select
+                                            :value="replyId ?? ''"
+                                            class="h-9 rounded-md border bg-background px-2 text-sm"
+                                            aria-label="Respuesta rápida que se envía"
+                                            :disabled="processing"
+                                            @change="pickReply"
+                                        >
+                                            <option value="">
+                                                Elige la respuesta…
+                                            </option>
+                                            <option
+                                                v-for="option in shownOptions"
+                                                :key="option.id"
+                                                :value="option.id"
+                                            >
+                                                /{{ option.shortcut }} ·
+                                                {{ option.title }}
+                                            </option>
+                                        </select>
+                                        <Textarea
+                                            :id="fieldId('advisor_message')"
+                                            v-model="messageText"
+                                            rows="7"
+                                            class="text-sm"
+                                            :aria-invalid="
+                                                Boolean(
+                                                    errorOf('advisor_message'),
+                                                )
+                                            "
+                                            :disabled="processing"
+                                            data-advisor-message
+                                            @input="onMessageInput"
+                                        />
+                                        <div
+                                            class="flex items-center justify-between gap-2 text-xs text-muted-foreground"
+                                        >
+                                            <span>{{
+                                                messageEdited
+                                                    ? "Editado a mano: ya no se actualiza con el formulario."
+                                                    : "Se llena con los datos de arriba."
+                                            }}</span>
+                                            <button
+                                                v-if="messageEdited"
+                                                type="button"
+                                                class="font-medium text-primary hover:underline"
+                                                @click="refillMessage"
+                                            >
+                                                Volver a llenar
+                                            </button>
+                                        </div>
+                                        <InputError
+                                            :message="
+                                                errorOf('advisor_message')
+                                            "
+                                        />
+                                    </template>
+                                </template>
+                                <p v-else class="text-xs text-muted-foreground">
+                                    Ninguna respuesta rápida está marcada para
+                                    usarse al completar con este resultado. En
+                                    «Respuestas rápidas» edita la tuya (por
+                                    ejemplo /adicion) y elige «¿Usar al
+                                    completar solicitud?».
+                                </p>
+                            </fieldset>
+
+                            <!-- 6. Reworked or right at the first try. -->
                             <ReprocessQuestion
                                 v-if="requestForm"
                                 v-model="feedback"

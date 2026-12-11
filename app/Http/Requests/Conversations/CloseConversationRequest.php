@@ -31,8 +31,22 @@ class CloseConversationRequest extends ConversationOperationRequest
     /** Amounts without separators, up to two decimals: «3000» or «3000.50». */
     public const AMOUNT_REGEX = '/^\d{1,10}(\.\d{1,2})?$/';
 
-    /** The request data the completion form carries, in the order of a request. */
-    public const FORM_FIELDS = ['cliente', 'grupo', 'sucursal', 'producto', 'tipo', 'monto_solicitado'];
+    /**
+     * The request data the completion form carries, in the order of the
+     * requests sheet («ATENCION A SOLICITUDES»): the request, then what was
+     * resolved (desembolso, cantidad a pagar, video, observaciones) and the
+     * customer's phone. «Monto autorizado» travels as `outcome_amount`.
+     */
+    public const FORM_FIELDS = ['cliente', 'grupo', 'sucursal', 'producto', 'tipo', 'monto_solicitado', 'desembolso', 'cantidad_a_pagar', 'video_desembolso', 'observaciones', 'telefono'];
+
+    /** Fields written as amounts of money («3000.50»), shown as «$3,000.50». */
+    public const MONEY_FIELDS = ['monto_solicitado', 'desembolso', 'cantidad_a_pagar'];
+
+    /** «STATUS DE VIDEO DESEMBOLSO»: NA only fits a restructuring (nothing is disbursed). */
+    public const VIDEO_OPTIONS = ['SI', 'NO', 'RETRO', 'NA'];
+
+    /** Longest message to the field manager sent with the completion. */
+    public const MESSAGE_MAX = 4096;
 
     /**
      * Visibility first (404), then, when the completion form is mandatory,
@@ -76,8 +90,17 @@ class CloseConversationRequest extends ConversationOperationRequest
 
         $fields = $this->input('request_fields');
 
-        if (is_array($fields) && is_string($fields['monto_solicitado'] ?? null)) {
-            $fields['monto_solicitado'] = self::plainAmount($fields['monto_solicitado']);
+        if (is_array($fields)) {
+            foreach (self::MONEY_FIELDS as $key) {
+                if (is_string($fields[$key] ?? null)) {
+                    $fields[$key] = self::plainAmount($fields[$key]);
+                }
+            }
+
+            if (is_string($fields['video_desembolso'] ?? null)) {
+                $fields['video_desembolso'] = mb_strtoupper(trim($fields['video_desembolso']));
+            }
+
             $this->merge(['request_fields' => $fields]);
         }
     }
@@ -115,6 +138,7 @@ class CloseConversationRequest extends ConversationOperationRequest
 
             return [
                 ...parent::rules(),
+                ...$this->messageRules(),
                 'request_fields' => ['required', 'array'],
                 'request_fields.cliente' => ['nullable', 'required_without:request_fields.grupo', 'string', 'max:255'],
                 'request_fields.grupo' => ['nullable', 'string', 'max:255'],
@@ -122,6 +146,14 @@ class CloseConversationRequest extends ConversationOperationRequest
                 'request_fields.producto' => [$restructure ? 'nullable' : 'required', 'string', 'max:255'],
                 'request_fields.tipo' => ['nullable', 'string', 'max:255'],
                 'request_fields.monto_solicitado' => [$restructure ? 'nullable' : 'required', 'string', 'regex:'.self::AMOUNT_REGEX],
+                // What was resolved, as the requests sheet records it. The panel asks
+                // for them; the server keeps them optional so older clients (and the
+                // split page) keep completing as before.
+                'request_fields.desembolso' => ['nullable', 'string', 'regex:'.self::AMOUNT_REGEX],
+                'request_fields.cantidad_a_pagar' => ['nullable', 'string', 'regex:'.self::AMOUNT_REGEX],
+                'request_fields.video_desembolso' => ['nullable', 'string', Rule::in(self::VIDEO_OPTIONS)],
+                'request_fields.observaciones' => ['nullable', 'string', 'max:255'],
+                'request_fields.telefono' => ['nullable', 'string', 'max:40'],
                 'outcome' => ['required', 'string', Rule::enum(ConversationOutcome::class)],
                 'outcome_amount' => $restructure ? ['nullable'] : ['nullable', 'required_if:outcome,'.ConversationOutcome::Approved->value, 'regex:'.self::AMOUNT_REGEX],
                 'feedback_count' => ['required', 'integer', 'min:0', 'max:50'],
@@ -130,13 +162,38 @@ class CloseConversationRequest extends ConversationOperationRequest
 
         return [
             ...parent::rules(),
+            ...$this->messageRules(),
             ...self::outcomeRules(),
             // «¿Tuvo retro?»: how many times it went back to the field manager (completion only).
             'feedback_count' => ['nullable', 'integer', 'min:0', 'max:50'],
             'request_fields' => ['nullable', 'array'],
-            ...array_fill_keys(array_map(fn (string $key): string => "request_fields.{$key}", array_diff(self::FORM_FIELDS, ['monto_solicitado'])), ['nullable', 'string', 'max:255']),
-            'request_fields.monto_solicitado' => ['nullable', 'string', 'regex:'.self::AMOUNT_REGEX],
+            ...array_fill_keys(array_map(fn (string $key): string => "request_fields.{$key}", array_diff(self::FORM_FIELDS, self::MONEY_FIELDS, ['video_desembolso'])), ['nullable', 'string', 'max:255']),
+            ...array_fill_keys(array_map(fn (string $key): string => "request_fields.{$key}", self::MONEY_FIELDS), ['nullable', 'string', 'regex:'.self::AMOUNT_REGEX]),
+            'request_fields.video_desembolso' => ['nullable', 'string', Rule::in(self::VIDEO_OPTIONS)],
         ];
+    }
+
+    /**
+     * The reply to the field manager sent with the completion («Se autoriza
+     * crédito …» filled from the form), so the data is written only once,
+     * and the reference that keeps a retried completion from sending it twice.
+     *
+     * @return array<string, list<mixed>>
+     */
+    private function messageRules(): array
+    {
+        return [
+            'advisor_message' => ['nullable', 'string', 'max:'.self::MESSAGE_MAX],
+            'message_reference' => ['nullable', 'required_with:advisor_message', 'string', 'uuid'],
+        ];
+    }
+
+    /** The reply to the field manager to send before completing, or null. */
+    public function advisorMessage(): ?string
+    {
+        $message = $this->input('advisor_message');
+
+        return $this->boolean('completed') && is_string($message) && trim($message) !== '' ? trim($message) : null;
     }
 
     /**
@@ -202,6 +259,12 @@ class CloseConversationRequest extends ConversationOperationRequest
             'request_fields.producto' => 'producto',
             'request_fields.tipo' => 'tipo',
             'request_fields.monto_solicitado' => 'monto solicitado',
+            'request_fields.desembolso' => 'desembolso',
+            'request_fields.cantidad_a_pagar' => 'cantidad a pagar',
+            'request_fields.video_desembolso' => 'video de desembolso',
+            'request_fields.observaciones' => 'observaciones',
+            'request_fields.telefono' => 'teléfono',
+            'advisor_message' => 'mensaje al asesor',
             'feedback_count' => 'reproceso',
         ];
     }
@@ -221,6 +284,12 @@ class CloseConversationRequest extends ConversationOperationRequest
             'request_fields.producto.required' => 'Falta el producto.',
             'request_fields.monto_solicitado.required' => 'Falta el monto solicitado.',
             'request_fields.monto_solicitado.regex' => 'Escribe el monto solicitado solo con números, por ejemplo 3000.',
+            'request_fields.desembolso.required' => 'Falta el desembolso.',
+            'request_fields.desembolso.regex' => 'Escribe el desembolso solo con números, por ejemplo 2900 o 2105.20.',
+            'request_fields.cantidad_a_pagar.required' => 'Falta la cantidad a pagar.',
+            'request_fields.cantidad_a_pagar.regex' => 'Escribe la cantidad a pagar solo con números, por ejemplo 398.',
+            'request_fields.video_desembolso.required' => 'Indica el video de desembolso: SI, NO o RETRO.',
+            'request_fields.video_desembolso.in' => 'El video de desembolso es SI, NO o RETRO (NA solo en una reestructura).',
             'outcome.required' => $outcome,
             'outcome.enum' => $outcome,
             'outcome_amount.required_if' => 'Falta el monto autorizado.',
@@ -269,7 +338,7 @@ class CloseConversationRequest extends ConversationOperationRequest
             $value = is_scalar($sent[$key] ?? null) ? trim((string) $sent[$key]) : '';
 
             if ($value !== '') {
-                $fields[$key] = $key === 'monto_solicitado' ? RequestOutcomeEvidence::display($value) : $value;
+                $fields[$key] = in_array($key, self::MONEY_FIELDS, true) ? RequestOutcomeEvidence::display($value) : $value;
             }
         }
 

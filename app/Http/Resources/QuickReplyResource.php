@@ -31,6 +31,9 @@ class QuickReplyResource extends JsonResource
             'is_active' => $this->is_active,
             'is_deleted' => $this->isDeleted(),
             'is_global' => $this->is_global,
+            // «Usar al completar solicitud» (null: an ordinary reply).
+            'completion_outcome' => $this->completion_outcome?->value,
+            'completion_types' => $this->completion_types ?? [],
             'is_personal' => $this->isPersonal(),
             'is_own' => $this->isPersonal() && $actor !== null && $this->owner_user_id === $actor->id,
             // Only loaded for the supervision segment (other users' replies).

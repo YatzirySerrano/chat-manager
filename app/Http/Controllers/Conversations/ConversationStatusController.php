@@ -4,20 +4,24 @@ namespace App\Http\Controllers\Conversations;
 
 use App\Actions\Conversations\CloseConversation;
 use App\Actions\Conversations\ContinueImportedConversation;
+use App\Actions\Conversations\QueueOutboundMessage;
 use App\Actions\Conversations\ReopenConversation;
 use App\Enums\ConnectionChannel;
+use App\Exceptions\ConversationConflict;
 use App\Http\Requests\Conversations\CloseConversationRequest;
 use App\Http\Requests\Conversations\ConversationOperationRequest;
 use App\Models\Conversation;
 use App\Models\User;
 use App\Services\Messaging\ConnectionModality;
 use App\Support\OutcomeText;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class ConversationStatusController extends ConversationOperationController
 {
-    public function close(CloseConversationRequest $request, Conversation $conversation, CloseConversation $close): RedirectResponse
+    public function close(CloseConversationRequest $request, Conversation $conversation, CloseConversation $close, QueueOutboundMessage $queue): RedirectResponse
     {
         $this->ensureVisible($conversation);
 
@@ -28,12 +32,25 @@ class ConversationStatusController extends ConversationOperationController
         // Optional credit result («Crédito aprobado» / «Rechazada»), completion only.
         $outcome = $completed ? $request->outcome() : null;
 
+        // «Mensaje al asesor»: the reply filled from the form goes out first, as an
+        // ordinary reply of the agent, so the farewell (if any) follows it. A retried
+        // completion reuses its reference and never sends it twice.
+        $message = $request->advisorMessage();
+
+        if ($message !== null) {
+            try {
+                $queue->handle($conversation, $request->user(), $message, $request->string('message_reference')->value());
+            } catch (ConversationConflict|AuthorizationException $exception) {
+                throw ValidationException::withMessages(['advisor_message' => 'No se pudo enviar el mensaje al asesor: '.$exception->getMessage()]);
+            }
+        }
+
         // The completion form's request data (mandatory in Mesa de Control), saved with the close.
         $close->handle($conversation, $request->user(), $request->reason(), $request->version(), $completed, $farewell, $outcome, $request->outcomeAmount(), $completed ? $request->feedbackCount() : null, $request->requestFields());
 
         return $this->done($conversation, $request->user(), ($completed
             ? 'Solicitud completada'.($outcome === null ? '' : ' · '.OutcomeText::of($conversation->refresh())).'. Si el cliente vuelve a escribir, entrará como solicitud nueva a «Pendientes».'
-            : 'Conversación cerrada. Su historial se conserva.').($farewell ? '' : ' No se envió mensaje de despedida.'));
+            : 'Conversación cerrada. Su historial se conserva.').($message === null ? '' : ' Se envió el mensaje al asesor.').($farewell ? '' : ' No se envió mensaje de despedida.'));
     }
 
     public function reopen(ConversationOperationRequest $request, Conversation $conversation, ReopenConversation $reopen): RedirectResponse

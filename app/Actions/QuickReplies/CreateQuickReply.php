@@ -41,6 +41,8 @@ class CreateQuickReply
                 'shortcut' => $data['shortcut'],
                 'body' => $data['body'],
                 'is_global' => $isGlobal,
+                'completion_outcome' => $data['completion_outcome'] ?? null,
+                'completion_types' => $data['completion_types'] ?? null,
             ]);
             $quickReply->owner_user_id = $isPersonal ? $actor->id : null;
             $quickReply->created_by_user_id = $actor->id;

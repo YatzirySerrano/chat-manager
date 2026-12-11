@@ -34,6 +34,7 @@ class SyncRequestSheet extends Command
         {--since= : Queue every request completed since this day (Y-m-d)}
         {--preview : With --since, only show what would be written (nothing is written)}
         {--now : With --since, write right here, without the queue}
+        {--buscar= : List every row of that client in the tabs the app writes, as the API reads them (writes nothing)}
         {--donde= : Show where the requests of that conversation are and would go (writes nothing)}
         {--limpiar : Delete the copies left at the end of a tab (client already in the block of its day)}
         {--quitar-id : Empty the «ID CHATMANAGER» column the app added to each tab}';
@@ -48,6 +49,13 @@ class SyncRequestSheet extends Command
 
         if (! $queue->enabled()) {
             $this->warn('La hoja de Synology está apagada (SYNOLOGY_SHEETS_ENABLED=false).');
+
+            return self::SUCCESS;
+        }
+
+        if (is_string($client = $this->option('buscar')) && $client !== '') {
+            $lines = $sheet->search($client);
+            $this->table(array_keys($lines[0] ?? ['resultado' => '']), array_map('array_values', $lines));
 
             return self::SUCCESS;
         }

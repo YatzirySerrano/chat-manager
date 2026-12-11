@@ -271,6 +271,32 @@ final class SheetLayout
     }
 
     /**
+     * First and last row of that day's block, for diagnostics.
+     *
+     * @return array{0: int, 1: int}|null
+     */
+    public function block(int $day): ?array
+    {
+        $run = $this->mainRun($day);
+
+        return $run === null ? null : [$run[0], $run[count($run) - 1]];
+    }
+
+    /** @return array<string, mixed>|null */
+    public function row(int $row): ?array
+    {
+        return $this->rows[$row] ?? null;
+    }
+
+    /** @return list<int> */
+    public function find(string $client): array
+    {
+        $wanted = trim($client);
+
+        return array_values(array_keys(array_filter($this->rows, fn (array $cells): bool => $wanted !== '' && str_contains($cells['client'], $wanted))));
+    }
+
+    /**
      * The longest stretch of consecutive rows of that day: the day's block.
      *
      * @return list<int>|null

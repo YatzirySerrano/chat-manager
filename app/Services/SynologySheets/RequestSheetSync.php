@@ -333,6 +333,44 @@ class RequestSheetSync
      *
      * @return list<array<string, string|int|null>>
      */
+    public function search(string $client): array
+    {
+        $this->tabs = null;
+        $this->layouts = [];
+        $this->keys = [];
+        $wanted = self::person($client);
+        $lines = [];
+        $written = SynologySheetRow::query()->distinct()->pluck('sheet_title')->all();
+
+        foreach (array_intersect(array_keys($this->tabs()), $written) as $title) {
+            $layout = $this->layout($title);
+
+            foreach ($layout->find($wanted) as $row) {
+                $cells = (array) $layout->row($row);
+                $day = $cells['day'] ?? null;
+                $block = $day === null ? null : $layout->block((int) $day);
+                $lines[] = [
+                    'pestaña' => $title,
+                    'fila' => $row,
+                    'cliente' => $cells['client'] ?? '',
+                    'fecha leída' => $day === null ? '(no se pudo leer)' : (new \DateTimeImmutable('1899-12-30'))->modify('+'.$day.' days')->format('d/m/Y'),
+                    'sucursal' => $cells['branch'] ?? '',
+                    'analista' => trim((string) ($cells['analyst'] ?? '')),
+                    'bloque del día' => $block === null ? '-' : $block[0].'-'.$block[1],
+                    'fuera de bloque' => $layout->misplaced($row) ? 'sí' : 'no',
+                    'registrada por la app' => ($cells['key'] ?? '') !== '' ? $cells['key'] : 'no',
+                ];
+            }
+
+            $lines[] = ['pestaña' => $title, 'fila' => 'filas leídas: '.($this->tabs()[$title]['rowCount'] ?? 0)] + array_fill_keys(['cliente', 'fecha leída', 'sucursal', 'analista', 'bloque del día', 'fuera de bloque', 'registrada por la app'], '');
+        }
+
+        return $lines;
+    }
+
+    /**
+     * @return list<array<string, string|int|null>>
+     */
     public function explain(int $conversationId): array
     {
         $tracked = SynologySheetRow::query()->where('conversation_id', $conversationId)->get()->keyBy('row_key');

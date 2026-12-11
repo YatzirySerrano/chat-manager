@@ -15,6 +15,7 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\MessageTemplate;
 use App\Models\User;
+use App\Services\Conversations\CompletionMessage;
 use App\Services\Conversations\ConversationLifecycle;
 use App\Services\Conversations\CustomerServiceWindow;
 use App\Services\Messaging\ChannelTransports;
@@ -567,6 +568,13 @@ class DeliverOutboundMessage implements ShouldQueue
         }
 
         $sender = User::query()->with(['roles', 'departments'])->find($senderId);
+
+        // «Mensaje al asesor»: queued by whoever completed the request, right
+        // before closing it; it leaves after the close, so only seeing the
+        // conversation is asked.
+        if (($message->metadata[CompletionMessage::MESSAGE_FLAG] ?? false) === true) {
+            return $sender !== null && Gate::forUser($sender)->allows('view', $conversation);
+        }
 
         // A template is an administrative send: its sender must still hold templates.send.
         // The list of missing information is sent by whoever marked the

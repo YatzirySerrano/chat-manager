@@ -12,6 +12,7 @@ use App\Http\Requests\Conversations\CloseConversationRequest;
 use App\Http\Requests\Conversations\ConversationOperationRequest;
 use App\Models\Conversation;
 use App\Models\User;
+use App\Services\Conversations\CompletionMessage;
 use App\Services\Messaging\ConnectionModality;
 use App\Support\OutcomeText;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -39,7 +40,7 @@ class ConversationStatusController extends ConversationOperationController
 
         if ($message !== null) {
             try {
-                $queue->handle($conversation, $request->user(), $message, $request->string('message_reference')->value());
+                $queue->handle($conversation, $request->user(), $message, $request->string('message_reference')->value(), metadata: [CompletionMessage::MESSAGE_FLAG => true]);
             } catch (ConversationConflict|AuthorizationException $exception) {
                 throw ValidationException::withMessages(['advisor_message' => 'No se pudo enviar el mensaje al asesor: '.$exception->getMessage()]);
             }

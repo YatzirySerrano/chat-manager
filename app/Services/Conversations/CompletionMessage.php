@@ -28,6 +28,9 @@ use Illuminate\Support\Collection;
  */
 class CompletionMessage
 {
+    /** Metadata key of the reply sent with the completion (delivered after the close). */
+    public const MESSAGE_FLAG = 'completion_message';
+
     public function __construct(private QuickReplyRenderer $renderer) {}
 
     /**

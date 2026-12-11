@@ -283,9 +283,10 @@ class RequestSheetSync
         }
 
         // A tab without the team's headers (renamed or emptied) is not written blindly.
-        foreach (['FECHA', 'NOMBREDELCLIENTE', 'STATUS'] as $required) {
-            if (! isset($columns[$required])) {
-                throw new SheetsUnavailable("La pestaña «{$title}» no tiene los encabezados de la hoja (FECHA, NOMBRE DEL CLIENTE, STATUS); revisa la fila 1.");
+        // «STATUS DEL CREDITO» in the current format, «STATUS» in the earlier one.
+        foreach (['FECHA', 'NOMBREDELCLIENTE', ['STATUSDELCREDITO', 'STATUS']] as $required) {
+            if (array_intersect((array) $required, array_keys($columns)) === []) {
+                throw new SheetsUnavailable("La pestaña «{$title}» no tiene los encabezados de la hoja (FECHA, NOMBRE DEL CLIENTE, STATUS DEL CREDITO); revisa la fila 1.");
             }
         }
 

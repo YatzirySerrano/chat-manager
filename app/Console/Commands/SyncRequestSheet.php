@@ -129,7 +129,7 @@ class SyncRequestSheet extends Command
      */
     private function preview(RequestSheetSync $sheet, CarbonImmutable $from): int
     {
-        $totals = ['ya está' => 0, 'tomar fila' => 0, 'nueva' => 0, 'nueva pestaña' => 0, 'no se escribe: ya está ese cliente ese día' => 0, 'no se escribe: cliente inválido' => 0];
+        $totals = ['ya está' => 0, 'reubicar en su bloque' => 0, 'tomar fila' => 0, 'fila preparada' => 0, 'insertar en su bloque' => 0, 'nueva al final' => 0, 'nueva pestaña' => 0, 'no se escribe: ya está ese cliente ese día' => 0, 'no se escribe: cliente inválido' => 0];
         $listed = [];
 
         try {
@@ -138,7 +138,13 @@ class SyncRequestSheet extends Command
                 ->chunkById(200, function ($conversations) use ($sheet, &$totals, &$listed): void {
                     foreach ($conversations as $conversation) {
                         foreach ($sheet->preview($conversation->id) as $row) {
-                            $totals[$row['action']]++;
+                            $group = match (true) {
+                                str_starts_with($row['action'], 'reubicar') => 'reubicar en su bloque',
+                                str_starts_with($row['action'], 'fila preparada') => 'fila preparada',
+                                str_starts_with($row['action'], 'insertar') => 'insertar en su bloque',
+                                default => $row['action'],
+                            };
+                            $totals[$group] = ($totals[$group] ?? 0) + 1;
 
                             if ($row['action'] !== 'ya está') {
                                 $listed[] = [$conversation->id, $row['client'], $row['tab'], $row['action'], $row['row'] ?? ''];

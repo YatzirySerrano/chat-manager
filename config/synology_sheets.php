@@ -45,6 +45,21 @@ return [
     // Seconds per API call (opening a large sheet takes a while the first time).
     'timeout' => (int) env('SYNOLOGY_SHEETS_TIMEOUT', 120),
 
+    // Who is who: the analyst's name in ChatManager => as the sheet spells it
+    // (each analyst filters the ANALISTA column by it). Names not listed are
+    // matched by their words («Maribel Solano» → «MARIBEL SOLANO MARTINEZ»).
+    'analysts' => [
+        'Wendy' => 'WENDY J FLORES TELLEZ',
+        'Maribel Solano' => 'MARIBEL SOLANO MARTINEZ',
+        'Angeles Sotelo' => 'ANGELES LIZBETH SOTELO SOTO',
+        'Leticia C' => 'LETICIA CABALLERO GONZALEZ',
+        'Denise' => 'DENISSE SARAHI DE LA SANCHA ARELLANO',
+        'Alejandra' => 'ALEJANDRA ROSAS',
+        'Jennifer' => 'JENNIFER ZULEIMA ZAVALETA GASPAR',
+        'Eva' => 'EVA CRISTINA SANCHEZ VELASCO',
+        'Daniela' => 'DANIELA DOMINGUEZ',
+    ],
+
     // Rows added at the end of a tab that runs out of them.
     'grow_rows' => (int) env('SYNOLOGY_SHEETS_GROW_ROWS', 500),
 

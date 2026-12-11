@@ -4,6 +4,7 @@ namespace App\Services\SynologySheets;
 
 use App\Models\Conversation;
 use App\Models\SynologySheetRow;
+use App\Support\Sheets\SheetLayout;
 use App\Support\Sheets\SheetMonth;
 use App\Support\Sheets\SheetRow;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -59,6 +60,15 @@ class RequestSheetSync
     /** Rows typed by hand (no key), per tab: row number => [date serial|null, client]. @var array<string, array<int, array{0: int|null, 1: string}>> */
     private array $manual = [];
 
+    /** The columns of a prepared row that stay the team's. */
+    private const PREPARED = ['FECHA', 'SEM', 'SUCURSAL', 'ANALISTA', 'FILACERO'];
+
+    /** How each tab is laid out (blocks per day, branch and analyst), read once per write. @var array<string, SheetLayout> */
+    private array $layouts = [];
+
+    /** Prepared rows a preview already gave to a request. @var array<string, list<int>> */
+    private array $planned = [];
+
     public function __construct(
         private SpreadsheetClient $client,
         private RequestSheetRows $rows,
@@ -91,18 +101,26 @@ class RequestSheetSync
             $this->keys = [];
             $this->lastRow = [];
             $this->manual = [];
+            $this->layouts = [];
             $result = ['written' => 0, 'unchanged' => 0, 'cleared' => 0];
 
             foreach ($desired as $data) {
+                $title = $this->tab(SheetMonth::title($data['date']));
+                // Analyst and branch as the tab spells them, so each analyst's filter sees her rows.
+                $layout = $this->layout($title);
+                $data['analista'] = $layout->analyst((string) $data['analista']);
+                $data['sucursal'] = $layout->branch((string) $data['sucursal']);
                 $values = SheetRow::values($data);
                 $notes = SheetRow::notes($data);
-                $title = $this->tab(SheetMonth::title($data['date']));
                 $hash = hash('sha256', $title.'|'.json_encode($values));
                 $known = $tracked->get($data['key']);
                 // V.DESEM and OBSERVACIONES: only those that changed in ChatManager since they were last written.
                 $notesChanged = $known === null ? $notes : self::changedNotes($notes, $known->notes);
+                $misplaced = $known !== null && $known->sheet_title === $title
+                    && ($this->keysOf($title)[$known->row_number] ?? null) === $data['key']
+                    && $layout->misplaced($known->row_number);
 
-                if ($known !== null && $known->sheet_title === $title && $known->values_hash === $hash && $notesChanged === []) {
+                if (! $misplaced && $known !== null && $known->sheet_title === $title && $known->values_hash === $hash && $notesChanged === []) {
                     $result['unchanged']++;
 
                     continue;
@@ -114,6 +132,15 @@ class RequestSheetSync
                 }
 
                 $row = $this->locate($title, $data['key'], $known?->sheet_title === $title ? $known->row_number : null);
+
+                // Written at the end of the tab, away from its day: emptied there and placed in its block.
+                if ($row !== null && $layout->misplaced($row)) {
+                    $this->clear($title, $data['key'], $row);
+                    $layout = $this->layout($title, true);
+                    $row = null;
+                    $notesChanged = $notes;
+                }
+
                 // Typed by hand before ChatManager wrote it (same client and date, no key): taken, never duplicated.
                 $adopted = $row === null && ($row = $this->adopt($title, $data)) !== null;
 
@@ -124,20 +151,26 @@ class RequestSheetSync
                     continue;
                 }
 
-                $new = $row === null;
-                $row ??= $this->nextRow($title);
+                $placed = null;
 
-                if ($new) {
-                    $this->format($title, $row);
+                if ($row === null) {
+                    [$row, $placed] = $this->place($title, $data);
                 }
 
                 $this->put($title, $row, $data['key'], match (true) {
-                    $new => [...$values, ...$notes, ...SheetRow::initialValues()],
+                    // A row the team prepared: its date, week, branch, analyst and FILA CERO stay as they are.
+                    $placed === 'prepared' => array_diff_key([...$values, ...$notes], array_flip(self::PREPARED)),
+                    $placed !== null => [...$values, ...$notes, ...SheetRow::initialValues()],
                     // Only what ChatManager knows: what the team typed and the app lacks stays.
                     $adopted => array_filter([...$values, ...$notes], fn (int|float|string $value): bool => $value !== ''),
                     default => [...$values, ...$notesChanged],
                 });
                 $this->verify($title, $row, $data['key']);
+                unset($this->layouts[$title]);
+
+                if (array_key_exists($title, $this->manual)) {
+                    $this->manual[$title][$row] = [SheetRow::serial($data['date']), self::person($data['cliente'])];
+                }
 
                 SynologySheetRow::query()->updateOrCreate(
                     ['row_key' => $data['key']],
@@ -187,10 +220,13 @@ class RequestSheetSync
             }
 
             $known = $tracked->get($data['key']);
+            $layout = $this->layout($title);
+            $data['analista'] = $layout->analyst((string) $data['analista']);
+            $data['sucursal'] = $layout->branch((string) $data['sucursal']);
             $row = $this->locate($title, $data['key'], $known?->sheet_title === $title ? $known->row_number : null);
 
             if ($row !== null) {
-                $plan[] = [...$base, 'tab' => $title, 'action' => 'ya está', 'row' => $row];
+                $plan[] = [...$base, 'tab' => $title, 'action' => $layout->misplaced($row) ? 'reubicar en su bloque ('.$data['analista'].')' : 'ya está', 'row' => $row];
 
                 continue;
             }
@@ -210,6 +246,16 @@ class RequestSheetSync
 
             if ($action === 'nueva') {
                 $this->manual[$title][-count($plan) - 1] = [SheetRow::serial($data['date']), self::person($data['cliente'])];
+                $day = SheetRow::serial($data['date']);
+                $row = $layout->placeholder($day, $data['analista'], $data['sucursal'], $this->planned[$title] ?? []);
+
+                if ($row !== null) {
+                    $this->planned[$title][] = $row;
+                    $action = 'fila preparada de '.$data['analista'];
+                } else {
+                    $after = $layout->anchor($day, $data['analista'], $data['sucursal']);
+                    $action = $after !== null ? "insertar tras la fila {$after} ({$data['analista']})" : 'nueva al final';
+                }
             }
 
             $plan[] = [...$base, 'tab' => $title, 'action' => $action, 'row' => $row];
@@ -501,6 +547,86 @@ class RequestSheetSync
     }
 
     /**
+     * The layout of a tab: FECHA, SUCURSAL, NOMBRE DEL CLIENTE, ANALISTA and
+     * the key of every row, in one read.
+     */
+    private function layout(string $title, bool $fresh = false): SheetLayout
+    {
+        if (! $fresh && isset($this->layouts[$title])) {
+            return $this->layouts[$title];
+        }
+
+        $columns = $this->columnsOf($title);
+        $wanted = ['day' => 'FECHA', 'branch' => 'SUCURSAL', 'client' => 'NOMBREDELCLIENTE', 'analyst' => 'ANALISTA', 'key' => SheetRow::headerKey(SheetRow::KEY_HEADER)];
+        $indexes = array_filter(array_map(fn (string $header): ?int => $columns[$header] ?? null, $wanted), fn (?int $index): bool => $index !== null);
+        $rows = max(2, $this->tabs()[$title]['rowCount'] ?? 2);
+        $grid = [];
+
+        foreach ($this->client->values($this->range($title, 'A2:'.SheetRow::columnLetter(max($indexes)).$rows)) as $offset => $cells) {
+            $cells = is_array($cells) ? $cells : [];
+            $text = fn (string $field): string => isset($indexes[$field]) && is_scalar($cells[$indexes[$field]] ?? null) ? trim((string) $cells[$indexes[$field]]) : '';
+
+            $grid[$offset + 2] = [
+                'day' => isset($indexes['day']) ? self::daySerial($cells[$indexes['day']] ?? null) : null,
+                'branch' => $text('branch'),
+                'client' => self::person($text('client')),
+                'analyst' => isset($indexes['analyst']) && is_scalar($cells[$indexes['analyst']] ?? null) && trim((string) $cells[$indexes['analyst']]) !== '' ? (string) $cells[$indexes['analyst']] : '',
+                'key' => $text('key'),
+            ];
+        }
+
+        $aliases = [];
+
+        foreach ((array) config('synology_sheets.analysts', []) as $app => $sheet) {
+            $aliases[SheetLayout::name((string) $app)] = (string) $sheet;
+        }
+
+        return $this->layouts[$title] = new SheetLayout($grid, $aliases);
+    }
+
+    /**
+     * Where a new request goes: an empty row the team prepared for its day,
+     * branch and analyst («prepared»); else a row inserted right after her
+     * last one that day, with its color («inserted»); else, when the tab
+     * has nothing of that day, the first empty row at the end («end»).
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{0: int, 1: string}
+     */
+    private function place(string $title, array $data): array
+    {
+        $layout = $this->layout($title);
+        $day = SheetRow::serial($data['date']);
+        $analyst = (string) $data['analista'];
+        $branch = (string) $data['sucursal'];
+
+        $prepared = $layout->placeholder($day, $analyst, $branch);
+
+        if ($prepared !== null) {
+            return [$prepared, 'prepared'];
+        }
+
+        $after = $layout->anchor($day, $analyst, $branch);
+
+        if ($after !== null) {
+            $tab = $this->tabs()[$title];
+            // inheritFromBefore: the new row takes the format and color of $after.
+            $this->client->insertRows($tab['sheetId'], $after, $after + 1);
+            $this->tabs[$title]['rowCount'] = $tab['rowCount'] + 1;
+
+            SynologySheetRow::query()->where('sheet_title', $title)->where('row_number', '>', $after)->increment('row_number');
+            unset($this->keys[$title], $this->manual[$title], $this->lastRow[$title], $this->layouts[$title]);
+
+            return [$after + 1, 'inserted'];
+        }
+
+        $row = $this->nextRow($title);
+        $this->format($title, $row);
+
+        return [$row, 'end'];
+    }
+
+    /**
      * The first empty row after the last used one (in A–D or the key), the tab grown when it has no more rows.
      */
     private function nextRow(string $title): int
@@ -616,7 +742,7 @@ class RequestSheetSync
             $this->client->write($this->range($title, "{$from}{$row}:{$to}{$row}"), [$run]);
         }
 
-        unset($this->keys[$title][$row]);
+        unset($this->keys[$title][$row], $this->manual[$title][$row], $this->layouts[$title]);
     }
 
     /**

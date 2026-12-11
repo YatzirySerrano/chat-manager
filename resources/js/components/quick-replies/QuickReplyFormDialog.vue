@@ -103,12 +103,6 @@ const COMPLETION_OUTCOMES = [
 ] as const;
 const completionTypes = REQUEST_TYPE_OPTIONS;
 
-function toggleCompletionType(type: string, checked: boolean): void {
-    form.completion_types = checked
-        ? [...new Set([...form.completion_types, type])]
-        : form.completion_types.filter((value) => value !== type);
-}
-
 watch(open, (isOpen) => {
     if (!isOpen) {
         return;
@@ -683,53 +677,56 @@ function submit(): void {
                         Desembolso, Cantidad a pagar…). Con «/» se sigue
                         insertando igual que siempre.
                     </p>
-                    <select
-                        v-model="form.completion_outcome"
-                        class="h-9 rounded-md border bg-background px-2 text-sm"
-                        aria-label="Resultado con el que se usa al completar"
-                    >
-                        <option
-                            v-for="option in COMPLETION_OUTCOMES"
-                            :key="option.value"
-                            :value="option.value"
-                        >
-                            {{ option.label }}
-                        </option>
-                    </select>
-                    <InputError
-                        :message="validation.error('completion_outcome')"
-                    />
-                    <template v-if="form.completion_outcome">
-                        <p class="text-xs text-muted-foreground">
-                            Tipo de crédito: márcalos para usarla solo con esos
-                            tipos (por ejemplo «Adicional»); sin ninguno sirve
-                            para cualquier tipo.
-                        </p>
-                        <div class="flex flex-wrap gap-x-4 gap-y-1">
-                            <Label
-                                v-for="type in completionTypes"
-                                :key="type"
-                                class="flex min-h-8 cursor-pointer items-center gap-2 font-normal"
+                    <div class="grid gap-2 sm:grid-cols-2">
+                        <label class="grid gap-1 text-xs font-semibold">
+                            Resultado
+                            <select
+                                v-model="form.completion_outcome"
+                                class="h-9 rounded-md border bg-background px-2 text-sm font-normal"
                             >
-                                <Checkbox
-                                    :model-value="
-                                        form.completion_types.includes(type)
-                                    "
-                                    @update:model-value="
-                                        (checked) =>
-                                            toggleCompletionType(
-                                                type,
-                                                checked === true,
-                                            )
-                                    "
-                                />
-                                {{ type }}
-                            </Label>
-                        </div>
-                        <InputError
-                            :message="validation.error('completion_types')"
-                        />
-                    </template>
+                                <option
+                                    v-for="option in COMPLETION_OUTCOMES"
+                                    :key="option.value"
+                                    :value="option.value"
+                                >
+                                    {{ option.label }}
+                                </option>
+                            </select>
+                        </label>
+                        <label class="grid gap-1 text-xs font-semibold">
+                            Tipo de crédito
+                            <select
+                                :value="form.completion_types[0] ?? ''"
+                                class="h-9 rounded-md border bg-background px-2 text-sm font-normal disabled:opacity-50"
+                                :disabled="!form.completion_outcome"
+                                @change="
+                                    (event) => {
+                                        const value = (
+                                            event.target as HTMLSelectElement
+                                        ).value;
+                                        form.completion_types = value
+                                            ? [value]
+                                            : [];
+                                    }
+                                "
+                            >
+                                <option value="">Cualquier tipo</option>
+                                <option
+                                    v-for="type in completionTypes"
+                                    :key="type"
+                                    :value="type"
+                                >
+                                    {{ type }}
+                                </option>
+                            </select>
+                        </label>
+                    </div>
+                    <InputError
+                        :message="
+                            validation.error('completion_outcome') ??
+                            validation.error('completion_types')
+                        "
+                    />
                 </fieldset>
             </div>
 

@@ -346,6 +346,8 @@ final class RequestFieldCatalog
         $text = (string) preg_replace('/[\p{So}\p{Sk}\p{Cs}\p{Co}\x{FE0E}\x{FE0F}\x{200B}-\x{200F}\x{20E3}\x{2060}\x{FEFF}]/u', '', $text);
         $text = str_replace(['*', '_', '~', '`'], '', $text);
         $text = (string) preg_replace('/^[\s\-–—•·>»▪●◦+]+/u', '', $text);
+        // A numbered list («1 . Cliente:», «2) Monto:», «3.- Producto:»): the number is not part of the label.
+        $text = (string) preg_replace('/^\d{1,2}\s*[.)\-:]+\s*(?=\p{L})/u', '', $text);
         $text = (string) preg_replace('/\s+/u', ' ', $text);
 
         return trim($text);

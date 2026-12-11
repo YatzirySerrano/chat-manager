@@ -109,3 +109,18 @@ test('an authorization written on one line is approved with its amount', functio
     'several lines' => ["*Se autoriza crédito nuevo*\nProducto: S12\nMonto autorizado: \$3000"],
     'quote pasted on top' => ["> Cliente: Ana\n> Monto solicitado: \$3000\n\n*Se autoriza crédito nuevo* Producto: S12 Monto autorizado: \$3000"],
 ]);
+
+test('a numbered request is read: the numbers are not part of the labels', function (string $text) {
+    $request = RequestSubmission::read($text);
+
+    expect($request['fields'] ?? [])->toMatchArray([
+        'cliente' => 'maria del carmen yopihua peralta',
+        'monto_solicitado' => '7000',
+        'producto' => 'crece 12',
+        'telefono' => '2712630406',
+        'dia_de_pago' => 'viernes',
+    ]);
+})->with([
+    'puntos' => ["Solicito autorización para renovación de crédito sin actividad\n\n1 . Cliente: maria del carmen yopihua peralta \n 2. Monto solicitado: 7000\n 3. Producto: crece 12\n 4. Nombre de la empresa donde labora:  farmacia guadalajara\n 5. Teléfono: 2712630406\n 6. Número de cuenta: 56870296985\n 7. Día de pago: viernes"],
+    'paréntesis y guiones' => ["Solicitud de crédito\n1) Cliente: maria del carmen yopihua peralta\n2.- Monto solicitado: 7000\n3- Producto: crece 12\n4) Telefono: 2712630406\n5) Dia de pago: viernes"],
+]);

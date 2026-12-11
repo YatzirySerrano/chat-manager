@@ -33,6 +33,7 @@ class SyncRequestSheet extends Command
         {--conversation= : Write this conversation now}
         {--since= : Queue every request completed since this day (Y-m-d)}
         {--preview : With --since, only show what would be written (nothing is written)}
+        {--now : With --since, write right here, without the queue}
         {--quitar-id : Empty the «ID CHATMANAGER» column the app added to each tab}';
 
     protected $description = 'Write the completed requests to the Synology sheet «ATENCION A SOLICITUDES»';
@@ -102,6 +103,22 @@ class SyncRequestSheet extends Command
 
             if ($this->option('preview')) {
                 return $this->preview($sheet, $from);
+            }
+
+            if ($this->option('now')) {
+                $ids = Conversation::query()->whereNotNull('completed_at')->where('completed_at', '>=', $from)->orderBy('id')->pluck('id');
+                $bar = $this->output->createProgressBar($ids->count());
+
+                foreach ($ids as $id) {
+                    // The job itself: same state rows and retries as the queue.
+                    (new SyncRequestToSheet((int) $id))->handle($sheet);
+                    $bar->advance();
+                }
+
+                $bar->finish();
+                $this->newLine();
+
+                return $this->status();
             }
             $count = 0;
 

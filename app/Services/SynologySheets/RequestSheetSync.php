@@ -60,6 +60,9 @@ class RequestSheetSync
     /** Rows typed by hand (no key), per tab: row number => [date serial|null, client]. @var array<string, array<int, array{0: int|null, 1: string}>> */
     private array $manual = [];
 
+    /** Whether the cached reads must be read again (always at the start; after any write). */
+    private bool $stale = true;
+
     /** The columns of a prepared row that stay the team's. */
     private const PREPARED = ['FECHA', 'SEM', 'SUCURSAL', 'ANALISTA', 'FILACERO'];
 
@@ -96,12 +99,17 @@ class RequestSheetSync
         }
 
         try {
-            $this->tabs = null;
-            $this->columns = [];
-            $this->keys = [];
-            $this->lastRow = [];
-            $this->manual = [];
-            $this->layouts = [];
+            // Read again only after a write (a batch of unchanged requests costs no reads).
+            if ($this->stale) {
+                $this->tabs = null;
+                $this->columns = [];
+                $this->keys = [];
+                $this->lastRow = [];
+                $this->manual = [];
+                $this->layouts = [];
+                $this->stale = false;
+            }
+
             $result = ['written' => 0, 'unchanged' => 0, 'cleared' => 0];
 
             foreach ($desired as $data) {
@@ -188,6 +196,8 @@ class RequestSheetSync
                     $result['cleared']++;
                 }
             }
+
+            $this->stale = $result['written'] > 0 || $result['cleared'] > 0;
 
             return $result;
         } finally {

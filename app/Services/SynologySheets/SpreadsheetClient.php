@@ -125,6 +125,20 @@ class SpreadsheetClient
     }
 
     /**
+     * Deletes rows or columns [startIndex, endIndex) (from 0) of a tab.
+     */
+    public function deleteDimension(string $sheetId, string $dimension, int $startIndex, int $endIndex): void
+    {
+        $this->call('borrar '.($dimension === 'ROWS' ? 'filas' : 'columnas'), fn (PendingRequest $http) => $http->post($this->path('/batchUpdate'), [
+            'requests' => [[
+                'deleteDimension' => [
+                    'range' => ['sheetId' => $sheetId, 'dimension' => $dimension, 'startIndex' => $startIndex, 'endIndex' => $endIndex],
+                ],
+            ]],
+        ]));
+    }
+
+    /**
      * Logs in now (the cached token is replaced). For the status command.
      */
     public function login(): void

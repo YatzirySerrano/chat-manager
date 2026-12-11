@@ -242,6 +242,35 @@ final class SheetLayout
     }
 
     /**
+     * Rows left away from their day's block whose client is already in
+     * that block (the copies left at the end of the tab): safe to delete.
+     *
+     * @return list<int>
+     */
+    public function strays(): array
+    {
+        $strays = [];
+
+        foreach ($this->rows as $row => $cells) {
+            if ($cells['client'] === '' || ! $this->misplaced($row)) {
+                continue;
+            }
+
+            foreach ($this->mainRun((int) $cells['day']) ?? [] as $other) {
+                $name = $this->rows[$other]['client'];
+
+                if ($name !== '' && ($name === $cells['client'] || (min(strlen($name), strlen($cells['client'])) >= 8 && levenshtein($name, $cells['client']) <= 2))) {
+                    $strays[] = $row;
+
+                    break;
+                }
+            }
+        }
+
+        return $strays;
+    }
+
+    /**
      * The longest stretch of consecutive rows of that day: the day's block.
      *
      * @return list<int>|null

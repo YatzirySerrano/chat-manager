@@ -143,7 +143,7 @@ class RequestSheetSync
 
                 // Written at the end of the tab, away from its day: emptied there and placed in its block.
                 if ($row !== null && $layout->misplaced($row)) {
-                    $this->clear($title, $data['key'], $row);
+                    $this->clear($title, $data['key'], $row, true);
                     $layout = $this->layout($title, true);
                     $row = null;
                     $notesChanged = $notes;
@@ -308,13 +308,64 @@ class RequestSheetSync
 
                 for ($from = 1; $from <= $rows; $from += 2000) {
                     $to = min($rows, $from + 1999);
-                    $this->client->write($this->range($title, "{$column}{$from}:{$column}{$to}"), array_fill(0, $to - $from + 1, ['']));
+                    $this->client->write($this->range($title, "{$column}{$from}:{$column}{$to}"), array_fill(0, $to - $from + 1, [null]));
+                }
+
+                // The API ignores empty writes: the column (only the app's) is deleted.
+                $header = $this->client->values($this->range($title, "{$column}1"))[0][0] ?? null;
+
+                if (is_scalar($header) && trim((string) $header) !== '') {
+                    $this->client->deleteDimension($tab['sheetId'], 'COLUMNS', $index, $index + 1);
                 }
 
                 $removed[$title] = $rows;
             }
 
             return $removed;
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * Deletes the copies left at the end of a tab: rows away from their
+     * day's block whose client is already written inside it.
+     *
+     * @return array<string, list<int>> tab => rows deleted
+     */
+    public function removeStrays(): array
+    {
+        $lock = Cache::lock('synology-sheets:'.$this->client->spreadsheetId(), self::LOCK_SECONDS);
+        $lock->block(120);
+
+        try {
+            $this->stale = true;
+            $this->tabs = null;
+            $this->layouts = [];
+            $this->keys = [];
+            $deleted = [];
+
+            foreach (array_keys($this->tabs()) as $title) {
+                try {
+                    $strays = $this->layout($title)->strays();
+                } catch (SheetsUnavailable) {
+                    continue;
+                }
+
+                rsort($strays);
+
+                foreach ($strays as $row) {
+                    $this->client->deleteDimension($this->tabs()[$title]['sheetId'], 'ROWS', $row - 1, $row);
+                    SynologySheetRow::query()->where('sheet_title', $title)->where('row_number', $row)->delete();
+                    SynologySheetRow::query()->where('sheet_title', $title)->where('row_number', '>', $row)->decrement('row_number');
+                }
+
+                if ($strays !== []) {
+                    $deleted[$title] = $strays;
+                }
+            }
+
+            return $deleted;
         } finally {
             $lock->release();
         }
@@ -760,8 +811,12 @@ class RequestSheetSync
         }
     }
 
-    /** Empties the request's row (only the app's columns), wherever its key is now. */
-    private function clear(string $title, string $key, int $hint): void
+    /**
+     * Empties the request's row (only the app's columns). A row the app
+     * added itself away from its day's block ($whole) is deleted instead
+     * when the sheet keeps the old values (the API ignores empty writes).
+     */
+    private function clear(string $title, string $key, int $hint, bool $whole = false): void
     {
         if (! array_key_exists($title, $this->tabs())) {
             return;
@@ -779,7 +834,7 @@ class RequestSheetSync
 
         foreach ($owned as $header) {
             if (isset($columns[$header])) {
-                $cells[$columns[$header]] = '';
+                $cells[$columns[$header]] = null;
             }
         }
 
@@ -787,6 +842,22 @@ class RequestSheetSync
             $from = SheetRow::columnLetter($start);
             $to = SheetRow::columnLetter($start + count($run) - 1);
             $this->client->write($this->range($title, "{$from}{$row}:{$to}{$row}"), [$run]);
+        }
+
+        $client = $this->client->values($this->range($title, SheetRow::columnLetter($columns['NOMBREDELCLIENTE']).$row))[0][0] ?? null;
+
+        if (is_scalar($client) && trim((string) $client) !== '') {
+            if (! $whole) {
+                throw new SheetsUnavailable("La fila {$row} de «{$title}» no se pudo vaciar; se reintenta.");
+            }
+
+            $this->client->deleteDimension($this->tabs()[$title]['sheetId'], 'ROWS', $row - 1, $row);
+            $this->tabs[$title]['rowCount']--;
+            SynologySheetRow::query()->where('row_key', $key)->delete();
+            SynologySheetRow::query()->where('sheet_title', $title)->where('row_number', '>', $row)->decrement('row_number');
+            unset($this->keys[$title], $this->manual[$title], $this->lastRow[$title], $this->layouts[$title]);
+
+            return;
         }
 
         unset($this->keys[$title][$row], $this->manual[$title][$row], $this->layouts[$title]);

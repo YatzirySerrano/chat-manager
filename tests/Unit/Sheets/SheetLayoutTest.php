@@ -60,3 +60,15 @@ it('sees a row written at the end of the tab as out of its day\'s block', functi
         ->and($layout->misplaced(4))->toBeFalse()
         ->and($layout->misplaced(8))->toBeFalse();
 });
+
+it('finds the copies left at the end of the tab whose client is already in its block', function () {
+    $layout = new SheetLayout([
+        2 => layoutRow(100, 'Tula', 'MARIANNE ALEXA ALPIZAR MARTINEZ', 'WENDY J FLORES TELLEZ'),
+        3 => layoutRow(100, 'Tula', '', 'WENDY J FLORES TELLEZ'),
+        4 => layoutRow(101, 'Tula', '', 'MARIBEL SOLANO MARTINEZ'),
+        5 => layoutRow(100, 'TULA', 'MARIANNE ALEXA ALPIZAR MARTINEZ', 'Wendy💕'),
+        6 => layoutRow(100, 'TULA', 'OTRA CLIENTA NUEVA', 'Wendy💕'),
+    ]);
+
+    expect($layout->strays())->toBe([5]);
+});

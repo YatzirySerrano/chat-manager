@@ -34,6 +34,7 @@ class SyncRequestSheet extends Command
         {--since= : Queue every request completed since this day (Y-m-d)}
         {--preview : With --since, only show what would be written (nothing is written)}
         {--now : With --since, write right here, without the queue}
+        {--limpiar : Delete the copies left at the end of a tab (client already in the block of its day)}
         {--quitar-id : Empty the «ID CHATMANAGER» column the app added to each tab}';
 
     protected $description = 'Write the completed requests to the Synology sheet «ATENCION A SOLICITUDES»';
@@ -46,6 +47,24 @@ class SyncRequestSheet extends Command
 
         if (! $queue->enabled()) {
             $this->warn('La hoja de Synology está apagada (SYNOLOGY_SHEETS_ENABLED=false).');
+
+            return self::SUCCESS;
+        }
+
+        if ($this->option('limpiar')) {
+            try {
+                $deleted = $sheet->removeStrays();
+
+                foreach ($deleted as $title => $rows) {
+                    $this->line("«{$title}»: borradas ".count($rows).' filas sobrantes ('.implode(', ', array_reverse($rows)).').');
+                }
+
+                $this->info($deleted === [] ? 'No hay filas sobrantes.' : 'Listo.');
+            } catch (Throwable $exception) {
+                $this->error($exception->getMessage());
+
+                return self::FAILURE;
+            }
 
             return self::SUCCESS;
         }

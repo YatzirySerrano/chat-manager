@@ -14,7 +14,8 @@ use Illuminate\Support\Facades\Http;
  * Laravel HTTP client.
  *
  * The token (a JWT valid 28 days, tied to the DSM session) is kept in the
- * cache and asked again once when the API answers 401: a DSM restart only
+ * cache and asked again once when the API answers 401 or 403 (the DSM
+ * session behind it ended): a DSM restart only
  * costs one login. Every failure is a SheetsUnavailable whose message names
  * the operation and the HTTP status, never cell values nor credentials, so
  * it can be logged and shown in the sync state as is.
@@ -172,7 +173,8 @@ class SpreadsheetClient
         try {
             $response = $send($this->http($this->token()));
 
-            if ($response->status() === 401) {
+            // 401, or 403 once the DSM session behind the token is gone: log in again once.
+            if (in_array($response->status(), [401, 403], true)) {
                 Cache::forget(self::TOKEN_KEY);
                 $response = $send($this->http($this->token()));
             }

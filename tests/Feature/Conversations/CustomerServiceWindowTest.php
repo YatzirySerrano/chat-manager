@@ -300,6 +300,29 @@ test('a queued reply is not sent when its author can no longer reply', function 
     'conversation closed' => [fn (Conversation $conversation) => $conversation->forceFill(['status' => 'closed', 'closed_at' => now()])->save()],
 ]);
 
+test('the advisor message of a completion is delivered after the close, whoever closed it', function () {
+    $transport = recordingTransport();
+    $conversation = attendedConversation($this->agent, $this->department, CarbonImmutable::now()->subHour());
+    $message = Message::factory()->create([
+        'conversation_id' => $conversation->id,
+        'direction' => MessageDirection::Outbound,
+        'status' => MessageStatus::Queued,
+        'sender_user_id' => $this->agent->id,
+        'metadata' => [App\Services\Conversations\CompletionMessage::MESSAGE_FLAG => true],
+        'client_reference' => (string) Str::uuid(),
+    ]);
+
+    // Closed (and handed to someone else) before the job ran.
+    $conversation->forceFill([
+        'status' => 'closed', 'closed_at' => now(), 'closed_by_user_id' => null,
+        'assigned_user_id' => User::factory()->agent()->inDepartments($this->department)->create()->id,
+    ])->save();
+    app()->call([new DeliverOutboundMessage($message->id), 'handle']);
+
+    expect($message->refresh()->status)->toBe(MessageStatus::Accepted)
+        ->and($transport->sent)->toBe([$message->id]);
+});
+
 test('automatic messages without a human author are still delivered', function () {
     $transport = recordingTransport();
     $conversation = attendedConversation($this->agent, $this->department, CarbonImmutable::now()->subHour());

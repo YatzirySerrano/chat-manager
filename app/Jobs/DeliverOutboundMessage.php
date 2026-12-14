@@ -567,17 +567,14 @@ class DeliverOutboundMessage implements ShouldQueue
             return true;
         }
 
-        $sender = User::query()->with(['roles', 'departments'])->find($senderId);
-
         // «Mensaje al asesor»: queued by whoever completed the request, right
-        // before closing it; it leaves after the close, so only seeing the
-        // conversation is asked.
+        // before closing it, after checking they could reply; it always leaves
+        // after the close, so nothing about the sender is asked again.
         if (($message->metadata[CompletionMessage::MESSAGE_FLAG] ?? false) === true) {
-            // Closed by then: whoever closed it, or who can still consult it, may send it.
-            return $sender !== null && ($conversation->closed_by_user_id === $sender->id
-                || Gate::forUser($sender)->allows('view', $conversation)
-                || Gate::forUser($sender)->allows('consult', $conversation));
+            return true;
         }
+
+        $sender = User::query()->with(['roles', 'departments'])->find($senderId);
 
         // A template is an administrative send: its sender must still hold templates.send.
         // The list of missing information is sent by whoever marked the

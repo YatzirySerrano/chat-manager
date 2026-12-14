@@ -323,6 +323,23 @@ test('the advisor message of a completion is delivered after the close, whoever 
         ->and($transport->sent)->toBe([$message->id]);
 });
 
+test('a reply written right before completing is delivered after the close', function () {
+    $transport = recordingTransport();
+    $conversation = attendedConversation($this->agent, $this->department, CarbonImmutable::now()->subHour());
+    $message = Message::factory()->create([
+        'conversation_id' => $conversation->id,
+        'direction' => MessageDirection::Outbound,
+        'status' => MessageStatus::Queued,
+        'sender_user_id' => $this->agent->id,
+        'client_reference' => (string) Str::uuid(),
+    ]);
+
+    $conversation->forceFill(['status' => 'closed', 'closed_at' => now(), 'closed_by_user_id' => $this->agent->id])->save();
+    app()->call([new DeliverOutboundMessage($message->id), 'handle']);
+
+    expect($message->refresh()->status)->toBe(MessageStatus::Accepted);
+});
+
 test('automatic messages without a human author are still delivered', function () {
     $transport = recordingTransport();
     $conversation = attendedConversation($this->agent, $this->department, CarbonImmutable::now()->subHour());

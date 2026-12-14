@@ -570,7 +570,7 @@ class DeliverOutboundMessage implements ShouldQueue
         // «Mensaje al asesor»: queued by whoever completed the request, right
         // before closing it, after checking they could reply; it always leaves
         // after the close, so nothing about the sender is asked again.
-        if (($message->metadata[CompletionMessage::MESSAGE_FLAG] ?? false) === true) {
+        if (self::queuedWithTheClose($message, $conversation)) {
             return true;
         }
 
@@ -587,6 +587,24 @@ class DeliverOutboundMessage implements ShouldQueue
         };
 
         return $sender !== null && Gate::forUser($sender)->allows($ability, $conversation);
+    }
+
+    /**
+     * Written before the close and left after it: the «Mensaje al asesor», or
+     * a reply the agent sent right before completing (still queued when the
+     * conversation closed). Its author could reply when it was written.
+     */
+    public static function queuedWithTheClose(Message $message, Conversation $conversation): bool
+    {
+        if (($message->metadata[CompletionMessage::MESSAGE_FLAG] ?? false) === true) {
+            return true;
+        }
+
+        return $conversation->closed_at !== null
+            && $message->sender_user_id !== null
+            && $conversation->closed_by_user_id === $message->sender_user_id
+            && $message->created_at !== null
+            && $message->created_at->lessThanOrEqualTo($conversation->closed_at->copy()->addSeconds(5));
     }
 
     private function templateRefusal(Message $message, Conversation $conversation): ?string

@@ -7,12 +7,13 @@ use App\Enums\MessageStatus;
 use App\Events\Messaging\MessageStatusChanged;
 use App\Jobs\DeliverOutboundMessage;
 use App\Models\Message;
-use App\Services\Conversations\CompletionMessage;
 use Illuminate\Console\Command;
 
 /**
- * «Mensaje al asesor» blocked as «Fallido» because it left after the close
- * (sender_not_allowed): lists them and, with --enviar, queues them again.
+ * Messages written right before completing a request (the «Mensaje al
+ * asesor» or the agent's last reply) that were blocked as «Fallido» because
+ * they left after the close (sender_not_allowed): lists them and, with
+ * --enviar, queues them again.
  */
 class ResendAdvisorMessages extends Command
 {
@@ -27,10 +28,13 @@ class ResendAdvisorMessages extends Command
             ->where('direction', MessageDirection::Outbound->value)
             ->where('status', MessageStatus::Failed->value)
             ->where('error_code', 'sender_not_allowed')
-            ->where('metadata->'.CompletionMessage::MESSAGE_FLAG, true)
             ->with('conversation.contact')
             ->orderBy('id')
-            ->get();
+            ->get()
+            // Filtered here: a JSON «true» is not compared the same in MariaDB.
+            ->filter(fn (Message $message): bool => $message->conversation !== null
+                && DeliverOutboundMessage::queuedWithTheClose($message, $message->conversation))
+            ->values();
 
         if ($messages->isEmpty()) {
             $this->info('No hay mensajes al asesor bloqueados.');

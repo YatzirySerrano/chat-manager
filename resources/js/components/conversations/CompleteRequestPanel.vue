@@ -329,6 +329,9 @@ const messageEdited = ref(false);
 /* The result was already sent in the chat: sending it again is off by default. */
 const alreadySent = ref(false);
 const messageLoaded = ref(false);
+/* The proposal of the reply: never complete without it by accident (slow or failed load). */
+const messageState = ref<'loading' | 'ready' | 'failed'>('loading');
+let messageAttempt = 0;
 let messageReference = '';
 
 function newReference(): string {
@@ -350,6 +353,7 @@ function resetMessage(): void {
     messageEdited.value = false;
     alreadySent.value = false;
     messageLoaded.value = false;
+    messageState.value = 'loading';
     messageReference = newReference();
 }
 
@@ -391,6 +395,8 @@ async function loadMessage(): Promise<void> {
         return;
     }
 
+    const attempt = ++messageAttempt;
+    messageState.value = 'loading';
     messageRequest.cancel();
     messageRequest.quick_reply_id = replyPicked.value ? replyId.value : null;
     messageRequest.outcome = outcome.value;
@@ -420,8 +426,15 @@ async function loadMessage(): Promise<void> {
         if (!messageEdited.value) {
             messageText.value = result.text ?? '';
         }
+
+        if (attempt === messageAttempt) {
+            messageState.value = 'ready';
+        }
     } catch {
-        // Only a convenience: the analyst can still write the reply in the chat.
+        // A newer request replaced this one: that one decides.
+        if (attempt === messageAttempt) {
+            messageState.value = 'failed';
+        }
     }
 }
 
@@ -633,12 +646,19 @@ function validate(): Partial<Record<ErrorKey, string>> {
         }
     }
 
-    if (
-        sendMessage.value &&
-        shownOptions.value.length > 0 &&
-        messageText.value.trim() === ''
-    ) {
-        found.advisor_message = MISSING.advisor_message;
+    if (requestForm.value && outcome.value !== null && sendMessage.value) {
+        if (messageState.value === 'loading') {
+            found.advisor_message =
+                'Espera a que se prepare el mensaje al asesor.';
+        } else if (messageState.value === 'failed') {
+            found.advisor_message =
+                'No se pudo preparar el mensaje al asesor. Pulsa «Reintentar» o desmarca «Enviar al completar».';
+        } else if (
+            shownOptions.value.length > 0 &&
+            messageText.value.trim() === ''
+        ) {
+            found.advisor_message = MISSING.advisor_message;
+        }
     }
 
     if (feedback.value === null) {
@@ -1868,7 +1888,51 @@ const labelClass =
                                 <legend class="mb-2 text-sm font-semibold">
                                     Mensaje al asesor
                                 </legend>
-                                <template v-if="shownOptions.length > 0">
+                                <div
+                                    v-if="messageState !== 'ready'"
+                                    class="grid gap-2"
+                                >
+                                    <p
+                                        v-if="messageState === 'loading'"
+                                        class="text-xs text-muted-foreground"
+                                    >
+                                        Preparando el mensaje al asesor…
+                                    </p>
+                                    <template v-else>
+                                        <p class="text-xs text-destructive">
+                                            No se pudo preparar el mensaje al
+                                            asesor. No completes hasta
+                                            reintentar, o desmarca «Enviar al
+                                            completar» si no quieres mandarlo.
+                                        </p>
+                                        <div class="flex items-center gap-3">
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                :disabled="processing"
+                                                @click="loadMessage"
+                                            >
+                                                Reintentar
+                                            </Button>
+                                            <label
+                                                class="flex cursor-pointer items-center gap-2 text-sm"
+                                            >
+                                                <input
+                                                    v-model="sendMessage"
+                                                    type="checkbox"
+                                                    class="size-4 accent-primary"
+                                                    :disabled="processing"
+                                                />
+                                                Enviar al completar
+                                            </label>
+                                        </div>
+                                    </template>
+                                    <InputError
+                                        :message="errorOf('advisor_message')"
+                                    />
+                                </div>
+                                <template v-else-if="shownOptions.length > 0">
                                     <label
                                         class="flex cursor-pointer items-center gap-2 text-sm"
                                     >

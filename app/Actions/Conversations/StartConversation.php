@@ -148,6 +148,8 @@ class StartConversation
             return $this->continueUnclosed($unclosed, $actor);
         }
 
+        $this->refuseAfterCompletedToday($contact);
+
         try {
             $conversation = DB::transaction(fn (): Conversation => $this->start($connection, $contact, $department, $actor));
         } catch (UniqueConstraintViolationException) {
@@ -156,6 +158,40 @@ class StartConversation
         }
 
         return ['conversation' => $conversation, 'outcome' => $this->acceptOrQueue($conversation, $actor, startedByActor: true)];
+    }
+
+    /**
+     * A request of this contact completed today: a new chat would count as a
+     * second request in the reports (and in the sheet). Whatever is missing
+     * (the authorization message, data) goes in that one, reopening it.
+     *
+     * @throws ConversationConflict
+     */
+    private function refuseAfterCompletedToday(Contact $contact): void
+    {
+        $timezone = (string) config('synology_sheets.timezone', 'America/Mexico_City');
+
+        $completed = Conversation::query()
+            ->where('contact_id', $contact->id)
+            ->live()
+            ->whereNotNull('completed_at')
+            ->whereNull('not_request_at')
+            ->where('completed_at', '>=', now($timezone)->startOfDay()->utc())
+            ->with('closedBy:id,name')
+            ->orderByDesc('completed_at')
+            ->first();
+
+        if ($completed === null) {
+            return;
+        }
+
+        $at = $completed->completed_at->timezone($timezone)->format('g:i a');
+        $by = $completed->closedBy?->name;
+
+        throw new ConversationConflict(
+            "Este contacto ya tiene una solicitud completada hoy a las {$at}".($by !== null ? " por {$by}" : '')
+            .'. Para escribirle o corregir datos, abre esa conversación y usa «Reabrir»: un chat nuevo se contaría como otra solicitud en los reportes.'
+        );
     }
 
     /**

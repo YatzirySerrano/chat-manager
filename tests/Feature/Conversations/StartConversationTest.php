@@ -90,7 +90,7 @@ test('the agent’s own open conversation is reused instead of creating another'
         ->post(route('conversations.start.store'), [
             'connection_id' => $connection->id,
             'department_id' => $department->id,
-            'contact_id' => $contact->id,
+            'phone' => '5512345678',
         ])
         ->assertRedirect(route('conversations.show', $open));
 });
@@ -145,3 +145,51 @@ test('the dialog lists the agent’s WhatsApp connections, departments and recen
         ->assertOk()
         ->assertJsonPath('typed_phone', '+525598765432');
 });
+
+test('a contact with a request completed today cannot get a new chat: it would be a second request', function () {
+    [$department, $connection, $agent] = startChatSetup();
+    $contact = Contact::factory()->create(['phone_e164' => '+525512345678']);
+    Conversation::factory()->inDepartment($department)->create([
+        'connection_id' => $connection->id,
+        'contact_id' => $contact->id,
+        'status' => ConversationStatus::Closed,
+        'closed_at' => now(),
+        'completed_at' => now(),
+        'closed_by_user_id' => $agent->id,
+    ]);
+
+    $this->actingAs($agent)
+        ->post(route('conversations.start.store'), [
+            'connection_id' => $connection->id,
+            'department_id' => $department->id,
+            'phone' => '5512345678',
+        ])
+        ->assertSessionHasErrors('start');
+
+    expect(Conversation::query()->where('contact_id', $contact->id)->count())->toBe(1);
+});
+
+test('a request completed on an earlier day, or discarded as «No fue solicitud», does not block a new chat', function (array $state) {
+    [$department, $connection, $agent] = startChatSetup();
+    $contact = Contact::factory()->create(['phone_e164' => '+525512345678']);
+    Conversation::factory()->inDepartment($department)->create([
+        'connection_id' => $connection->id,
+        'contact_id' => $contact->id,
+        'status' => ConversationStatus::Closed,
+        'closed_at' => now()->subDays(2),
+        ...$state,
+    ]);
+
+    $this->actingAs($agent)
+        ->post(route('conversations.start.store'), [
+            'connection_id' => $connection->id,
+            'department_id' => $department->id,
+            'phone' => '5512345678',
+        ])
+        ->assertSessionHasNoErrors();
+
+    expect(Conversation::query()->where('contact_id', $contact->id)->count())->toBe(2);
+})->with([
+    'yesterday' => [['completed_at' => now()->subDays(2)]],
+    'not a request' => [['completed_at' => now(), 'not_request_at' => now()]],
+]);

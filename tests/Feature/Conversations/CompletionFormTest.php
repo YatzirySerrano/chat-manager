@@ -38,7 +38,7 @@ function postCompletion(Conversation $conversation, User $actor, array $form)
 
 test('the completion form saves the request data, the result and «¿Fue reproceso?»', function () {
     postCompletion($this->conversation, $this->agent, completionForm([
-        'request_fields' => ['cliente' => 'Ana Leticia', 'sucursal' => 'Atlacomulco', 'producto' => 'S12', 'tipo' => 'Nuevo', 'monto_solicitado' => '$3,000.50'],
+        'request_fields' => ['cliente' => 'Ana Leticia', 'sucursal' => 'Atlacomulco', 'producto' => 'S12', 'tipo' => 'Nuevo', 'monto_solicitado' => '$3,000.50', 'desembolso' => '2400', 'cantidad_a_pagar' => '398', 'video_desembolso' => 'SI'],
         'outcome_amount' => '$2,500',
         'feedback_count' => 2,
     ]))->assertRedirect()->assertSessionHasNoErrors();
@@ -57,13 +57,16 @@ test('the completion form saves the request data, the result and «¿Fue reproce
             'producto' => 'S12',
             'tipo' => 'Nuevo',
             'monto_solicitado' => '$3,000.50',
+            'desembolso' => '$2,400',
+            'cantidad_a_pagar' => '$398',
+            'video_desembolso' => 'SI',
             'monto_autorizado' => '$2,500',
         ]);
 });
 
 test('a restructuring needs no product nor amount and authorizes none', function () {
     postCompletion($this->conversation, $this->agent, completionForm([
-        'request_fields' => ['cliente' => 'Ana Leticia', 'sucursal' => 'Atlacomulco', 'producto' => '', 'tipo' => 'Reestructura', 'monto_solicitado' => ''],
+        'request_fields' => ['cliente' => 'Ana Leticia', 'sucursal' => 'Atlacomulco', 'producto' => '', 'tipo' => 'Reestructura', 'monto_solicitado' => '', 'cantidad_a_pagar' => '398'],
         'outcome_amount' => '$2,500',
     ]))->assertSessionHasNoErrors();
 
@@ -76,6 +79,7 @@ test('a restructuring needs no product nor amount and authorizes none', function
             'cliente' => 'Ana Leticia',
             'sucursal' => 'Atlacomulco',
             'tipo' => 'Reestructura',
+            'cantidad_a_pagar' => '$398',
         ]);
 });
 
@@ -272,3 +276,13 @@ test('completing from the split asks for every answer of every request', functio
         ->status->not->toBe(ConversationStatus::Closed)
         ->and($this->conversation->creditRequests()->count())->toBe(0);
 });
+
+test('an approved credit is not completed without its resolution, nor from a page with the old form', function (array $form, string $error) {
+    postCompletion($this->conversation, $this->agent, $form)->assertSessionHasErrors($error);
+
+    expect($this->conversation->refresh()->status)->not->toBe(ConversationStatus::Closed);
+})->with([
+    'no disbursement' => fn () => [completionForm(['request_fields' => ['cliente' => 'Ana', 'sucursal' => 'Toluca', 'producto' => 'S12', 'monto_solicitado' => '3000']]), 'request_fields.desembolso'],
+    'old form (page not reloaded)' => fn () => [array_diff_key(completionForm(), ['form_version' => true]), 'form_version'],
+    'no advisor message' => fn () => [array_diff_key(completionForm(), ['advisor_message' => true, 'message_reference' => true]), 'advisor_message'],
+]);

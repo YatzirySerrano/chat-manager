@@ -507,11 +507,11 @@ const shownOptions = computed(() =>
           ),
 );
 
+/* Mesa de Control: the field manager always gets the result, unless it was already sent in the chat. */
 const willSendMessage = computed(
     () =>
         requestForm.value &&
-        sendMessage.value &&
-        shownOptions.value.length > 0 &&
+        (sendMessage.value || !alreadySent.value) &&
         messageText.value.trim() !== '',
 );
 
@@ -573,7 +573,8 @@ const MISSING: Record<ErrorKey, string> = {
     desembolso: 'Falta el desembolso.',
     cantidad_a_pagar: 'Falta la cantidad a pagar.',
     video_desembolso: 'Indica el video de desembolso: SI, NO o RETRO.',
-    advisor_message: 'Escribe el mensaje al asesor o desmarca «Enviar».',
+    advisor_message:
+        'Falta el mensaje al asesor: elige la respuesta o escríbelo. Sin él no se completa.',
     feedback_count: 'Responde si fue reproceso.',
 };
 const NOT_A_NUMBER =
@@ -646,17 +647,18 @@ function validate(): Partial<Record<ErrorKey, string>> {
         }
     }
 
-    if (requestForm.value && outcome.value !== null && sendMessage.value) {
+    if (
+        requestForm.value &&
+        outcome.value !== null &&
+        (sendMessage.value || !alreadySent.value)
+    ) {
         if (messageState.value === 'loading') {
             found.advisor_message =
                 'Espera a que se prepare el mensaje al asesor.';
         } else if (messageState.value === 'failed') {
             found.advisor_message =
-                'No se pudo preparar el mensaje al asesor. Pulsa «Reintentar» o desmarca «Enviar al completar».';
-        } else if (
-            shownOptions.value.length > 0 &&
-            messageText.value.trim() === ''
-        ) {
+                'No se pudo preparar el mensaje al asesor. Pulsa «Reintentar».';
+        } else if (messageText.value.trim() === '') {
             found.advisor_message = MISSING.advisor_message;
         }
     }
@@ -992,6 +994,8 @@ function submit(): void {
 
         payload.request_fields = fields;
         payload.feedback_count = feedback.value ?? 0;
+        /* CloseConversationRequest::FORM_VERSION: an older open page is refused. */
+        payload.form_version = 2;
 
         if (willSendMessage.value) {
             payload.advisor_message = messageText.value.trim();
@@ -1901,9 +1905,8 @@ const labelClass =
                                     <template v-else>
                                         <p class="text-xs text-destructive">
                                             No se pudo preparar el mensaje al
-                                            asesor. No completes hasta
-                                            reintentar, o desmarca «Enviar al
-                                            completar» si no quieres mandarlo.
+                                            asesor. Pulsa «Reintentar»; sin el
+                                            mensaje no se completa.
                                         </p>
                                         <div class="flex items-center gap-3">
                                             <Button
@@ -1915,25 +1918,15 @@ const labelClass =
                                             >
                                                 Reintentar
                                             </Button>
-                                            <label
-                                                class="flex cursor-pointer items-center gap-2 text-sm"
-                                            >
-                                                <input
-                                                    v-model="sendMessage"
-                                                    type="checkbox"
-                                                    class="size-4 accent-primary"
-                                                    :disabled="processing"
-                                                />
-                                                Enviar al completar
-                                            </label>
                                         </div>
                                     </template>
                                     <InputError
                                         :message="errorOf('advisor_message')"
                                     />
                                 </div>
-                                <template v-else-if="shownOptions.length > 0">
+                                <template v-else>
                                     <label
+                                        v-if="alreadySent"
                                         class="flex cursor-pointer items-center gap-2 text-sm"
                                     >
                                         <input
@@ -1951,8 +1944,19 @@ const labelClass =
                                         Ya enviaste el resultado en el chat; no
                                         hace falta enviarlo otra vez.
                                     </p>
-                                    <template v-if="sendMessage">
+                                    <p
+                                        v-if="shownOptions.length === 0"
+                                        class="text-xs text-muted-foreground"
+                                    >
+                                        Ninguna respuesta rápida está marcada
+                                        para este resultado: escribe el mensaje
+                                        aquí. (En «Respuestas rápidas» puedes
+                                        marcar la tuya con «¿Usar al completar
+                                        solicitud?».)
+                                    </p>
+                                    <template v-if="sendMessage || !alreadySent">
                                         <select
+                                            v-if="shownOptions.length > 0"
                                             :value="replyId ?? ''"
                                             class="h-9 rounded-md border bg-background px-2 text-sm"
                                             aria-label="Respuesta rápida que se envía"
@@ -2009,13 +2013,6 @@ const labelClass =
                                         />
                                     </template>
                                 </template>
-                                <p v-else class="text-xs text-muted-foreground">
-                                    Ninguna respuesta rápida está marcada para
-                                    usarse al completar con este resultado. En
-                                    «Respuestas rápidas» edita la tuya (por
-                                    ejemplo /adicion) y elige «¿Usar al
-                                    completar solicitud?».
-                                </p>
                             </fieldset>
 
                             <!-- 6. Reworked or right at the first try. -->

@@ -7,6 +7,7 @@ use App\Enums\ConversationStatus;
 use App\Models\Conversation;
 use App\Services\ControlDesk\RequestCompleteness;
 use App\Services\Conversations\ConversationLifecycle;
+use App\Services\Conversations\RequestOutcomeSuggestions;
 use App\Support\RequestFields\RequestFieldCatalog;
 use App\Support\RequestFields\RequestFieldParser;
 use App\Support\RequestOutcomeEvidence;
@@ -44,6 +45,16 @@ class CloseConversationRequest extends ConversationOperationRequest
 
     /** «STATUS DE VIDEO DESEMBOLSO»: NA only fits a restructuring (nothing is disbursed). */
     public const VIDEO_OPTIONS = ['SI', 'NO', 'RETRO', 'NA'];
+
+    /**
+     * Version of the completion form (CompleteRequestPanel sends it). A page
+     * left open since before an update keeps the old form in memory: it is
+     * refused until reloaded, so nothing is completed with fewer data or
+     * without the advisor message by accident.
+     */
+    public const FORM_VERSION = 2;
+
+    private const RELOAD = 'Recarga la página (F5) y vuelve a completar: hay una versión nueva del formulario. No se completó nada.';
 
     /** Longest message to the field manager sent with the completion. */
     public const MESSAGE_MAX = 4096;
@@ -135,10 +146,12 @@ class CloseConversationRequest extends ConversationOperationRequest
     {
         if ($this->requiresForm()) {
             $restructure = $this->isRestructure();
+            $approved = $this->input('outcome') === ConversationOutcome::Approved->value;
 
             return [
                 ...parent::rules(),
-                ...$this->messageRules(),
+                ...$this->messageRules(required: ! $this->resultAlreadySent()),
+                'form_version' => ['required', 'integer', 'min:'.self::FORM_VERSION],
                 'request_fields' => ['required', 'array'],
                 'request_fields.cliente' => ['nullable', 'required_without:request_fields.grupo', 'string', 'max:255'],
                 'request_fields.grupo' => ['nullable', 'string', 'max:255'],
@@ -146,12 +159,11 @@ class CloseConversationRequest extends ConversationOperationRequest
                 'request_fields.producto' => [$restructure ? 'nullable' : 'required', 'string', 'max:255'],
                 'request_fields.tipo' => ['nullable', 'string', 'max:255'],
                 'request_fields.monto_solicitado' => [$restructure ? 'nullable' : 'required', 'string', 'regex:'.self::AMOUNT_REGEX],
-                // What was resolved, as the requests sheet records it. The panel asks
-                // for them; the server keeps them optional so older clients (and the
-                // split page) keep completing as before.
-                'request_fields.desembolso' => ['nullable', 'string', 'regex:'.self::AMOUNT_REGEX],
-                'request_fields.cantidad_a_pagar' => ['nullable', 'string', 'regex:'.self::AMOUNT_REGEX],
-                'request_fields.video_desembolso' => ['nullable', 'string', Rule::in(self::VIDEO_OPTIONS)],
+                // What was resolved, as the requests sheet records it: an approved
+                // credit needs it (a restructuring disburses nothing).
+                'request_fields.desembolso' => [$approved && ! $restructure ? 'required' : 'nullable', 'string', 'regex:'.self::AMOUNT_REGEX],
+                'request_fields.cantidad_a_pagar' => [$approved ? 'required' : 'nullable', 'string', 'regex:'.self::AMOUNT_REGEX],
+                'request_fields.video_desembolso' => [$approved && ! $restructure ? 'required' : 'nullable', 'string', Rule::in(self::VIDEO_OPTIONS)],
                 'request_fields.observaciones' => ['nullable', 'string', 'max:255'],
                 'request_fields.telefono' => ['nullable', 'string', 'max:40'],
                 'outcome' => ['required', 'string', Rule::enum(ConversationOutcome::class)],
@@ -180,12 +192,25 @@ class CloseConversationRequest extends ConversationOperationRequest
      *
      * @return array<string, list<mixed>>
      */
-    private function messageRules(): array
+    private function messageRules(bool $required = false): array
     {
         return [
-            'advisor_message' => ['nullable', 'string', 'max:'.self::MESSAGE_MAX],
+            // Mesa de Control: the field manager always gets the result.
+            'advisor_message' => [$required ? 'required' : 'nullable', 'string', 'max:'.self::MESSAGE_MAX],
             'message_reference' => ['nullable', 'required_with:advisor_message', 'string', 'uuid'],
         ];
+    }
+
+    /**
+     * The analyst already wrote the result in the chat («Se autoriza …»,
+     * «Solicitud rechazada …»): no need to send it again.
+     */
+    private function resultAlreadySent(): bool
+    {
+        $conversation = $this->route('conversation');
+
+        return $conversation instanceof Conversation
+            && (app(RequestOutcomeSuggestions::class)->for($conversation)['source'] ?? null) === 'message';
     }
 
     /** The reply to the field manager to send before completing, or null. */
@@ -278,6 +303,10 @@ class CloseConversationRequest extends ConversationOperationRequest
 
         return [
             ...self::outcomeMessages(),
+            'form_version.required' => self::RELOAD,
+            'form_version.integer' => self::RELOAD,
+            'form_version.min' => self::RELOAD,
+            'advisor_message.required' => 'Falta el mensaje al asesor: elige la respuesta o escríbelo. Sin él no se completa.',
             'request_fields.required' => 'Faltan los datos de la solicitud.',
             'request_fields.cliente.required_without' => 'Falta el cliente.',
             'request_fields.sucursal.required' => 'Falta la sucursal.',

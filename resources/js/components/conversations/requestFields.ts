@@ -197,6 +197,7 @@ export type CompleteRequestPayload = {
     outcome_amount: string | null;
     /** «¿Fue reproceso?»: 0 for «No», otherwise how many times. */
     feedback_count?: number;
+    form_version?: number;
     request_fields?: CompletedRequestFields;
     /** «Mensaje al asesor»: sent before completing, once (`message_reference`). */
     advisor_message?: string;

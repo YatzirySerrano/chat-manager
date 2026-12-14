@@ -88,13 +88,29 @@ test('completing sends the reply first and saves the sheet fields', function () 
         ]);
 });
 
-test('completing without the new fields keeps working', function () {
+test('completing without the advisor message is refused, unless the result was already sent in the chat', function () {
+    $form = array_diff_key(completionForm(), ['advisor_message' => true, 'message_reference' => true]);
+
     $this->actingAs($this->agent)
-        ->post(route('conversations.close', $this->conversation), ['version' => $this->conversation->version, ...completionForm()])
+        ->post(route('conversations.close', $this->conversation), ['version' => $this->conversation->version, ...$form])
+        ->assertSessionHasErrors('advisor_message');
+
+    expect($this->conversation->refresh()->status)->not->toBe(ConversationStatus::Closed);
+
+    // The analyst wrote «Se autoriza …» in the chat herself.
+    Message::factory()->create([
+        'conversation_id' => $this->conversation->id,
+        'direction' => MessageDirection::Outbound,
+        'sender_user_id' => $this->agent->id,
+        'body' => "*Se autoriza crédito nuevo*\nMonto autorizado: $3,000",
+        'client_reference' => (string) Str::uuid(),
+    ]);
+
+    $this->actingAs($this->agent)
+        ->post(route('conversations.close', $this->conversation), ['version' => $this->conversation->refresh()->version, ...$form])
         ->assertSessionHasNoErrors();
 
-    expect($this->conversation->refresh()->status)->toBe(ConversationStatus::Closed)
-        ->and(Message::query()->where('conversation_id', $this->conversation->id)->exists())->toBeFalse();
+    expect($this->conversation->refresh()->status)->toBe(ConversationStatus::Closed);
 });
 
 test('a quick reply can be marked for completion and unmarked', function () {

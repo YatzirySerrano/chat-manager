@@ -188,6 +188,8 @@ function completionForm(array $overrides = []): array
             'desembolso' => '2900',
             'cantidad_a_pagar' => '398',
             'video_desembolso' => 'SI',
+            'observaciones' => 'Sin observaciones',
+            'telefono' => '2712148551',
         ],
         'form_version' => App\Http\Requests\Conversations\CloseConversationRequest::FORM_VERSION,
         'advisor_message' => 'Se autoriza crédito',

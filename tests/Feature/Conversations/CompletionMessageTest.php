@@ -91,7 +91,7 @@ test('completing sends the reply first and saves the sheet fields', function () 
 test('without a text from the form the system builds the advisor message and sends it', function () {
     QuickReply::query()->update(['completion_outcome' => null]);
     $form = array_diff_key(completionForm([
-        'request_fields' => ['cliente' => 'Ana Leticia', 'sucursal' => 'Toluca', 'producto' => 'S12', 'tipo' => 'Nuevo', 'monto_solicitado' => '3000', 'desembolso' => '2,521.40', 'cantidad_a_pagar' => '398', 'video_desembolso' => 'SI'],
+        'request_fields' => ['cliente' => 'Ana Leticia', 'sucursal' => 'Toluca', 'producto' => 'S12', 'tipo' => 'Nuevo', 'monto_solicitado' => '3000', 'desembolso' => '2,521.40', 'cantidad_a_pagar' => '398', 'video_desembolso' => 'SI', 'observaciones' => 'Sin observaciones', 'telefono' => '2712148551'],
     ]), ['advisor_message' => true, 'message_reference' => true]);
 
     $this->actingAs($this->agent)

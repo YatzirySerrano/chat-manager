@@ -38,7 +38,7 @@ function postCompletion(Conversation $conversation, User $actor, array $form)
 
 test('the completion form saves the request data, the result and «¿Fue reproceso?»', function () {
     postCompletion($this->conversation, $this->agent, completionForm([
-        'request_fields' => ['cliente' => 'Ana Leticia', 'sucursal' => 'Atlacomulco', 'producto' => 'S12', 'tipo' => 'Nuevo', 'monto_solicitado' => '$3,000.50', 'desembolso' => '2400', 'cantidad_a_pagar' => '398', 'video_desembolso' => 'SI'],
+        'request_fields' => ['cliente' => 'Ana Leticia', 'sucursal' => 'Atlacomulco', 'producto' => 'S12', 'tipo' => 'Nuevo', 'monto_solicitado' => '$3,000.50', 'desembolso' => '2400', 'cantidad_a_pagar' => '398', 'video_desembolso' => 'SI', 'observaciones' => 'Sin observaciones', 'telefono' => '2712148551'],
         'outcome_amount' => '$2,500',
         'feedback_count' => 2,
     ]))->assertRedirect()->assertSessionHasNoErrors();
@@ -60,13 +60,15 @@ test('the completion form saves the request data, the result and «¿Fue reproce
             'desembolso' => '$2,400',
             'cantidad_a_pagar' => '$398',
             'video_desembolso' => 'SI',
+            'observaciones' => 'Sin observaciones',
+            'telefono' => '2712148551',
             'monto_autorizado' => '$2,500',
         ]);
 });
 
 test('a restructuring needs no product nor amount and authorizes none', function () {
     postCompletion($this->conversation, $this->agent, completionForm([
-        'request_fields' => ['cliente' => 'Ana Leticia', 'sucursal' => 'Atlacomulco', 'producto' => '', 'tipo' => 'Reestructura', 'monto_solicitado' => '', 'cantidad_a_pagar' => '398'],
+        'request_fields' => ['cliente' => 'Ana Leticia', 'sucursal' => 'Atlacomulco', 'producto' => '', 'tipo' => 'Reestructura', 'monto_solicitado' => '', 'cantidad_a_pagar' => '398', 'observaciones' => 'Sin observaciones', 'telefono' => '2712148551'],
         'outcome_amount' => '$2,500',
     ]))->assertSessionHasNoErrors();
 
@@ -80,12 +82,14 @@ test('a restructuring needs no product nor amount and authorizes none', function
             'sucursal' => 'Atlacomulco',
             'tipo' => 'Reestructura',
             'cantidad_a_pagar' => '$398',
+            'observaciones' => 'Sin observaciones',
+            'telefono' => '2712148551',
         ]);
 });
 
 test('a group without a client and «No fue reproceso» complete it', function () {
     postCompletion($this->conversation, $this->agent, completionForm([
-        'request_fields' => ['grupo' => 'Emprendedoras', 'sucursal' => 'Toluca', 'producto' => 'S16', 'monto_solicitado' => '20000'],
+        'request_fields' => ['grupo' => 'Emprendedoras', 'sucursal' => 'Toluca', 'producto' => 'S16', 'tipo' => 'Nuevo', 'monto_solicitado' => '20000', 'observaciones' => 'Sin comprobante', 'telefono' => '2712148551'],
         'outcome' => 'rejected',
         'outcome_amount' => null,
     ]))->assertSessionHasNoErrors();
@@ -203,9 +207,9 @@ test('the split editor in completion mode proposes one group per request', funct
 function splitGroups(): array
 {
     return [
-        ['client' => 'Ana Leticia', 'branch' => 'Atlacomulco', 'type' => 'Nuevo', 'product' => 'S12', 'requested' => '$3,000', 'outcome' => 'approved', 'amount' => '3000', 'message_ids' => []],
-        ['client' => 'Rosa María', 'branch' => 'Toluca', 'type' => '', 'product' => 'S16', 'requested' => '5000', 'outcome' => 'approved', 'amount' => '4500', 'message_ids' => []],
-        ['client' => 'Luis', 'branch' => 'Toluca', 'type' => '', 'product' => 'S12', 'requested' => '2000', 'outcome' => 'rejected', 'amount' => null, 'message_ids' => []],
+        ['client' => 'Ana Leticia', 'branch' => 'Atlacomulco', 'type' => 'Nuevo', 'product' => 'S12', 'requested' => '$3,000', 'outcome' => 'approved', 'amount' => '3000', 'disbursement' => '2900', 'payment' => '398', 'video' => 'SI', 'observations' => 'Sin observaciones', 'phone' => '2712148551', 'message_ids' => []],
+        ['client' => 'Rosa María', 'branch' => 'Toluca', 'type' => 'Adicional', 'product' => 'S16', 'requested' => '5000', 'outcome' => 'approved', 'amount' => '4500', 'disbursement' => '4300', 'payment' => '560', 'video' => 'NO', 'observations' => 'Sin observaciones', 'phone' => '7221234567', 'message_ids' => []],
+        ['client' => 'Luis', 'branch' => 'Toluca', 'type' => 'Nuevo', 'product' => 'S12', 'requested' => '2000', 'outcome' => 'rejected', 'amount' => null, 'observations' => 'Sin comprobante', 'phone' => '7227654321', 'message_ids' => []],
     ];
 }
 
@@ -232,7 +236,7 @@ test('completing from the split saves every request and completes the conversati
         ->and($conversation->completed_at)->not->toBeNull()
         ->and(RequestFieldCatalog::values($conversation->request_fields))->toMatchArray(['cliente' => 'Ana Leticia', 'sucursal' => 'Atlacomulco', 'producto' => 'S12', 'monto_solicitado' => '$3,000'])
         ->and($subs)->toHaveCount(3)
-        ->and(RequestFieldCatalog::values($subs[1]->request_fields))->toBe(['cliente' => 'Rosa María', 'sucursal' => 'Toluca', 'producto' => 'S16', 'monto_solicitado' => '$5,000'])
+        ->and(RequestFieldCatalog::values($subs[1]->request_fields))->toBe(['cliente' => 'Rosa María', 'sucursal' => 'Toluca', 'tipo' => 'Adicional', 'producto' => 'S16', 'monto_solicitado' => '$5,000', 'desembolso' => '$4,300', 'cantidad_a_pagar' => '$560', 'video_desembolso' => 'NO', 'observaciones' => 'Sin observaciones', 'telefono' => '7221234567'])
         ->and($subs[2]->outcome)->toBe(ConversationOutcome::Rejected);
 
     $this->actingAs($this->agent)

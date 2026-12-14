@@ -3,29 +3,36 @@
 namespace App\Http\Controllers\Conversations;
 
 use App\Actions\Conversations\CloseConversation;
+use App\Actions\Conversations\QueueOutboundMessage;
 use App\Actions\Conversations\SaveConversationRequestSplit;
 use App\Enums\ConversationOutcome;
 use App\Enums\ConversationStatus;
 use App\Enums\MessageDirection;
 use App\Enums\MessageType;
+use App\Exceptions\ConversationConflict;
 use App\Http\Requests\Conversations\CloseConversationRequest;
 use App\Models\Conversation;
 use App\Models\ConversationRequest;
 use App\Models\Message;
 use App\Models\User;
 use App\Policies\ConversationPolicy;
+use App\Services\ControlDesk\RequestCompleteness;
+use App\Services\Conversations\CompletionMessage;
 use App\Services\Conversations\ConversationLifecycle;
 use App\Services\PlatformSettings;
 use App\Support\OutcomeText;
 use App\Support\RequestFields\RequestFieldCatalog;
 use App\Support\RequestFields\RequestSplitDetector;
 use App\Support\RequestOutcomeEvidence;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Ramsey\Uuid\Uuid;
 
 /**
  * «Aquí hay más de una solicitud»: when a field manager (volante) sent the
@@ -90,7 +97,7 @@ class ConversationRequestSplitController extends ConversationOperationController
         ]);
     }
 
-    public function update(Request $request, Conversation $conversation, SaveConversationRequestSplit $action, CloseConversation $close, ConversationPolicy $policy, PlatformSettings $settings): RedirectResponse
+    public function update(Request $request, Conversation $conversation, SaveConversationRequestSplit $action, CloseConversation $close, ConversationPolicy $policy, PlatformSettings $settings, CompletionMessage $completion, QueueOutboundMessage $queue): RedirectResponse
     {
         $this->ensureVisible($conversation);
 
@@ -117,7 +124,9 @@ class ConversationRequestSplitController extends ConversationOperationController
             'groups' => $complete ? ['present', 'array', 'min:2', 'max:50'] : ['present', 'array', 'max:50'],
             'groups.*.client' => [$required, 'string', 'max:255'],
             'groups.*.branch' => [$required, 'string', 'max:255'],
-            'groups.*.type' => ['nullable', 'string', 'max:255'],
+            'groups.*.type' => [$required, 'string', 'max:255'],
+            'groups.*.observations' => [$required, 'nullable', 'string', 'max:255'],
+            'groups.*.phone' => [$required, 'nullable', 'string', 'max:40'],
             ...$this->perGroupRules($request->input('groups'), $complete),
             'groups.*.outcome' => [$required, Rule::in($outcomes)],
             'groups.*.date' => ['nullable', 'date_format:Y-m-d'],
@@ -138,6 +147,15 @@ class ConversationRequestSplitController extends ConversationOperationController
             'groups.*.outcome.in' => 'Solicitud :position: elige el resultado (crédito aprobado, rechazada o cancelada).',
             'groups.*.amount.required_if' => 'Solicitud :position: falta el monto autorizado.',
             'groups.*.amount.numeric' => 'Solicitud :position: escribe el monto autorizado solo con números, por ejemplo 3000.',
+            'groups.*.type.required' => 'Solicitud :position: falta el tipo (nuevo, adicional, renovación…).',
+            'groups.*.observations.required' => 'Solicitud :position: faltan las observaciones (en un rechazo, el motivo).',
+            'groups.*.phone.required' => 'Solicitud :position: falta el teléfono del cliente.',
+            'groups.*.disbursement.required' => 'Solicitud :position: falta el desembolso.',
+            'groups.*.disbursement.regex' => 'Solicitud :position: escribe el desembolso solo con números, por ejemplo 2900.',
+            'groups.*.payment.required' => 'Solicitud :position: falta la cantidad a pagar.',
+            'groups.*.payment.regex' => 'Solicitud :position: escribe la cantidad a pagar solo con números, por ejemplo 398.',
+            'groups.*.video.required' => 'Solicitud :position: indica el video de desembolso (SI, NO o RETRO).',
+            'groups.*.video.in' => 'Solicitud :position: el video de desembolso es SI, NO o RETRO.',
             'feedback_count.required' => 'Indica si fue reproceso.',
             'feedback_count.integer' => 'Indica cuántas veces fue reproceso, con número.',
             'feedback_count.min' => 'Indica cuántas veces fue reproceso, de 0 a 50.',
@@ -167,6 +185,10 @@ class ConversationRequestSplitController extends ConversationOperationController
         $farewell = $request->boolean('farewell', true);
         [$outcome, $amount] = $this->overallOutcome($groups);
         $first = $groups[0];
+
+        // Mesa de Control: the system sends the field manager the result of each request
+        // (before the close: queuing asks that the analyst may still reply).
+        $this->sendResults($conversation, $actor, $groups, $completion, $queue);
 
         // One transaction: the close first (it locks the conversation), then the split.
         $saved = DB::transaction(function () use ($close, $action, $conversation, $actor, $groups, $timezone, $farewell, $outcome, $amount, $first, $request): int {
@@ -202,6 +224,44 @@ class ConversationRequestSplitController extends ConversationOperationController
         return ($actor->fresh()?->can('view', $conversation) ?? false)
             ? redirect()->route('conversations.show', $conversation->id)
             : redirect()->to(ConversationController::listUrl());
+    }
+
+    /**
+     * One «Mensaje al asesor» per request, built from its data (the marked
+     * quick reply that fits, else the standard text). A retried save reuses
+     * the same references and sends nothing twice.
+     *
+     * @param  list<array<string, mixed>>  $groups
+     */
+    private function sendResults(Conversation $conversation, User $actor, array $groups, CompletionMessage $completion, QueueOutboundMessage $queue): void
+    {
+        if (! app(RequestCompleteness::class)->applies($conversation)) {
+            return;
+        }
+
+        foreach ($groups as $index => $group) {
+            $outcome = ConversationOutcome::tryFrom((string) ($group['outcome'] ?? ''));
+            $text = $completion->compose($actor, $conversation, $outcome, array_filter([
+                'cliente' => $group['client'] ?? null,
+                'sucursal' => $group['branch'] ?? null,
+                'tipo' => $group['type'] ?? null,
+                'producto' => $group['product'] ?? null,
+                'monto_solicitado' => $group['requested'] ?? null,
+                'monto_autorizado' => $group['amount'] ?? null,
+                'desembolso' => $group['disbursement'] ?? null,
+                'cantidad_a_pagar' => $group['payment'] ?? null,
+                'video_desembolso' => $group['video'] ?? null,
+                'observaciones' => $group['observations'] ?? null,
+                'telefono' => $group['phone'] ?? null,
+            ], fn (mixed $value): bool => is_string($value) && trim($value) !== ''));
+            $reference = Uuid::uuid5(Uuid::NAMESPACE_URL, 'chatmanager:split:'.$conversation->id.':'.$conversation->version.':'.$index)->toString();
+
+            try {
+                $queue->handle($conversation, $actor, $text, $reference, metadata: [CompletionMessage::MESSAGE_FLAG => true]);
+            } catch (ConversationConflict|AuthorizationException $exception) {
+                throw ValidationException::withMessages(['groups' => 'No se pudo enviar el mensaje al asesor: '.$exception->getMessage()]);
+            }
+        }
     }
 
     /**
@@ -261,6 +321,11 @@ class ConversationRequestSplitController extends ConversationOperationController
 
             $rules["groups.{$index}.product"] = [$required, 'nullable', 'string', 'max:255'];
             $rules["groups.{$index}.requested"] = [$required, 'nullable', 'string', 'regex:'.CloseConversationRequest::AMOUNT_REGEX];
+            $approved = is_array($group) && ($group['outcome'] ?? null) === ConversationOutcome::Approved->value;
+            $resolution = $complete && $approved;
+            $rules["groups.{$index}.disbursement"] = [$resolution && ! $restructure ? 'required' : 'nullable', 'nullable', 'string', 'regex:'.CloseConversationRequest::AMOUNT_REGEX];
+            $rules["groups.{$index}.payment"] = [$resolution ? 'required' : 'nullable', 'nullable', 'string', 'regex:'.CloseConversationRequest::AMOUNT_REGEX];
+            $rules["groups.{$index}.video"] = [$resolution && ! $restructure ? 'required' : 'nullable', 'nullable', 'string', Rule::in(CloseConversationRequest::VIDEO_OPTIONS)];
             $rules["groups.{$index}.amount"] = $restructure
                 ? ['nullable']
                 : ($complete
@@ -287,7 +352,7 @@ class ConversationRequestSplitController extends ConversationOperationController
                 continue;
             }
 
-            foreach (['requested', 'amount'] as $key) {
+            foreach (['requested', 'amount', 'disbursement', 'payment'] as $key) {
                 if (is_string($group[$key] ?? null)) {
                     $groups[$index][$key] = CloseConversationRequest::plainAmount($group[$key]);
                 }
@@ -320,6 +385,11 @@ class ConversationRequestSplitController extends ConversationOperationController
             'requested' => RequestSplitDetector::plainAmount($fields['monto_solicitado'] ?? null),
             'outcome' => $sub->outcome?->value,
             'amount' => $sub->outcome_amount !== null ? (string) $sub->outcome_amount : '',
+            'disbursement' => RequestSplitDetector::plainAmount($fields['desembolso'] ?? null),
+            'payment' => RequestSplitDetector::plainAmount($fields['cantidad_a_pagar'] ?? null),
+            'video' => $fields['video_desembolso'] ?? '',
+            'observations' => $fields['observaciones'] ?? '',
+            'phone' => $fields['telefono'] ?? '',
             'date' => $sub->outcome_at?->toDateString(),
             'message_ids' => array_map('intval', $sub->message_ids ?? []),
         ];

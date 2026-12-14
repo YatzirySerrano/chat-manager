@@ -126,12 +126,14 @@ type ResolvedKey =
     | 'telefono';
 type ErrorKey =
     | 'multiple'
-    | Exclude<DataKey, 'tipo'>
+    | DataKey
     | 'outcome'
     | 'outcome_amount'
     | 'desembolso'
     | 'cantidad_a_pagar'
     | 'video_desembolso'
+    | 'observaciones'
+    | 'telefono'
     | 'advisor_message'
     | 'feedback_count';
 
@@ -233,7 +235,8 @@ function reset(): void {
 
     authorizedSource.value = known ? 'known' : 'sync';
     authorized.value = known ? amountInputValue(known) : data.monto_solicitado;
-    multiple.value = requestForm.value ? null : 'no';
+    /* The form opens directly: «Una sola» is marked; «Varias» goes to the split. */
+    multiple.value = 'no';
     outcome.value = null;
     outcomeTouched.value = false;
     feedback.value = null;
@@ -551,12 +554,15 @@ const LABELS: Record<ErrorKey, string> = {
     cliente: 'Cliente',
     sucursal: 'Sucursal',
     producto: 'Producto',
+    tipo: 'Tipo',
     monto_solicitado: 'Monto solicitado',
     outcome: 'Resultado',
     outcome_amount: 'Monto autorizado',
     desembolso: 'Desembolso',
     cantidad_a_pagar: 'Cantidad a pagar',
     video_desembolso: 'Video de desembolso',
+    observaciones: 'Observaciones',
+    telefono: 'Teléfono del cliente',
     advisor_message: 'Mensaje al asesor',
     feedback_count: '¿Fue reproceso?',
 };
@@ -567,12 +573,15 @@ const MISSING: Record<ErrorKey, string> = {
     cliente: 'Falta el cliente.',
     sucursal: 'Falta la sucursal.',
     producto: 'Falta el producto.',
+    tipo: 'Falta el tipo: nuevo, adicional, renovación…',
     monto_solicitado: 'Falta el monto solicitado.',
     outcome: 'Elige el resultado del crédito.',
     outcome_amount: 'Falta el monto autorizado.',
     desembolso: 'Falta el desembolso.',
     cantidad_a_pagar: 'Falta la cantidad a pagar.',
     video_desembolso: 'Indica el video de desembolso: SI, NO o RETRO.',
+    observaciones: 'Faltan las observaciones (en un rechazo, el motivo).',
+    telefono: 'Falta el teléfono del cliente.',
     advisor_message:
         'El mensaje al asesor quedó vacío: elige la respuesta o pulsa «Volver a llenar».',
     feedback_count: 'Responde si fue reproceso.',
@@ -599,7 +608,7 @@ function validate(): Partial<Record<ErrorKey, string>> {
         found.multiple = MISSING.multiple;
     }
 
-    for (const key of ['cliente', 'sucursal', 'producto'] as const) {
+    for (const key of ['cliente', 'sucursal', 'producto', 'tipo'] as const) {
         if (
             data[key].trim() === '' &&
             !(key === 'producto' && restructure.value)
@@ -659,6 +668,14 @@ function validate(): Partial<Record<ErrorKey, string>> {
         }
     }
 
+    if (outcome.value !== null) {
+        for (const key of ['observaciones', 'telefono'] as const) {
+            if (resolved[key].trim() === '') {
+                found[key] = MISSING[key];
+            }
+        }
+    }
+
     if (feedback.value === null) {
         found.feedback_count = MISSING.feedback_count;
     }
@@ -700,6 +717,18 @@ watch(outcome, () => {
     clearError('outcome_amount');
 });
 watch(authorized, () => clearError('outcome_amount'));
+watch(
+    () => data.tipo,
+    () => clearError('tipo'),
+);
+watch(
+    () => resolved.observaciones,
+    () => clearError('observaciones'),
+);
+watch(
+    () => resolved.telefono,
+    () => clearError('telefono'),
+);
 watch(
     () => resolved.desembolso,
     () => clearError('desembolso'),
@@ -768,12 +797,15 @@ const FOCUS_TARGET: Record<ErrorKey, string> = {
     cliente: `[data-field="cliente"]`,
     sucursal: `[data-field="sucursal"]`,
     producto: `[data-field="producto"]`,
+    tipo: `[data-field="tipo"]`,
     monto_solicitado: `[data-field="monto_solicitado"]`,
     outcome: '[data-outcome-option]',
     outcome_amount: '[data-field="outcome_amount"]',
     desembolso: '[data-field="desembolso"]',
     cantidad_a_pagar: '[data-field="cantidad_a_pagar"]',
     video_desembolso: '[data-video-option]',
+    observaciones: '[data-field="observaciones"]',
+    telefono: '[data-field="telefono"]',
     advisor_message: '[data-advisor-message]',
     feedback_count: '[data-reprocess-option="no"]',
 };
@@ -1443,8 +1475,9 @@ const labelClass =
                                     >
                                         Tipo
                                         <span
-                                            class="font-normal text-muted-foreground"
-                                            >(opcional)</span
+                                            class="text-destructive"
+                                            aria-hidden="true"
+                                            >*</span
                                         >
                                     </label>
                                     <Input
@@ -1454,9 +1487,11 @@ const labelClass =
                                         autocomplete="off"
                                         maxlength="255"
                                         class="h-9"
+                                        :aria-invalid="Boolean(errorOf('tipo'))"
                                         :disabled="processing"
                                         data-field="tipo"
                                     />
+                                    <InputError :message="errorOf('tipo')" />
                                     <datalist :id="`${uid}-types`">
                                         <option
                                             v-for="option in types"
@@ -1835,8 +1870,9 @@ const labelClass =
                                     >
                                         Observaciones
                                         <span
-                                            class="font-normal text-muted-foreground"
-                                            >(opcional)</span
+                                            class="text-destructive"
+                                            aria-hidden="true"
+                                            >*</span
                                         >
                                     </label>
                                     <Input
@@ -1850,9 +1886,11 @@ const labelClass =
                                                 ? 'Video retro, reprogramación…'
                                                 : 'Motivo, por ejemplo 1.1 Negocio no establecido'
                                         "
+                                        :aria-invalid="Boolean(errorOf('observaciones'))"
                                         :disabled="processing"
                                         data-field="observaciones"
                                     />
+                                    <InputError :message="errorOf('observaciones')" />
                                 </div>
                                 <div class="col-span-2 grid gap-1">
                                     <label
@@ -1861,8 +1899,9 @@ const labelClass =
                                     >
                                         Teléfono del cliente
                                         <span
-                                            class="font-normal text-muted-foreground"
-                                            >(opcional)</span
+                                            class="text-destructive"
+                                            aria-hidden="true"
+                                            >*</span
                                         >
                                     </label>
                                     <Input
@@ -1872,9 +1911,11 @@ const labelClass =
                                         autocomplete="off"
                                         maxlength="40"
                                         class="h-9 tabular-nums"
+                                        :aria-invalid="Boolean(errorOf('telefono'))"
                                         :disabled="processing"
                                         data-field="telefono"
                                     />
+                                    <InputError :message="errorOf('telefono')" />
                                 </div>
                             </fieldset>
 

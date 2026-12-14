@@ -26,7 +26,7 @@ use Illuminate\Support\Facades\DB;
 class SaveConversationRequestSplit
 {
     /** The fields of a sub-request, in the order of a request. */
-    private const FIELD_KEYS = ['cliente', 'sucursal', 'tipo', 'producto', 'monto_solicitado'];
+    private const FIELD_KEYS = ['cliente', 'sucursal', 'tipo', 'producto', 'monto_solicitado', 'desembolso', 'cantidad_a_pagar', 'video_desembolso', 'observaciones', 'telefono'];
 
     /**
      * @param  list<array{client?: ?string, branch?: ?string, type?: ?string, product?: ?string, requested?: ?string, outcome?: ?string, amount?: ?string, date?: ?string, message_ids?: list<int>}>  $groups
@@ -88,6 +88,12 @@ class SaveConversationRequestSplit
             'monto_solicitado' => is_string($requested = $group['requested'] ?? null) && ($amount = RequestOutcomeEvidence::amount($requested)) !== null
                 ? RequestOutcomeEvidence::display($amount)
                 : $requested,
+            // What was resolved, as the requests sheet records it.
+            'desembolso' => self::money($group['disbursement'] ?? null),
+            'cantidad_a_pagar' => self::money($group['payment'] ?? null),
+            'video_desembolso' => is_string($group['video'] ?? null) ? mb_strtoupper(trim($group['video'])) : null,
+            'observaciones' => $group['observations'] ?? null,
+            'telefono' => $group['phone'] ?? null,
         ];
 
         $fields = [];
@@ -105,6 +111,18 @@ class SaveConversationRequestSplit
         }
 
         return $fields;
+    }
+
+    /** «2521.4» → «$2,521.40»; as written when it is not an amount. */
+    private static function money(mixed $value): ?string
+    {
+        if (! is_string($value) || trim($value) === '') {
+            return null;
+        }
+
+        $amount = RequestOutcomeEvidence::amount($value);
+
+        return $amount !== null ? RequestOutcomeEvidence::display($amount) : $value;
     }
 
     /**

@@ -52,6 +52,12 @@ type Group = {
     outcome: string | null;
     /** «Monto autorizado» (approved only). */
     amount: string;
+    /** Resolution of an approved credit, as the sheet records it. */
+    disbursement: string;
+    payment: string;
+    video: string;
+    observations: string;
+    phone: string;
     date: string | null;
     message_ids: number[];
 };
@@ -81,7 +87,13 @@ type GroupField =
     | 'product'
     | 'requested'
     | 'outcome'
-    | 'amount';
+    | 'amount'
+    | 'type'
+    | 'disbursement'
+    | 'payment'
+    | 'video'
+    | 'observations'
+    | 'phone';
 
 const props = defineProps<{
     conversation: {
@@ -92,7 +104,26 @@ const props = defineProps<{
         version?: number;
     };
     messages: Message[];
-    requests: (Omit<Group, 'requested'> & { requested?: string })[];
+    requests: (Omit<
+        Group,
+        | 'requested'
+        | 'disbursement'
+        | 'payment'
+        | 'video'
+        | 'observations'
+        | 'phone'
+    > &
+        Partial<
+            Pick<
+                Group,
+                | 'requested'
+                | 'disbursement'
+                | 'payment'
+                | 'video'
+                | 'observations'
+                | 'phone'
+            >
+        >)[];
     typeOptions: string[];
     outcomeOptions: { value: string; label: string }[];
     /** Opened from «Solicitud completada»: saving also completes it. */
@@ -202,6 +233,11 @@ function blankGroup(): GroupState {
         requested: '',
         outcome: completing.value ? null : 'approved',
         amount: '',
+        disbursement: '',
+        payment: '',
+        video: '',
+        observations: '',
+        phone: '',
         amountEdited: false,
         date: defaultDate,
         notes: [],
@@ -258,6 +294,11 @@ function initialGroups(): GroupState[] {
                 requested,
                 outcome: group.outcome,
                 amount,
+                disbursement: group.disbursement ?? '',
+                payment: group.payment ?? '',
+                video: group.video ?? '',
+                observations: group.observations ?? '',
+                phone: group.phone ?? '',
                 amountEdited: amount !== '' && amount !== requested,
                 date: group.date ?? defaultDate,
                 notes: [],
@@ -675,6 +716,8 @@ function validate(): Record<string, string> {
             );
         if (group.client.trim() === '') at('client', 'falta el cliente');
         if (group.branch.trim() === '') at('branch', 'falta la sucursal');
+        if (group.type.trim() === '')
+            at('type', 'falta el tipo (nuevo, adicional, renovación…)');
         // «Reestructura»: no product nor amount asked, none authorized.
         const restructure = isRestructureType(group.type);
 
@@ -696,6 +739,31 @@ function validate(): Record<string, string> {
             if (amount === '') at('amount', 'falta el monto autorizado');
             if (amount === null)
                 at('amount', `${NOT_A_NUMBER} (monto autorizado)`);
+        }
+
+        if (group.outcome === 'approved') {
+            const disbursement = normalizeAmount(group.disbursement);
+            const payment = normalizeAmount(group.payment);
+
+            if (disbursement === '' && !restructure)
+                at('disbursement', 'falta el desembolso');
+            if (disbursement === null)
+                at('disbursement', `${NOT_A_NUMBER} (desembolso)`);
+            if (payment === '') at('payment', 'falta la cantidad a pagar');
+            if (payment === null)
+                at('payment', `${NOT_A_NUMBER} (cantidad a pagar)`);
+            if (group.video === '' && !restructure)
+                at('video', 'indica el video de desembolso: SI, NO o RETRO');
+        }
+
+        if (group.outcome) {
+            if (group.observations.trim() === '')
+                at(
+                    'observations',
+                    'faltan las observaciones (en un rechazo, el motivo)',
+                );
+            if (group.phone.trim() === '')
+                at('phone', 'falta el teléfono del cliente');
         }
     });
 
@@ -731,6 +799,13 @@ watch(
 
 /* Their messages go together under the three fields. */
 const DATA_FIELDS = ['branch', 'product', 'requested'] as const;
+const RESOLUTION_FIELDS = [
+    'disbursement',
+    'payment',
+    'video',
+    'observations',
+    'phone',
+] as const;
 
 const FOCUS_ORDER: GroupField[] = [
     'notes',
@@ -738,8 +813,14 @@ const FOCUS_ORDER: GroupField[] = [
     'branch',
     'product',
     'requested',
+    'type',
     'outcome',
     'amount',
+    'disbursement',
+    'payment',
+    'video',
+    'observations',
+    'phone',
 ];
 
 function focusFirstError(): void {
@@ -809,6 +890,15 @@ function save(): void {
                     !isRestructureType(group.type)
                         ? group.amount.trim()
                         : '',
+                disbursement:
+                    group.outcome === 'approved'
+                        ? group.disbursement.trim()
+                        : '',
+                payment:
+                    group.outcome === 'approved' ? group.payment.trim() : '',
+                video: group.outcome === 'approved' ? group.video : '',
+                observations: group.observations.trim(),
+                phone: group.phone.trim(),
                 date: group.outcome ? group.date : null,
                 message_ids: messagesOf(index),
             })),
@@ -1273,8 +1363,11 @@ const labelClass = 'text-[11px] font-semibold text-muted-foreground';
                                 aria-label="Tipo"
                             >
                                 <button
-                                    v-for="option in typeOptions"
+                                    v-for="(option, optionIndex) in typeOptions"
                                     :key="option"
+                                    :data-group-field="
+                                        optionIndex === 0 ? 'type' : undefined
+                                    "
                                     type="button"
                                     class="rounded-full border px-3 py-1 text-xs font-semibold transition"
                                     :class="
@@ -1291,6 +1384,12 @@ const labelClass = 'text-[11px] font-semibold text-muted-foreground';
                                     {{ option }}
                                 </button>
                             </div>
+                            <p
+                                v-if="errorOf(index, 'type')"
+                                class="text-xs text-destructive"
+                            >
+                                {{ errorOf(index, 'type') }}
+                            </p>
 
                             <!-- Result -->
                             <div
@@ -1414,6 +1513,164 @@ const labelClass = 'text-[11px] font-semibold text-muted-foreground';
                                     </p>
                                 </div>
                             </Transition>
+
+                            <!-- Resolution, as the requests sheet records it -->
+                            <div
+                                v-if="group.outcome"
+                                class="grid grid-cols-2 gap-2"
+                            >
+                                <template v-if="group.outcome === 'approved'">
+                                    <label
+                                        v-if="!isRestructureType(group.type)"
+                                        class="grid content-start gap-1"
+                                    >
+                                        <span :class="labelClass"
+                                            >Desembolso *</span
+                                        >
+                                        <input
+                                            v-model="group.disbursement"
+                                            type="text"
+                                            inputmode="decimal"
+                                            maxlength="16"
+                                            :class="[
+                                                fieldClass,
+                                                'tabular-nums',
+                                                !group.disbursement &&
+                                                    emptyClass,
+                                            ]"
+                                            placeholder="$0"
+                                            :aria-invalid="
+                                                Boolean(
+                                                    errorOf(
+                                                        index,
+                                                        'disbursement',
+                                                    ),
+                                                )
+                                            "
+                                            data-group-field="disbursement"
+                                        />
+                                    </label>
+                                    <label class="grid content-start gap-1">
+                                        <span :class="labelClass"
+                                            >Cantidad a pagar *</span
+                                        >
+                                        <input
+                                            v-model="group.payment"
+                                            type="text"
+                                            inputmode="decimal"
+                                            maxlength="16"
+                                            :class="[
+                                                fieldClass,
+                                                'tabular-nums',
+                                                !group.payment && emptyClass,
+                                            ]"
+                                            placeholder="$0"
+                                            :aria-invalid="
+                                                Boolean(
+                                                    errorOf(index, 'payment'),
+                                                )
+                                            "
+                                            data-group-field="payment"
+                                        />
+                                    </label>
+                                    <div
+                                        v-if="!isRestructureType(group.type)"
+                                        class="col-span-2 grid gap-1"
+                                    >
+                                        <span :class="labelClass"
+                                            >Video de desembolso *</span
+                                        >
+                                        <div
+                                            class="flex gap-1.5"
+                                            role="group"
+                                            aria-label="Video de desembolso"
+                                        >
+                                            <button
+                                                v-for="(option, optionIndex) in [
+                                                    'SI',
+                                                    'NO',
+                                                    'RETRO',
+                                                ]"
+                                                :key="option"
+                                                type="button"
+                                                class="rounded-full border px-3 py-1 text-xs font-semibold transition"
+                                                :class="
+                                                    group.video === option
+                                                        ? 'border-[#1E6672] bg-[#1E6672] text-white'
+                                                        : 'border-border text-muted-foreground hover:border-[#1E6672]/50'
+                                                "
+                                                :aria-pressed="
+                                                    group.video === option
+                                                "
+                                                :data-group-field="
+                                                    optionIndex === 0
+                                                        ? 'video'
+                                                        : undefined
+                                                "
+                                                @click="group.video = option"
+                                            >
+                                                {{ option }}
+                                            </button>
+                                        </div>
+                                    </div>
+                                </template>
+                                <label class="col-span-2 grid gap-1">
+                                    <span :class="labelClass"
+                                        >Observaciones *</span
+                                    >
+                                    <input
+                                        v-model="group.observations"
+                                        type="text"
+                                        maxlength="255"
+                                        :class="[
+                                            fieldClass,
+                                            !group.observations && emptyClass,
+                                        ]"
+                                        :placeholder="
+                                            group.outcome === 'approved'
+                                                ? 'Video retro, reprogramación…'
+                                                : 'Motivo, por ejemplo 1.1 Negocio no establecido'
+                                        "
+                                        :aria-invalid="
+                                            Boolean(
+                                                errorOf(index, 'observations'),
+                                            )
+                                        "
+                                        data-group-field="observations"
+                                    />
+                                </label>
+                                <label class="col-span-2 grid gap-1">
+                                    <span :class="labelClass"
+                                        >Teléfono del cliente *</span
+                                    >
+                                    <input
+                                        v-model="group.phone"
+                                        type="text"
+                                        inputmode="tel"
+                                        maxlength="40"
+                                        :class="[
+                                            fieldClass,
+                                            'tabular-nums',
+                                            !group.phone && emptyClass,
+                                        ]"
+                                        :aria-invalid="
+                                            Boolean(errorOf(index, 'phone'))
+                                        "
+                                        data-group-field="phone"
+                                    />
+                                </label>
+                                <ul
+                                    class="col-span-2 grid gap-0.5 text-xs text-destructive"
+                                >
+                                    <li
+                                        v-for="field in RESOLUTION_FIELDS"
+                                        v-show="errorOf(index, field)"
+                                        :key="field"
+                                    >
+                                        {{ errorOf(index, field) }}
+                                    </li>
+                                </ul>
+                            </div>
 
                             <!-- Date: the days, one tap -->
                             <div

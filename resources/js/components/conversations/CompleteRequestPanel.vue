@@ -316,9 +316,20 @@ type MessageOption = {
     title: string;
     shortcut: string;
     outcome: ConversationOutcomeValue;
+    types: string[];
 };
 
-const sendMessage = ref(true);
+/* What the analyst picks: the kind of credit the message is for («Adicional», «Nuevo»…), not a quick reply code. */
+function optionLabel(option: MessageOption): string {
+    if (option.types.length > 0) {
+        return option.types.join(' / ');
+    }
+
+    const title = option.title.trim().toLowerCase();
+
+    return title.charAt(0).toUpperCase() + title.slice(1);
+}
+
 const messageOptions = ref<MessageOption[]>([]);
 const replyId = ref<number | null>(null);
 /* Chosen by hand: the suggestion no longer replaces it. */
@@ -326,8 +337,6 @@ const replyPicked = ref(false);
 const messageText = ref('');
 /* Edited by hand: the form no longer rewrites it. */
 const messageEdited = ref(false);
-/* The result was already sent in the chat: sending it again is off by default. */
-const alreadySent = ref(false);
 const messageLoaded = ref(false);
 /* The proposal of the reply: never complete without it by accident (slow or failed load). */
 const messageState = ref<'loading' | 'ready' | 'failed'>('loading');
@@ -345,13 +354,11 @@ function newReference(): string {
 }
 
 function resetMessage(): void {
-    sendMessage.value = true;
     messageOptions.value = [];
     replyId.value = null;
     replyPicked.value = false;
     messageText.value = '';
     messageEdited.value = false;
-    alreadySent.value = false;
     messageLoaded.value = false;
     messageState.value = 'loading';
     messageReference = newReference();
@@ -414,8 +421,6 @@ async function loadMessage(): Promise<void> {
         messageOptions.value = result.options;
 
         if (!messageLoaded.value) {
-            alreadySent.value = result.already_sent;
-            sendMessage.value = !result.already_sent;
             messageLoaded.value = true;
         }
 
@@ -474,10 +479,8 @@ watch(multiple, (value) => {
     }
 });
 
-function pickReply(event: Event): void {
-    const value = (event.target as HTMLSelectElement).value;
-
-    replyId.value = value === '' ? null : Number(value);
+function pickReply(id: number): void {
+    replyId.value = id;
     replyPicked.value = true;
     messageEdited.value = false;
 
@@ -507,12 +510,9 @@ const shownOptions = computed(() =>
           ),
 );
 
-/* Mesa de Control: the field manager always gets the result, unless it was already sent in the chat. */
+/* Mesa de Control: the system always sends the result to the field manager (the server builds it if none comes). */
 const willSendMessage = computed(
-    () =>
-        requestForm.value &&
-        (sendMessage.value || !alreadySent.value) &&
-        messageText.value.trim() !== '',
+    () => requestForm.value && messageText.value.trim() !== '',
 );
 
 /* «Monto autorizado» follows «Monto solicitado» until the analyst types it. */
@@ -574,7 +574,7 @@ const MISSING: Record<ErrorKey, string> = {
     cantidad_a_pagar: 'Falta la cantidad a pagar.',
     video_desembolso: 'Indica el video de desembolso: SI, NO o RETRO.',
     advisor_message:
-        'Falta el mensaje al asesor: elige la respuesta o escríbelo. Sin él no se completa.',
+        'El mensaje al asesor quedó vacío: elige la respuesta o pulsa «Volver a llenar».',
     feedback_count: 'Responde si fue reproceso.',
 };
 const NOT_A_NUMBER =
@@ -647,18 +647,14 @@ function validate(): Partial<Record<ErrorKey, string>> {
         }
     }
 
-    if (
-        requestForm.value &&
-        outcome.value !== null &&
-        (sendMessage.value || !alreadySent.value)
-    ) {
-        if (messageState.value === 'loading') {
+    if (requestForm.value && outcome.value !== null) {
+        if (messageState.value === 'loading' && !messageLoaded.value) {
             found.advisor_message =
                 'Espera a que se prepare el mensaje al asesor.';
-        } else if (messageState.value === 'failed') {
-            found.advisor_message =
-                'No se pudo preparar el mensaje al asesor. Pulsa «Reintentar».';
-        } else if (messageText.value.trim() === '') {
+        } else if (
+            messageLoaded.value &&
+            messageText.value.trim() === ''
+        ) {
             found.advisor_message = MISSING.advisor_message;
         }
     }
@@ -716,7 +712,6 @@ watch(
     () => resolved.video_desembolso,
     () => clearError('video_desembolso'),
 );
-watch(sendMessage, () => clearError('advisor_message'));
 watch(feedback, () => clearError('feedback_count'));
 
 /*
@@ -1893,7 +1888,7 @@ const labelClass =
                                     Mensaje al asesor
                                 </legend>
                                 <div
-                                    v-if="messageState !== 'ready'"
+                                    v-if="!messageLoaded"
                                     class="grid gap-2"
                                 >
                                     <p
@@ -1903,10 +1898,12 @@ const labelClass =
                                         Preparando el mensaje al asesor…
                                     </p>
                                     <template v-else>
-                                        <p class="text-xs text-destructive">
-                                            No se pudo preparar el mensaje al
-                                            asesor. Pulsa «Reintentar»; sin el
-                                            mensaje no se completa.
+                                        <p class="text-xs text-muted-foreground">
+                                            No se pudo mostrar la vista previa.
+                                            Igual se envía: el sistema arma el
+                                            mensaje con los datos del
+                                            formulario. Pulsa «Reintentar» para
+                                            verlo antes.
                                         </p>
                                         <div class="flex items-center gap-3">
                                             <Button
@@ -1925,56 +1922,53 @@ const labelClass =
                                     />
                                 </div>
                                 <template v-else>
-                                    <label
-                                        v-if="alreadySent"
-                                        class="flex cursor-pointer items-center gap-2 text-sm"
-                                    >
-                                        <input
-                                            v-model="sendMessage"
-                                            type="checkbox"
-                                            class="size-4 accent-primary"
-                                            :disabled="processing"
-                                        />
-                                        Enviar al completar
-                                    </label>
-                                    <p
-                                        v-if="alreadySent"
-                                        class="text-xs text-muted-foreground"
-                                    >
-                                        Ya enviaste el resultado en el chat; no
-                                        hace falta enviarlo otra vez.
-                                    </p>
                                     <p
                                         v-if="shownOptions.length === 0"
                                         class="text-xs text-muted-foreground"
                                     >
                                         Ninguna respuesta rápida está marcada
-                                        para este resultado: escribe el mensaje
-                                        aquí. (En «Respuestas rápidas» puedes
-                                        marcar la tuya con «¿Usar al completar
+                                        para este resultado: se envía el
+                                        mensaje estándar de abajo. (En
+                                        «Respuestas rápidas» puedes marcar la
+                                        tuya con «¿Usar al completar
                                         solicitud?».)
                                     </p>
-                                    <template v-if="sendMessage || !alreadySent">
-                                        <select
-                                            v-if="shownOptions.length > 0"
-                                            :value="replyId ?? ''"
-                                            class="h-9 rounded-md border bg-background px-2 text-sm"
-                                            aria-label="Respuesta rápida que se envía"
-                                            :disabled="processing"
-                                            @change="pickReply"
+                                    <template v-if="messageLoaded">
+                                        <div
+                                            v-if="shownOptions.length > 1"
+                                            class="grid gap-1.5"
                                         >
-                                            <option value="">
-                                                Elige la respuesta…
-                                            </option>
-                                            <option
-                                                v-for="option in shownOptions"
-                                                :key="option.id"
-                                                :value="option.id"
+                                            <span
+                                                class="text-xs text-muted-foreground"
+                                                >¿Qué tipo de crédito es?</span
                                             >
-                                                /{{ option.shortcut }} ·
-                                                {{ option.title }}
-                                            </option>
-                                        </select>
+                                            <div
+                                                class="flex flex-wrap gap-1.5"
+                                                role="radiogroup"
+                                                aria-label="Tipo de crédito del mensaje"
+                                            >
+                                                <button
+                                                    v-for="option in shownOptions"
+                                                    :key="option.id"
+                                                    type="button"
+                                                    role="radio"
+                                                    :aria-checked="
+                                                        replyId === option.id
+                                                    "
+                                                    :disabled="processing"
+                                                    class="rounded-full border px-3 py-1 text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50"
+                                                    :class="
+                                                        replyId === option.id
+                                                            ? 'border-primary bg-primary text-primary-foreground'
+                                                            : 'bg-background hover:bg-muted'
+                                                    "
+                                                    :title="`/${option.shortcut} · ${option.title}`"
+                                                    @click="pickReply(option.id)"
+                                                >
+                                                    {{ optionLabel(option) }}
+                                                </button>
+                                            </div>
+                                        </div>
                                         <Textarea
                                             :id="fieldId('advisor_message')"
                                             v-model="messageText"

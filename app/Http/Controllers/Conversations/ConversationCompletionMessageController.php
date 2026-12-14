@@ -57,7 +57,8 @@ class ConversationCompletionMessageController extends ConversationOperationContr
                 'types' => $reply->completion_types ?? [],
             ])->values(),
             'selected_id' => $chosen?->id,
-            'text' => $chosen instanceof QuickReply ? $message->render($chosen, $actor, $conversation, $fields) : null,
+            // Never empty: without a marked reply the system's standard text, which is what it sends.
+            'text' => $chosen instanceof QuickReply ? $message->render($chosen, $actor, $conversation, $fields) : $message->standard($conversation, $outcome, $fields),
             // The result was already sent in the chat («Se autoriza …»): no need to send it again.
             'already_sent' => ($suggestions->for($conversation)['source'] ?? null) === 'message',
         ]);

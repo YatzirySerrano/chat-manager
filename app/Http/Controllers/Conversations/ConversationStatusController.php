@@ -19,10 +19,11 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
+use Ramsey\Uuid\Uuid;
 
 class ConversationStatusController extends ConversationOperationController
 {
-    public function close(CloseConversationRequest $request, Conversation $conversation, CloseConversation $close, QueueOutboundMessage $queue): RedirectResponse
+    public function close(CloseConversationRequest $request, Conversation $conversation, CloseConversation $close, QueueOutboundMessage $queue, CompletionMessage $completion): RedirectResponse
     {
         $this->ensureVisible($conversation);
 
@@ -35,12 +36,22 @@ class ConversationStatusController extends ConversationOperationController
 
         // «Mensaje al asesor»: the reply filled from the form goes out first, as an
         // ordinary reply of the agent, so the farewell (if any) follows it. A retried
-        // completion reuses its reference and never sends it twice.
+        // completion reuses its reference and never sends it twice (a missing one is
+        // derived from the conversation and its version).
         $message = $request->advisorMessage();
+
+        // Mesa de Control: the system always sends the result to the field manager.
+        // Without a text from the form it builds it from the same data.
+        if ($message === null && $request->requiresForm()) {
+            $message = $completion->compose($request->user(), $conversation, $outcome, [
+                ...$request->requestFields(),
+                'monto_autorizado' => $request->outcomeAmount(),
+            ]);
+        }
 
         if ($message !== null) {
             try {
-                $queue->handle($conversation, $request->user(), $message, $request->string('message_reference')->value(), metadata: [CompletionMessage::MESSAGE_FLAG => true]);
+                $queue->handle($conversation, $request->user(), $message, $request->string('message_reference')->value() ?: self::reference($conversation), metadata: [CompletionMessage::MESSAGE_FLAG => true]);
             } catch (ConversationConflict|AuthorizationException $exception) {
                 throw ValidationException::withMessages(['advisor_message' => 'No se pudo enviar el mensaje al asesor: '.$exception->getMessage()]);
             }
@@ -52,6 +63,12 @@ class ConversationStatusController extends ConversationOperationController
         return $this->done($conversation, $request->user(), ($completed
             ? 'Solicitud completada'.($outcome === null ? '' : ' · '.OutcomeText::of($conversation->refresh())).'. Si el cliente vuelve a escribir, entrará como solicitud nueva a «Pendientes».'
             : 'Conversación cerrada. Su historial se conserva.').($message === null ? '' : ' Se envió el mensaje al asesor.').($farewell ? '' : ' No se envió mensaje de despedida.'));
+    }
+
+    /** A stable reference for a completion without one: a retry of the same close sends nothing twice. */
+    private static function reference(Conversation $conversation): string
+    {
+        return Uuid::uuid5(Uuid::NAMESPACE_URL, 'chatmanager:completion:'.$conversation->id.':'.$conversation->version)->toString();
     }
 
     public function reopen(ConversationOperationRequest $request, Conversation $conversation, ReopenConversation $reopen): RedirectResponse

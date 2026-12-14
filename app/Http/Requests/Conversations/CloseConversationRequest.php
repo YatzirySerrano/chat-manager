@@ -7,7 +7,6 @@ use App\Enums\ConversationStatus;
 use App\Models\Conversation;
 use App\Services\ControlDesk\RequestCompleteness;
 use App\Services\Conversations\ConversationLifecycle;
-use App\Services\Conversations\RequestOutcomeSuggestions;
 use App\Support\RequestFields\RequestFieldCatalog;
 use App\Support\RequestFields\RequestFieldParser;
 use App\Support\RequestOutcomeEvidence;
@@ -150,7 +149,7 @@ class CloseConversationRequest extends ConversationOperationRequest
 
             return [
                 ...parent::rules(),
-                ...$this->messageRules(required: ! $this->resultAlreadySent()),
+                ...$this->messageRules(),
                 'form_version' => ['required', 'integer', 'min:'.self::FORM_VERSION],
                 'request_fields' => ['required', 'array'],
                 'request_fields.cliente' => ['nullable', 'required_without:request_fields.grupo', 'string', 'max:255'],
@@ -192,25 +191,13 @@ class CloseConversationRequest extends ConversationOperationRequest
      *
      * @return array<string, list<mixed>>
      */
-    private function messageRules(bool $required = false): array
+    private function messageRules(): array
     {
         return [
-            // Mesa de Control: the field manager always gets the result.
-            'advisor_message' => [$required ? 'required' : 'nullable', 'string', 'max:'.self::MESSAGE_MAX],
+            // Mesa de Control: when it is missing the system builds it (ConversationStatusController).
+            'advisor_message' => ['nullable', 'string', 'max:'.self::MESSAGE_MAX],
             'message_reference' => ['nullable', 'required_with:advisor_message', 'string', 'uuid'],
         ];
-    }
-
-    /**
-     * The analyst already wrote the result in the chat («Se autoriza …»,
-     * «Solicitud rechazada …»): no need to send it again.
-     */
-    private function resultAlreadySent(): bool
-    {
-        $conversation = $this->route('conversation');
-
-        return $conversation instanceof Conversation
-            && (app(RequestOutcomeSuggestions::class)->for($conversation)['source'] ?? null) === 'message';
     }
 
     /** The reply to the field manager to send before completing, or null. */
@@ -306,7 +293,6 @@ class CloseConversationRequest extends ConversationOperationRequest
             'form_version.required' => self::RELOAD,
             'form_version.integer' => self::RELOAD,
             'form_version.min' => self::RELOAD,
-            'advisor_message.required' => 'Falta el mensaje al asesor: elige la respuesta o escríbelo. Sin él no se completa.',
             'request_fields.required' => 'Faltan los datos de la solicitud.',
             'request_fields.cliente.required_without' => 'Falta el cliente.',
             'request_fields.sucursal.required' => 'Falta la sucursal.',

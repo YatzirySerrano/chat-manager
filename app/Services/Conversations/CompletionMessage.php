@@ -114,4 +114,69 @@ class CompletionMessage
 
         return $this->renderer->fillRequestLines($rendered['text'], $merged)['text'];
     }
+
+    /**
+     * The message the system sends to the field manager when completing: the
+     * marked quick reply that fits (or the one picked), filled with the form;
+     * without one, a standard text built from the same data. Never empty.
+     *
+     * @param  array<string, string|null>  $values  The form's request data (and «monto_autorizado»).
+     */
+    public function compose(User $actor, Conversation $conversation, ?ConversationOutcome $outcome, array $values, ?int $quickReplyId = null): string
+    {
+        $options = $this->options($actor, $conversation);
+        $reply = $quickReplyId !== null
+            ? $options->first(fn (QuickReply $option): bool => $option->id === $quickReplyId)
+            : $this->suggest($options, $outcome, $values['tipo'] ?? null);
+
+        if ($reply instanceof QuickReply) {
+            return $this->render($reply, $actor, $conversation, $values);
+        }
+
+        return $this->standard($conversation, $outcome, $values);
+    }
+
+    /**
+     * «Se autoriza crédito» / «Solicitud rechazada» / «Solicitud cancelada»
+     * with the request lines that have a value.
+     *
+     * @param  array<string, string|null>  $values
+     */
+    public function standard(Conversation $conversation, ?ConversationOutcome $outcome, array $values): string
+    {
+        $merged = RequestFieldCatalog::values($conversation->request_fields);
+
+        foreach ($values as $key => $value) {
+            if (trim((string) $value) !== '') {
+                $merged[$key] = trim((string) $value);
+            }
+        }
+
+        $title = match ($outcome) {
+            ConversationOutcome::Approved => '*Se autoriza crédito'.(($merged['tipo'] ?? '') !== '' ? ' ('.mb_strtolower($merged['tipo']).')' : '').'*',
+            ConversationOutcome::Rejected => '*Solicitud rechazada*',
+            ConversationOutcome::Cancelled => '*Solicitud cancelada*',
+            null => '*Solicitud atendida*',
+        };
+
+        $labels = $outcome === ConversationOutcome::Approved
+            ? ['producto' => 'Producto', 'cliente' => 'Cliente', 'grupo' => 'Grupo', 'monto_autorizado' => 'Monto autorizado', 'desembolso' => 'Desembolso', 'cantidad_a_pagar' => 'Cantidad a pagar']
+            : ['cliente' => 'Cliente', 'grupo' => 'Grupo', 'producto' => 'Producto', 'monto_solicitado' => 'Monto solicitado'];
+
+        $lines = [];
+
+        foreach ($labels as $key => $label) {
+            $value = trim((string) ($merged[$key] ?? ''));
+
+            if ($value !== '') {
+                $lines[] = $label.': '.QuickReplyRenderer::displayValue($key, $value);
+            }
+        }
+
+        if ($outcome !== ConversationOutcome::Approved && trim((string) ($merged['observaciones'] ?? '')) !== '') {
+            $lines[] = 'Motivo: '.trim((string) $merged['observaciones']);
+        }
+
+        return $title.($lines === [] ? '' : "\n\n".implode("\n", $lines));
+    }
 }

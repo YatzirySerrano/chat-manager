@@ -54,11 +54,11 @@ test('the format fits the type and is filled with the form', function () {
         ->and($response->json('text'))->toBe("*Se autoriza crédito adicional*\n\nProducto: S12\nCliente: Ana Leticia\nMonto autorizado: $3,000\nDesembolso: $2,521.40\nCantidad a pagar: $398");
 });
 
-test('a type without a marked reply proposes nothing', function () {
-    previewCompletion(['outcome' => 'approved', 'fields' => ['tipo' => 'Refinanciamiento']])
+test('a type without a marked reply proposes the standard text', function () {
+    previewCompletion(['outcome' => 'approved', 'fields' => ['tipo' => 'Refinanciamiento', 'cliente' => 'Ana']])
         ->assertOk()
         ->assertJsonPath('selected_id', null)
-        ->assertJsonPath('text', null);
+        ->assertJsonPath('text', "*Se autoriza crédito (refinanciamiento)*\n\nCliente: Ana");
 });
 
 test('completing sends the reply first and saves the sheet fields', function () {
@@ -88,29 +88,29 @@ test('completing sends the reply first and saves the sheet fields', function () 
         ]);
 });
 
-test('completing without the advisor message is refused, unless the result was already sent in the chat', function () {
-    $form = array_diff_key(completionForm(), ['advisor_message' => true, 'message_reference' => true]);
+test('without a text from the form the system builds the advisor message and sends it', function () {
+    QuickReply::query()->update(['completion_outcome' => null]);
+    $form = array_diff_key(completionForm([
+        'request_fields' => ['cliente' => 'Ana Leticia', 'sucursal' => 'Toluca', 'producto' => 'S12', 'tipo' => 'Nuevo', 'monto_solicitado' => '3000', 'desembolso' => '2,521.40', 'cantidad_a_pagar' => '398', 'video_desembolso' => 'SI'],
+    ]), ['advisor_message' => true, 'message_reference' => true]);
 
     $this->actingAs($this->agent)
         ->post(route('conversations.close', $this->conversation), ['version' => $this->conversation->version, ...$form])
-        ->assertSessionHasErrors('advisor_message');
-
-    expect($this->conversation->refresh()->status)->not->toBe(ConversationStatus::Closed);
-
-    // The analyst wrote «Se autoriza …» in the chat herself.
-    Message::factory()->create([
-        'conversation_id' => $this->conversation->id,
-        'direction' => MessageDirection::Outbound,
-        'sender_user_id' => $this->agent->id,
-        'body' => "*Se autoriza crédito nuevo*\nMonto autorizado: $3,000",
-        'client_reference' => (string) Str::uuid(),
-    ]);
-
-    $this->actingAs($this->agent)
-        ->post(route('conversations.close', $this->conversation), ['version' => $this->conversation->refresh()->version, ...$form])
         ->assertSessionHasNoErrors();
 
-    expect($this->conversation->refresh()->status)->toBe(ConversationStatus::Closed);
+    $message = Message::query()->where('conversation_id', $this->conversation->id)->where('direction', MessageDirection::Outbound->value)->sole();
+
+    expect($this->conversation->refresh()->status)->toBe(ConversationStatus::Closed)
+        ->and($message->body)->toBe("*Se autoriza crédito (nuevo)*\n\nProducto: S12\nCliente: Ana Leticia\nMonto autorizado: $3,000\nDesembolso: $2,521.40\nCantidad a pagar: $398")
+        ->and($message->metadata[App\Services\Conversations\CompletionMessage::MESSAGE_FLAG] ?? null)->toBeTrue();
+    Queue::assertPushed(DeliverOutboundMessage::class);
+});
+
+test('a rejection without a marked reply gets the standard text with the reason', function () {
+    previewCompletion(['outcome' => 'rejected', 'fields' => ['cliente' => 'Ana Leticia', 'observaciones' => 'Sin comprobante']])
+        ->assertOk()
+        ->assertJsonPath('selected_id', null)
+        ->assertJsonPath('text', "*Solicitud rechazada*\n\nCliente: Ana Leticia\nMotivo: Sin comprobante");
 });
 
 test('a quick reply can be marked for completion and unmarked', function () {

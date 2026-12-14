@@ -284,5 +284,4 @@ test('an approved credit is not completed without its resolution, nor from a pag
 })->with([
     'no disbursement' => fn () => [completionForm(['request_fields' => ['cliente' => 'Ana', 'sucursal' => 'Toluca', 'producto' => 'S12', 'monto_solicitado' => '3000']]), 'request_fields.desembolso'],
     'old form (page not reloaded)' => fn () => [array_diff_key(completionForm(), ['form_version' => true]), 'form_version'],
-    'no advisor message' => fn () => [array_diff_key(completionForm(), ['advisor_message' => true, 'message_reference' => true]), 'advisor_message'],
 ]);

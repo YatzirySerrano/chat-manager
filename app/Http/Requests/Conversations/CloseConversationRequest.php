@@ -135,7 +135,16 @@ class CloseConversationRequest extends ConversationOperationRequest
 
     public static function plainAmount(string $value): string
     {
-        return (string) preg_replace('/[\s$,]+/u', '', trim($value));
+        $plain = (string) preg_replace('/[\s$,]+/u', '', trim($value));
+
+        // Dots as thousands separators: «3.825.00», «3.825» → «3825.00», «3825».
+        if (preg_match('/^(\d{1,3}(?:\.\d{3})+)(?:\.(\d{1,2}))?$/', $plain, $match) === 1) {
+            $whole = str_replace('.', '', $match[1]);
+
+            return isset($match[2]) ? $whole.'.'.$match[2] : $whole;
+        }
+
+        return $plain;
     }
 
     /**

@@ -97,7 +97,8 @@ useEventListener(globalThis.document, 'keydown', (event: KeyboardEvent) => {
     const slash =
         event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey;
     const commandK =
-        event.key.toLowerCase() === 'k' &&
+        // Autofill fires keydown without a key.
+        (event.key ?? '').toLowerCase() === 'k' &&
         (event.ctrlKey || event.metaKey) &&
         !event.altKey &&
         !event.shiftKey;

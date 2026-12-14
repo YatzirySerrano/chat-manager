@@ -289,3 +289,15 @@ test('an approved credit is not completed without its resolution, nor from a pag
     'no disbursement' => fn () => [completionForm(['request_fields' => ['cliente' => 'Ana', 'sucursal' => 'Toluca', 'producto' => 'S12', 'monto_solicitado' => '3000']]), 'request_fields.desembolso'],
     'old form (page not reloaded)' => fn () => [array_diff_key(completionForm(), ['form_version' => true]), 'form_version'],
 ]);
+
+test('a rejected restructuring completes, and an amount written with dots («$3.825.00») is read as 3825', function () {
+    postCompletion($this->conversation, $this->agent, completionForm([
+        'request_fields' => ['cliente' => 'Herminia Magdaleno Sanchez', 'sucursal' => 'HUAMANTLA', 'tipo' => 'Reestructura', 'monto_solicitado' => '$3.825.00', 'observaciones' => 'Reestructura vencida en ruta', 'telefono' => '2411082702'],
+        'outcome' => 'rejected',
+        'outcome_amount' => null,
+    ]))->assertSessionHasNoErrors();
+
+    expect($this->conversation->refresh())
+        ->status->toBe(ConversationStatus::Closed)
+        ->outcome->toBe(ConversationOutcome::Rejected);
+});

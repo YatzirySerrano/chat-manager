@@ -619,10 +619,13 @@ function validate(): Partial<Record<ErrorKey, string>> {
 
     const requested = normalizeAmount(data.monto_solicitado);
 
-    if (requested === null) {
-        found.monto_solicitado = NOT_A_NUMBER;
-    } else if (requested === '' && !restructure.value) {
-        found.monto_solicitado = MISSING.monto_solicitado;
+    // A restructuring asks no amount (the field is not shown): it never blocks.
+    if (!restructure.value) {
+        if (requested === null) {
+            found.monto_solicitado = NOT_A_NUMBER;
+        } else if (requested === '') {
+            found.monto_solicitado = MISSING.monto_solicitado;
+        }
     }
 
     if (outcome.value === null) {
@@ -919,7 +922,7 @@ function onKeydown(event: KeyboardEvent): void {
         return;
     }
 
-    const key = event.key.toLowerCase();
+    const key = (event.key ?? '').toLowerCase();
 
     if (key === 'n' || key === '1') {
         event.preventDefault();

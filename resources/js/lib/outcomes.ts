@@ -45,5 +45,14 @@ export function normalizeAmount(input: string): string | null {
         return '';
     }
 
+    // Dots as thousands separators, as many write it: «3.825.00», «3.825» → 3825.
+    const thousands = /^(\d{1,3}(?:\.\d{3})+)(?:\.(\d{1,2}))?$/.exec(raw);
+
+    if (thousands) {
+        const whole = thousands[1].replace(/\./g, '');
+
+        return thousands[2] ? `${whole}.${thousands[2]}` : whole;
+    }
+
     return /^\d{1,10}(\.\d{1,2})?$/.test(raw) ? raw : null;
 }

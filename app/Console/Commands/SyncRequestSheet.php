@@ -53,8 +53,8 @@ class SyncRequestSheet extends Command
             return self::SUCCESS;
         }
 
-        if (is_string($client = $this->option('buscar')) && $client !== '') {
-            $lines = $sheet->search($client);
+        if (is_string($name = $this->option('buscar')) && $name !== '') {
+            $lines = $sheet->search($name);
             $this->table(array_keys($lines[0] ?? ['resultado' => '']), array_map('array_values', $lines));
 
             return self::SUCCESS;

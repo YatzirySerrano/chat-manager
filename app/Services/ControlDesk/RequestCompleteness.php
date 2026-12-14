@@ -4,6 +4,7 @@ namespace App\Services\ControlDesk;
 
 use App\Models\Conversation;
 use App\Support\RequestFields\RequestFieldCatalog;
+use App\Support\RequestFields\RequestFieldParser;
 
 /**
  * Whether a conversation of Mesa de Control carries the basics of a credit
@@ -52,7 +53,10 @@ class RequestCompleteness
             $missing[] = 'Cliente';
         }
 
-        if (! $filled('producto')) {
+        // A restructuring carries no product (the completion form does not ask for it).
+        $restructure = RequestFieldParser::typeOf(RequestFieldCatalog::normalize((string) ($fields['tipo'] ?? ''))) === RequestFieldCatalog::RESTRUCTURE;
+
+        if (! $filled('producto') && ! $restructure) {
             $missing[] = 'Producto';
         }
 

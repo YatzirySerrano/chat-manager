@@ -5,6 +5,7 @@ import Breadcrumbs from '@/components/Breadcrumbs.vue';
 import NotificationBell from '@/components/notifications/NotificationBell.vue';
 import RealtimeStatus from '@/components/RealtimeStatus.vue';
 import ThemeToggle from '@/components/ThemeToggle.vue';
+import PolicyFinderButton from '@/components/policies/PolicyFinderButton.vue';
 import TourHelpButton from '@/components/tour/TourHelpButton.vue';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import type { BreadcrumbItem } from '@/types';
@@ -56,6 +57,7 @@ const role = computed(() => page.props.auth?.role);
             >
                 <span class="sr-only">Tu rol: </span>{{ role.label }}
             </span>
+            <PolicyFinderButton variant="inline" />
             <TourHelpButton variant="inline" />
             <span class="inline-flex" data-tour="shell.notifications">
                 <NotificationBell />

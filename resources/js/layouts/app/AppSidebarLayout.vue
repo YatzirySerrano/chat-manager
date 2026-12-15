@@ -1,19 +1,26 @@
 <script setup lang="ts">
 import { usePage } from '@inertiajs/vue3';
-import { computed, defineAsyncComponent } from 'vue';
+import { onKeyStroke } from '@vueuse/core';
+import { computed, defineAsyncComponent, ref, watch } from 'vue';
 import AppContent from '@/components/AppContent.vue';
 import AppShell from '@/components/AppShell.vue';
 import AppSidebar from '@/components/AppSidebar.vue';
 import AppSidebarHeader from '@/components/AppSidebarHeader.vue';
+import PolicyFinderButton from '@/components/policies/PolicyFinderButton.vue';
 import TourHelpButton from '@/components/tour/TourHelpButton.vue';
 import { Toaster } from '@/components/ui/sonner';
 import { useDockedComposer } from '@/composables/useDockedComposer';
+import { usePolicyFinder } from '@/composables/usePolicyFinder';
 import { useToastClearance } from '@/composables/useToastClearance';
 import type { BreadcrumbItem } from '@/types';
 
 // Not needed for the first paint: loaded in their own chunks after the shell.
 const AttentionAlertCenter = defineAsyncComponent(
     () => import('@/components/attention/AttentionAlertCenter.vue'),
+);
+// The policy finder panel is only downloaded the first time it opens.
+const PolicyFinderPanel = defineAsyncComponent(
+    () => import('@/components/policies/PolicyFinderPanel.vue'),
 );
 const TourOverlay = defineAsyncComponent(
     () => import('@/components/tour/TourOverlay.vue'),
@@ -46,6 +53,29 @@ const reserveHelpSpace = computed(
         !docked.value &&
         !hasDockBar.value &&
         !FULL_HEIGHT_PAGES.has(page.component),
+);
+
+/**
+ * Floating policy finder: the button lives here and in the top bar; the panel
+ * chunk loads on first use (button or Alt+P) and then stays mounted, so the
+ * panel's own transition plays on later open / close.
+ */
+const policyFinder = usePolicyFinder();
+const policyFinderUsed = ref(policyFinder.open.value);
+watch(policyFinder.open, (open) => {
+    if (open) {
+        policyFinderUsed.value = true;
+    }
+});
+onKeyStroke(
+    (e) => e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyP',
+    (e) => {
+        if (policyFinderUsed.value) {
+            return; // the panel handles it from now on
+        }
+        e.preventDefault();
+        policyFinder.show();
+    },
 );
 
 /**
@@ -93,7 +123,9 @@ const toastOptions = {
             container-aria-label="Notificaciones"
             :toast-options="toastOptions"
         />
+        <PolicyFinderButton variant="floating" />
         <TourHelpButton variant="floating" />
+        <PolicyFinderPanel v-if="policyFinder.open.value || policyFinderUsed" />
         <TourOverlay />
     </AppShell>
 </template>

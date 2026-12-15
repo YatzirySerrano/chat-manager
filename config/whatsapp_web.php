@@ -58,8 +58,11 @@ return [
     ],
 
     'media' => [
-        // Seconds the download of one inbound file may take.
-        'download_timeout' => 110,
+        // Seconds the download of one inbound file may take: a long video
+        // (up to the 2 GB WhatsApp allows) needs minutes, never cut short.
+        // Below the job's timeout (DownloadWhatsAppWebMedia) and the queue's
+        // retry_after (900).
+        'download_timeout' => (int) (env('WHATSAPP_WEB_DOWNLOAD_TIMEOUT') ?: 780),
         // Seconds a signed URL of an outbound file stays valid for the service.
         'outbound_url_seconds' => 60,
 
@@ -82,11 +85,13 @@ return [
             ],
             'audio' => [
                 'mimes' => ['audio/aac', 'audio/mp4', 'audio/mpeg', 'audio/amr', 'audio/ogg', 'audio/opus', 'audio/wav', 'audio/webm', 'audio/3gpp', 'video/ogg', 'video/mp4', 'video/3gpp', 'video/webm'],
-                'max_bytes' => (int) (env('WHATSAPP_WEB_AUDIO_MAX_BYTES') ?: 32 * 1024 * 1024),
+                'max_bytes' => (int) (env('WHATSAPP_WEB_AUDIO_MAX_BYTES') ?: 100 * 1024 * 1024),
             ],
             'video' => [
-                'mimes' => ['video/mp4', 'video/3gpp', 'video/quicktime', 'video/webm'],
-                'max_bytes' => (int) (env('WHATSAPP_WEB_VIDEO_MAX_BYTES') ?: 100 * 1024 * 1024),
+                'mimes' => ['video/mp4', 'video/x-m4v', 'video/3gpp', 'video/quicktime', 'video/webm'],
+                // What WhatsApp itself allows (2 GB): a received video is never
+                // refused for its size (same cap as the service, WAWEB_MAX_MEDIA_BYTES).
+                'max_bytes' => (int) (env('WHATSAPP_WEB_VIDEO_MAX_BYTES') ?: 2 * 1024 * 1024 * 1024),
             ],
             'document' => [
                 'mimes' => [
@@ -104,7 +109,7 @@ return [
                     'video/mp4', 'video/3gpp', 'video/quicktime', 'video/webm',
                     'audio/aac', 'audio/mp4', 'audio/mpeg', 'audio/amr', 'audio/ogg', 'audio/opus', 'audio/wav',
                 ],
-                'max_bytes' => (int) (env('WHATSAPP_WEB_DOCUMENT_MAX_BYTES') ?: 100 * 1024 * 1024),
+                'max_bytes' => (int) (env('WHATSAPP_WEB_DOCUMENT_MAX_BYTES') ?: 2 * 1024 * 1024 * 1024),
             ],
         ],
     ],

@@ -420,6 +420,10 @@ const canSubmit = computed(
 /* Attachments: validated here for a fast answer, again by the server. */
 const channelRules = computed(
     () =>
+        // A WhatsApp Web (QR) connection takes larger files than Meta's API.
+        (props.conversation.connection.provider === 'whatsapp_web'
+            ? props.settings.attachments.whatsapp_web
+            : undefined) ??
         props.settings.attachments[props.conversation.connection.channel] ??
         null,
 );

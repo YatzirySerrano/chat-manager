@@ -45,7 +45,8 @@ class DownloadWhatsAppWebMedia implements ShouldQueue
 
     public int $tries;
 
-    public int $timeout = 140;
+    /** Above whatsapp_web.media.download_timeout (780), below the queue's retry_after (900). */
+    public int $timeout = 840;
 
     public function __construct(public int $attachmentId)
     {
@@ -118,7 +119,8 @@ class DownloadWhatsAppWebMedia implements ShouldQueue
         } catch (WhatsAppWebException $exception) {
             // WhatsApp no longer serves the file (or the descriptor is unusable).
             if ($exception->kind === WhatsAppWebException::REJECTED) {
-                $this->markUnavailable($attachment, 'expired');
+                // Over the service's size cap is not "WhatsApp no longer keeps it".
+                $this->markUnavailable($attachment, $exception->serviceError === 'media_too_large' ? 'too_large' : 'expired');
 
                 return;
             }

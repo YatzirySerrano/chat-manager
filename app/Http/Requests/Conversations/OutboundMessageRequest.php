@@ -110,9 +110,9 @@ class OutboundMessageRequest extends FormRequest
     {
         $policy = app(ChannelAttachmentPolicy::class);
         $conversation = $this->route('conversation');
-        $channel = $conversation instanceof Conversation ? $conversation->channelConnection?->channel : null;
+        $connection = $conversation instanceof Conversation ? $conversation->channelConnection : null;
 
-        return $channel === null ? $policy->hardCapBytes() : $policy->forChannel($channel)->maxBytes();
+        return $connection === null ? $policy->hardCapBytes() : $policy->forConnection($connection)->maxBytes();
     }
 
     /**

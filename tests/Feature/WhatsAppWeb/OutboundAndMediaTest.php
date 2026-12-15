@@ -13,6 +13,7 @@ use App\Models\Department;
 use App\Models\Message;
 use App\Models\MessageAttachment;
 use App\Models\User;
+use App\Services\Meta\MediaStorage;
 use App\Services\Storage\MediaDisk;
 use App\Services\WhatsAppWeb\WhatsAppWebTransport;
 use GuzzleHttp\Exception\ConnectException;
@@ -307,6 +308,25 @@ test('a file of a forbidden type is marked unavailable and nothing is stored', f
         ->and($attachment->error_code)->toBe('type_not_allowed')
         ->and($attachment->path)->toBeNull()
         ->and(Storage::disk('local')->allFiles())->toBe([]);
+});
+
+test('a file over the service size cap is marked too large, never as a file WhatsApp no longer keeps', function () {
+    $message = Message::factory()->create(['conversation_id' => $this->conversation->id, 'direction' => 'inbound', 'type' => 'video']);
+    $attachment = (new MessageAttachment)->forceFill([
+        'message_id' => $message->id, 'disk' => 'local', 'path' => null, 'mime_type' => 'video/mp4', 'status' => AttachmentStatus::Pending, 'provider_reference' => ['mediaKey' => 'x'],
+    ]);
+    $attachment->save();
+    Http::fake([$this->mediaUrl => Http::response(['error' => 'media_too_large'], 422)]);
+
+    app()->call([new DownloadWhatsAppWebMedia($attachment->id), 'handle']);
+
+    expect($attachment->refresh()->status)->toBe(AttachmentStatus::Unavailable)
+        ->and($attachment->error_code)->toBe('too_large');
+});
+
+test('a received video is accepted up to the 2 GB WhatsApp allows', function () {
+    expect(app(MediaStorage::class)->whatsAppWebRules('video')['max_bytes'])->toBe(2 * 1024 * 1024 * 1024)
+        ->and(config('whatsapp_web.media.download_timeout'))->toBeLessThan((new DownloadWhatsAppWebMedia(1))->timeout);
 });
 
 test('with the required media disk unavailable the file stays pending and is never written anywhere else', function () {

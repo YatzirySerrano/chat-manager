@@ -332,3 +332,26 @@ test('only the sender or someone who can reply may revoke a download link', func
     expect(AttachmentDownloadLink::isRevoked($attachment->message->refresh()))->toBeFalse()
         ->and(AuditLog::query()->where('action', AuditAction::AttachmentLinkRevoked)->count())->toBe(0);
 });
+
+test('WhatsApp Web (QR) takes videos larger than the Cloud API limit, up to 100 MB', function () {
+    $connection = Connection::factory()->whatsAppWeb()->create();
+    $conversation = Conversation::factory()->inDepartment($this->department)->assignedTo($this->agent)->create([
+        'connection_id' => $connection->id,
+        'last_inbound_at' => now()->subHour(),
+    ]);
+    $video = fn (int $kilobytes) => UploadedFile::fake()->createWithContent('video.mp4', "\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom".str_repeat("\x00", 32))->size($kilobytes);
+
+    postAttachment($this, $conversation, $video(40 * 1024))
+        ->assertStatus(202)
+        ->assertJsonPath('data.type', 'video');
+
+    postAttachment($this, $conversation, $video(100 * 1024 + 1))
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['attachment' => 'El archivo pesa más de 100 MB']);
+
+    $this->actingAs($this->agent)
+        ->get(route('conversations.index', ['c' => $conversation->id]))
+        ->assertInertia(fn ($page) => $page
+            ->where('composer.attachments.whatsapp_web.kinds', fn ($kinds) => collect($kinds)->firstWhere('key', 'video')['max_bytes'] === 100_000_000)
+            ->where('composer.attachments.whatsapp.kinds', fn ($kinds) => collect($kinds)->firstWhere('key', 'video')['max_bytes'] === 16_000_000));
+});

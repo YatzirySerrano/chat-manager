@@ -141,7 +141,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
         maxMediaBytes: integer(
             env,
             'WAWEB_MAX_MEDIA_BYTES',
-            100 * 1024 * 1024,
+            // What WhatsApp allows for one file: a received video is never
+            // refused for its size.
+            2 * 1024 * 1024 * 1024,
             1024,
             2 * 1024 * 1024 * 1024,
         ),

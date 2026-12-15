@@ -5,6 +5,7 @@ namespace App\Support\Attachments;
 use App\Enums\AttachmentDeliveryMethod;
 use App\Enums\ConnectionChannel;
 use App\Enums\MessageType;
+use App\Models\Connection;
 use App\Services\Storage\MediaDisk;
 use Illuminate\Http\UploadedFile;
 
@@ -12,6 +13,9 @@ use Illuminate\Http\UploadedFile;
  * Per channel attachment policy of the composer, with each provider's
  * documented limits:
  *
+ * - WhatsApp Web (QR): what a person's WhatsApp sends, wider than Meta's
+ *   API: images 16 MB; audio, video and documents 100 MB (the upload limit
+ *   of this server still applies). Keyed "whatsapp_web" in describeAll().
  * - WhatsApp Cloud API: images JPEG/PNG 5 MB; audio AAC, AMR, MP3, M4A and
  *   OGG (Opus mono only) 16 MB, without caption; video MP4/3GPP 16 MB;
  *   documents PDF, TXT and Office 100 MB (`whatsapp.media.types`). WhatsApp
@@ -141,6 +145,18 @@ class ChannelAttachmentPolicy
         ],
     ];
 
+    /** describeAll() key of the rules of a WhatsApp Web (QR) connection. */
+    public const WHATSAPP_WEB = 'whatsapp_web';
+
+    /**
+     * The rules of the connection a reply goes through: a WhatsApp Web (QR)
+     * connection is not bound by the Cloud API's limits.
+     */
+    public function forConnection(Connection $connection): ChannelAttachmentRules
+    {
+        return $connection->isWhatsAppWeb() ? $this->whatsappWeb() : $this->forChannel($connection->channel);
+    }
+
     public function forChannel(ConnectionChannel $channel): ChannelAttachmentRules
     {
         return match ($channel) {
@@ -158,7 +174,7 @@ class ChannelAttachmentPolicy
      */
     public function hardCapBytes(): int
     {
-        return max(array_map(fn (ConnectionChannel $channel): int => $this->forChannel($channel)->maxBytes(), ConnectionChannel::cases()));
+        return max($this->whatsappWeb()->maxBytes(), ...array_map(fn (ConnectionChannel $channel): int => $this->forChannel($channel)->maxBytes(), ConnectionChannel::cases()));
     }
 
     /**
@@ -183,8 +199,10 @@ class ChannelAttachmentPolicy
         $server = app(ServerUploadLimits::class);
         $described = [];
 
-        foreach (ConnectionChannel::cases() as $channel) {
-            $rules = $this->forChannel($channel);
+        $sets = array_map(fn (ConnectionChannel $channel): array => [$channel->value, $channel, $this->forChannel($channel)], ConnectionChannel::cases());
+        $sets[] = [self::WHATSAPP_WEB, ConnectionChannel::Whatsapp, $this->whatsappWeb()];
+
+        foreach ($sets as [$key, $channel, $rules]) {
             $description = $rules->describe();
             $description['kinds'] = array_map(
                 fn (array $kind): array => [...$kind, 'category' => self::categoryOf($kind['type'])],
@@ -197,7 +215,7 @@ class ChannelAttachmentPolicy
             );
             $description['storage'] = $storage;
             $description['server'] = [...$server->describe(), 'message' => $server->limitMessage($channel->label())];
-            $described[$channel->value] = $description;
+            $described[$key] = $description;
         }
 
         return $described;
@@ -289,6 +307,27 @@ class ChannelAttachmentPolicy
             $kind('document', MessageType::Document, 'documentos', ['application/pdf', 'text/plain', ...self::OFFICE], 100 * self::MB, true),
             $kind('audio', MessageType::Audio, 'audios', ['audio/aac', 'audio/amr', 'audio/mpeg', 'audio/mp4', 'audio/ogg'], 16 * self::MB, false),
             $kind('video', MessageType::Video, 'videos', ['video/mp4', 'video/3gpp'], 16 * self::MB, true),
+        ];
+
+        if ((bool) config('whatsapp.media.link_fallback', true)) {
+            $kinds[] = $this->archiveLink();
+        }
+
+        return new ChannelAttachmentRules(ConnectionChannel::Whatsapp, $kinds, oggRequiresOpus: true);
+    }
+
+    /**
+     * WhatsApp Web (QR) sends from a person's WhatsApp, which takes far
+     * larger files than Meta's Cloud API (16 MB video): 100 MB for video,
+     * audio and documents, 16 MB for images.
+     */
+    private function whatsappWeb(): ChannelAttachmentRules
+    {
+        $kinds = [
+            new AttachmentKind('image', MessageType::Image, 'imágenes', $this->extensionsFor(['image/jpeg', 'image/png']), 16 * self::MB, true),
+            new AttachmentKind('document', MessageType::Document, 'documentos', $this->extensionsFor(['application/pdf', 'text/plain', ...self::OFFICE]), 100 * self::MB, true),
+            new AttachmentKind('audio', MessageType::Audio, 'audios', $this->extensionsFor(['audio/aac', 'audio/amr', 'audio/mpeg', 'audio/mp4', 'audio/ogg']), 100 * self::MB, false),
+            new AttachmentKind('video', MessageType::Video, 'videos', $this->extensionsFor(['video/mp4', 'video/3gpp']), 100 * self::MB, true),
         ];
 
         if ((bool) config('whatsapp.media.link_fallback', true)) {

@@ -377,9 +377,10 @@ class QueueOutboundMessage
      */
     private function inspect(UploadedFile $attachment, ?string $caption, Conversation $conversation): array
     {
-        $channel = $conversation->channelConnection?->channel;
+        $connection = $conversation->channelConnection;
+        $channel = $connection?->channel;
 
-        if ($channel === null) {
+        if ($connection === null || $channel === null) {
             throw new ConversationConflict('La conversación no tiene una conexión disponible para enviar mensajes.');
         }
 
@@ -390,7 +391,7 @@ class QueueOutboundMessage
             throw AttachmentRejected::because($failure['code'], $failure['message']);
         }
 
-        $rules = $this->attachments->forChannel($channel);
+        $rules = $this->attachments->forConnection($connection);
         $mime = $this->attachments->detectMime($attachment);
         $rejection = $rules->rejection($attachment, $mime);
 

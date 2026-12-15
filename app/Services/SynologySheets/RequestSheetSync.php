@@ -124,16 +124,12 @@ class RequestSheetSync
                 $known = $tracked->get($data['key']);
                 // V.DESEM and OBSERVACIONES: only those that changed in ChatManager since they were last written.
                 $notesChanged = $known === null ? $notes : self::changedNotes($notes, $known->notes);
-                $misplaced = $known !== null && $known->sheet_title === $title
-                    && ($this->keysOf($title)[$known->row_number] ?? null) === $data['key']
-                    && $layout->misplaced($known->row_number);
-
                 // Still in its row (its key and its client): someone may have emptied or typed over it in the sheet.
                 $cells = $known !== null && $known->sheet_title === $title ? $layout->row($known->row_number) : null;
                 $intact = $cells !== null && ($cells['key'] ?? '') === $data['key']
                     && self::sameName(self::person((string) ($cells['client'] ?? '')), self::person((string) $data['cliente']));
 
-                if (! $misplaced && $intact && $known->values_hash === $hash && $notesChanged === []) {
+                if ($intact && $known->values_hash === $hash && $notesChanged === []) {
                     $result['unchanged']++;
 
                     continue;
@@ -144,15 +140,18 @@ class RequestSheetSync
                     $this->clear($known->sheet_title, $data['key'], $known->row_number);
                 }
 
-                $row = $this->locate($title, $data['key'], $known?->sheet_title === $title ? $known->row_number : null, (string) $data['cliente'], SheetRow::serial($data['date']));
-
-                // Written at the end of the tab, away from its day: emptied there and placed in its block.
-                if ($row !== null && $layout->misplaced($row)) {
-                    $this->clear($title, $data['key'], $row, true);
-                    $layout = $this->layout($title, true);
-                    $row = null;
+                // Its row lost its client (emptied or typed over in the sheet): that row is free again for
+                // placeholder(), so the request goes back to the prepared row of its block, with the team's format.
+                if (! $intact && $known !== null && $known->sheet_title === $title
+                    && ($this->keysOf($title)[$known->row_number] ?? null) === $data['key']) {
+                    unset($this->keys[$title][$known->row_number], $this->layouts[$title]);
+                    $layout = $this->layout($title);
                     $notesChanged = $notes;
                 }
+
+                $row = $this->locate($title, $data['key'], $known?->sheet_title === $title ? $known->row_number : null, (string) $data['cliente'], SheetRow::serial($data['date']));
+
+                // A row is never moved or deleted on its own: the team decides (sheets:sync --donde shows it).
 
                 // Typed by hand before ChatManager wrote it (same client and date, no key): taken, never duplicated.
                 $adopted = $row === null && ($row = $this->adopt($title, $data)) !== null;
@@ -208,6 +207,63 @@ class RequestSheetSync
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * Takes a request out of a row the app inserted itself (away from the
+     * team's prepared rows) and writes it again in its block: the row is
+     * deleted only when it holds that request's client, then sync() puts
+     * it in the prepared row of its day, branch and analyst.
+     *
+     * @return list<string> what was done
+     */
+    public function reseat(int $conversationId): array
+    {
+        $lock = Cache::lock('synology-sheets:'.$this->client->spreadsheetId(), self::LOCK_SECONDS);
+        $lock->block(120);
+        $done = [];
+
+        try {
+            $this->stale = true;
+            $this->tabs = null;
+            $this->layouts = [];
+            $this->keys = [];
+            $this->manual = [];
+            $desired = collect($this->rows->for(Conversation::query()->find($conversationId)) ?? [])->keyBy('key');
+
+            foreach (SynologySheetRow::query()->where('conversation_id', $conversationId)->orderByDesc('row_number')->get() as $tracked) {
+                $client = (string) ($desired->get($tracked->row_key)['cliente'] ?? '');
+                $column = SheetRow::columnLetter($this->columnsOf($tracked->sheet_title)['NOMBREDELCLIENTE']);
+                $cell = $this->client->values($this->range($tracked->sheet_title, $column.$tracked->row_number))[0][0] ?? '';
+
+                if ($client === '' || ! self::sameName(self::person((string) $cell), self::person($client))) {
+                    $done[] = "{$tracked->row_key}: la fila {$tracked->row_number} no tiene a {$client}; no se toca.";
+
+                    continue;
+                }
+
+                $this->client->deleteDimension($this->tabs()[$tracked->sheet_title]['sheetId'], 'ROWS', $tracked->row_number - 1, $tracked->row_number);
+                SynologySheetRow::query()->where('sheet_title', $tracked->sheet_title)->where('row_number', '>', $tracked->row_number)->decrement('row_number');
+                $tracked->delete();
+                $done[] = "{$tracked->row_key}: borrada la fila {$tracked->row_number} que había insertado la app.";
+            }
+        } finally {
+            $lock->release();
+        }
+
+        $this->tabs = null;
+        $this->layouts = [];
+        $this->keys = [];
+        $this->manual = [];
+        $this->stale = true;
+        $result = $this->sync($conversationId);
+        $done[] = 'Escrita de nuevo: '.($result['written'] ?? 0).'.';
+
+        foreach (SynologySheetRow::query()->where('conversation_id', $conversationId)->get() as $row) {
+            $done[] = "{$row->row_key}: ahora en la fila {$row->row_number} de «{$row->sheet_title}».";
+        }
+
+        return $done;
     }
 
     /**

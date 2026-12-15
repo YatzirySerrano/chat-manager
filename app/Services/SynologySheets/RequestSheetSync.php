@@ -210,60 +210,43 @@ class RequestSheetSync
     }
 
     /**
-     * Takes a request out of a row the app inserted itself (away from the
-     * team's prepared rows) and writes it again in its block: the row is
-     * deleted only when it holds that request's client, then sync() puts
-     * it in the prepared row of its day, branch and analyst.
+     * Gives a request's row the format of the row above it (same day,
+     * branch and analyst): for a row the app inserted before it copied
+     * formats. Writes formats only, never values; deletes nothing.
      *
      * @return list<string> what was done
      */
-    public function reseat(int $conversationId): array
+    public function copyFormat(int $conversationId): array
     {
-        $lock = Cache::lock('synology-sheets:'.$this->client->spreadsheetId(), self::LOCK_SECONDS);
-        $lock->block(120);
         $done = [];
 
-        try {
-            $this->stale = true;
-            $this->tabs = null;
-            $this->layouts = [];
-            $this->keys = [];
-            $this->manual = [];
-            $desired = collect($this->rows->for(Conversation::query()->find($conversationId)) ?? [])->keyBy('key');
-
-            foreach (SynologySheetRow::query()->where('conversation_id', $conversationId)->orderByDesc('row_number')->get() as $tracked) {
-                $client = (string) ($desired->get($tracked->row_key)['cliente'] ?? '');
-                $column = SheetRow::columnLetter($this->columnsOf($tracked->sheet_title)['NOMBREDELCLIENTE']);
-                $cell = $this->client->values($this->range($tracked->sheet_title, $column.$tracked->row_number))[0][0] ?? '';
-
-                if ($client === '' || ! self::sameName(self::person((string) $cell), self::person($client))) {
-                    $done[] = "{$tracked->row_key}: la fila {$tracked->row_number} no tiene a {$client}; no se toca.";
-
-                    continue;
-                }
-
-                $this->client->deleteDimension($this->tabs()[$tracked->sheet_title]['sheetId'], 'ROWS', $tracked->row_number - 1, $tracked->row_number);
-                SynologySheetRow::query()->where('sheet_title', $tracked->sheet_title)->where('row_number', '>', $tracked->row_number)->decrement('row_number');
-                $tracked->delete();
-                $done[] = "{$tracked->row_key}: borrada la fila {$tracked->row_number} que había insertado la app.";
-            }
-        } finally {
-            $lock->release();
-        }
-
-        $this->tabs = null;
-        $this->layouts = [];
-        $this->keys = [];
-        $this->manual = [];
-        $this->stale = true;
-        $result = $this->sync($conversationId);
-        $done[] = 'Escrita de nuevo: '.($result['written'] ?? 0).'.';
-
-        foreach (SynologySheetRow::query()->where('conversation_id', $conversationId)->get() as $row) {
-            $done[] = "{$row->row_key}: ahora en la fila {$row->row_number} de «{$row->sheet_title}».";
+        foreach (SynologySheetRow::query()->where('conversation_id', $conversationId)->get() as $tracked) {
+            $this->copyRowFormat($tracked->sheet_title, $tracked->row_number - 1, $tracked->row_number);
+            $done[] = "{$tracked->row_key}: fila {$tracked->row_number} con el formato de la fila ".($tracked->row_number - 1).'.';
         }
 
         return $done;
+    }
+
+    /** The cell formats (fill, borders, number formats) of row $from, written onto row $to. */
+    private function copyRowFormat(string $title, int $from, int $to): void
+    {
+        if ($from < 2) {
+            return;
+        }
+
+        $last = SheetRow::columnLetter(max(array_values($this->columnsOf($title))));
+        $styles = $this->client->styles($this->range($title, "A{$from}:{$last}{$from}"));
+        $formats = [];
+
+        foreach ($styles[0]['values'] ?? [] as $cell) {
+            $format = is_array($cell) && is_array($cell['userEnteredFormat'] ?? null) ? $cell['userEnteredFormat'] : [];
+            $formats[] = $format === [] ? (object) [] : ['userEnteredFormat' => $format];
+        }
+
+        if ($formats !== []) {
+            $this->client->writeStyles($title, $to - 1, 0, [['values' => $formats]]);
+        }
     }
 
     /**
@@ -855,6 +838,8 @@ class RequestSheetSync
             // inheritFromBefore: the new row takes the format and color of $after.
             $this->client->insertRows($tab['sheetId'], $after, $after + 1);
             $this->tabs[$title]['rowCount'] = $tab['rowCount'] + 1;
+            // Synology does not inherit it: the new row gets the format of the row above (her color, date and money formats).
+            $this->copyRowFormat($title, $after, $after + 1);
 
             SynologySheetRow::query()->where('sheet_title', $title)->where('row_number', '>', $after)->increment('row_number');
             unset($this->keys[$title], $this->manual[$title], $this->lastRow[$title], $this->layouts[$title]);

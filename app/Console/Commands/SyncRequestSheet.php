@@ -36,7 +36,7 @@ class SyncRequestSheet extends Command
         {--now : With --since, write right here, without the queue}
         {--buscar= : List every row of that client in the tabs the app writes, as the API reads them (writes nothing)}
         {--donde= : Show where the requests of that conversation are and would go (writes nothing)}
-        {--reacomodar= : Move the requests of that conversation from a row the app inserted to the prepared row of their block}
+        {--formato= : Give the rows of that conversation the format of the row above (writes formats only)}
         {--limpiar : Delete the copies left at the end of a tab (client already in the block of its day)}
         {--quitar-id : Empty the «ID CHATMANAGER» column the app added to each tab}';
 
@@ -73,9 +73,9 @@ class SyncRequestSheet extends Command
             return self::SUCCESS;
         }
 
-        if (is_string($seat = $this->option('reacomodar')) && $seat !== '') {
+        if (is_string($format = $this->option('formato')) && $format !== '') {
             try {
-                foreach ($sheet->reseat((int) $seat) as $line) {
+                foreach ($sheet->copyFormat((int) $format) as $line) {
                     $this->line($line);
                 }
             } catch (Throwable $exception) {

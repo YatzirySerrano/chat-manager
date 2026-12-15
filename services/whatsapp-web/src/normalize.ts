@@ -248,6 +248,10 @@ const UNSUPPORTED_LABELS: Record<string, { kind: string; label: string }> = {
         label: 'Resultados de una encuesta',
     },
     questionMessage: { kind: 'question', label: 'Pregunta' },
+    richResponseMessage: {
+        kind: 'rich_response',
+        label: 'Respuesta de Meta AI',
+    },
 };
 
 /** proto.WebMessageInfo.StubType values a one-to-one chat shows. */
@@ -282,13 +286,74 @@ function firstText(...values: (string | null | undefined)[]): string | null {
 }
 
 /**
+ * The content inside its wrappers: Baileys' own (ephemeral, view once,
+ * document with caption…) and "botForwardedMessage", the one WhatsApp puts
+ * around something forwarded from a bot such as Meta AI.
+ */
+function unwrap(
+    original: proto.IMessage | null | undefined,
+): proto.IMessage | undefined {
+    let content = normalizeMessageContent(original);
+
+    for (let i = 0; i < 5 && content?.botForwardedMessage?.message; i++) {
+        content = normalizeMessageContent(content.botForwardedMessage.message);
+    }
+
+    return content;
+}
+
+/**
+ * The text of an answer of Meta AI: its paragraphs, the captions of its
+ * images and its tables, one row per line with the cells split by " | ".
+ */
+function richResponseText(
+    rich: proto.IAIRichResponseMessage | null | undefined,
+): string | null {
+    const parts: string[] = [];
+
+    for (const sub of rich?.submessages ?? []) {
+        const table = sub.tableMetadata;
+
+        if (table?.rows?.length) {
+            const rows = [
+                ...(text(table.title) ? [text(table.title) as string] : []),
+                ...table.rows
+                    .map((row) =>
+                        (row.items ?? [])
+                            .map((item) => item.trim())
+                            .join(' | '),
+                    )
+                    .filter((row) => row.replace(/[\s|]/g, '') !== ''),
+            ];
+
+            if (rows.length) {
+                parts.push(rows.join('\n'));
+            }
+
+            continue;
+        }
+
+        const written = firstText(
+            sub.messageText,
+            sub.imageMetadata?.imageText,
+        );
+
+        if (written !== null) {
+            parts.push(written.trim());
+        }
+    }
+
+    return parts.length ? parts.join('\n\n') : null;
+}
+
+/**
  * The content of a message as the contract describes it, or null when it is
  * not something a person wrote.
  */
 function describe(
     original: proto.IMessage | null | undefined,
 ): Described | null {
-    const content = normalizeMessageContent(original);
+    const content = unwrap(original);
     // "call" is the one kind of content whose field is not named "…Message".
     const contentType: string | undefined =
         getContentType(content) ?? (content?.call ? 'call' : undefined);
@@ -618,6 +683,11 @@ function describe(
             content.highlyStructuredMessage.hydratedHsm?.hydratedTemplate
                 ?.hydratedContentText,
         );
+    } else if (contentType === 'richResponseMessage') {
+        // An answer of Meta AI (text, tables) forwarded into the chat.
+        described.type = 'text';
+        described.text = richResponseText(content.richResponseMessage);
+        described.context = content.richResponseMessage?.contextInfo ?? null;
     } else {
         described.unsupported = UNSUPPORTED_LABELS[contentType] ?? {
             kind: contentType.replace(/Message(V\d+)?$/, '') || 'unknown',
@@ -635,7 +705,7 @@ function describe(
     // A text-like message that ended up with nothing to read.
     if (described.type === 'text' && described.text === null) {
         described.type = 'unsupported';
-        described.unsupported = {
+        described.unsupported = UNSUPPORTED_LABELS[contentType] ?? {
             kind: contentType.replace(/Message(V\d+)?$/, '') || 'unknown',
             label: 'Mensaje no compatible',
         };

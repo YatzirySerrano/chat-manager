@@ -776,3 +776,83 @@ describe('normalización de mensajes (§5)', () => {
         assert.deepEqual(phonesOfVcard(null), []);
     });
 });
+
+describe('reenviado de un bot (botForwardedMessage)', () => {
+    test('una imagen reenviada de Meta AI se lee como imagen', async () => {
+        const result = await normalizeMessage(
+            message({
+                botForwardedMessage: {
+                    message: {
+                        imageMessage: {
+                            mimetype: 'image/jpeg',
+                            caption: 'Integrantes',
+                            mediaKey,
+                            directPath: '/v/t62/abc',
+                        },
+                    },
+                },
+            }),
+            noLookup,
+        );
+
+        assert.equal(result?.type, 'image');
+        assert.equal(result?.text, 'Integrantes');
+        assert.equal(result?.media?.descriptor?.direct_path, '/v/t62/abc');
+    });
+
+    test('una tabla de Meta AI se lee como texto, una fila por línea', async () => {
+        const result = await normalizeMessage(
+            message({
+                botForwardedMessage: {
+                    message: {
+                        richResponseMessage: {
+                            submessages: [
+                                {
+                                    messageType: 2,
+                                    messageText: 'Grupo Aquiles',
+                                },
+                                {
+                                    messageType: 4,
+                                    tableMetadata: {
+                                        title: 'Integrantes',
+                                        rows: [
+                                            {
+                                                items: ['Nombre', 'Monto'],
+                                                isHeading: true,
+                                            },
+                                            {
+                                                items: [
+                                                    'Jessica Baños',
+                                                    '$8,000',
+                                                ],
+                                            },
+                                        ],
+                                    },
+                                },
+                            ],
+                        },
+                    },
+                },
+            }),
+            noLookup,
+        );
+
+        assert.equal(result?.type, 'text');
+        assert.equal(
+            result?.text,
+            'Grupo Aquiles\n\nIntegrantes\nNombre | Monto\nJessica Baños | $8,000',
+        );
+    });
+
+    test('una respuesta de Meta AI sin texto dice lo que era', async () => {
+        const result = await normalizeMessage(
+            message({
+                botForwardedMessage: { message: { richResponseMessage: {} } },
+            }),
+            noLookup,
+        );
+
+        assert.equal(result?.type, 'unsupported');
+        assert.equal(result?.unsupported?.label, 'Respuesta de Meta AI');
+    });
+});

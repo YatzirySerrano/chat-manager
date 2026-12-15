@@ -128,7 +128,12 @@ class RequestSheetSync
                     && ($this->keysOf($title)[$known->row_number] ?? null) === $data['key']
                     && $layout->misplaced($known->row_number);
 
-                if (! $misplaced && $known !== null && $known->sheet_title === $title && $known->values_hash === $hash && $notesChanged === []) {
+                // Still in its row (its key and its client): someone may have emptied or typed over it in the sheet.
+                $cells = $known !== null && $known->sheet_title === $title ? $layout->row($known->row_number) : null;
+                $intact = $cells !== null && ($cells['key'] ?? '') === $data['key']
+                    && self::sameName(self::person((string) ($cells['client'] ?? '')), self::person((string) $data['cliente']));
+
+                if (! $misplaced && $intact && $known->values_hash === $hash && $notesChanged === []) {
                     $result['unchanged']++;
 
                     continue;

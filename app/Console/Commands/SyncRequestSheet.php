@@ -37,6 +37,8 @@ class SyncRequestSheet extends Command
         {--buscar= : List every row of that client in the tabs the app writes, as the API reads them (writes nothing)}
         {--donde= : Show where the requests of that conversation are and would go (writes nothing)}
         {--formato= : Give the rows of that conversation the format of the row above (writes formats only)}
+        {--reparar-tula : Vista previa del arreglo de OLGA/OXIRIS 15/12 Tula (no escribe nada)}
+        {--aplicar : Con --reparar-tula, aplica el arreglo}
         {--limpiar : Delete the copies left at the end of a tab (client already in the block of its day)}
         {--quitar-id : Empty the «ID CHATMANAGER» column the app added to each tab}';
 
@@ -68,6 +70,14 @@ class SyncRequestSheet extends Command
                 $this->warn('Esa conversación no tiene solicitudes para la hoja.');
             } else {
                 $this->table(array_keys($lines[0]), array_map('array_values', $lines));
+            }
+
+            return self::SUCCESS;
+        }
+
+        if ($this->option('reparar-tula')) {
+            foreach ($sheet->repairTulaBlock((bool) $this->option('aplicar')) as $line) {
+                $this->line($line);
             }
 
             return self::SUCCESS;

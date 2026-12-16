@@ -228,6 +228,130 @@ class RequestSheetSync
         return $done;
     }
 
+    /**
+     * One-off repair of the 15/12 Tula block: OXIRIS (CM-2033-1) went into a
+     * row the app inserted after LETICIA's rows, and two empty rows the app
+     * left behind remain (one under OLGA, one under OXIRIS). Expected, top
+     * to bottom: OLGA, empty, 5 × LETICIA prepared, OXIRIS, empty. Anything
+     * else and nothing is touched. With $apply: OXIRIS is written into the
+     * empty row under OLGA (with OLGA's format), then her old row and the
+     * empty one under it are deleted; rows of other analysts keep their
+     * content and go back to where they were before the inserts.
+     *
+     * @return list<string>
+     */
+    public function repairTulaBlock(bool $apply): array
+    {
+        $olgaKey = 'CM-2036-1';
+        $oxirisKey = 'CM-2033-1';
+        $olga = SynologySheetRow::query()->where('row_key', $olgaKey)->first();
+        $oxiris = SynologySheetRow::query()->where('row_key', $oxirisKey)->first();
+
+        if ($olga === null || $oxiris === null || $olga->sheet_title !== $oxiris->sheet_title) {
+            return ['No encontré el registro de Olga u Oxiris. No se tocó nada.'];
+        }
+
+        $title = $olga->sheet_title;
+        $columns = $this->columnsOf($title);
+        $last = SheetRow::columnLetter(max(array_values($columns)));
+        $clientCol = $columns['NOMBREDELCLIENTE'];
+        $analystCol = $columns['ANALISTA'] ?? null;
+        $o = $olga->row_number;
+        $x = $o + 7;
+        $grid = $this->client->values($this->range($title, "A{$o}:{$last}".($x + 1)));
+        $cell = fn (int $row, ?int $col): string => $col === null ? '' : trim((string) (is_scalar($grid[$row - $o][$col] ?? null) ? $grid[$row - $o][$col] : ''));
+        $empty = fn (int $row): bool => array_filter((array) ($grid[$row - $o] ?? []), fn (mixed $v): bool => is_scalar($v) && trim((string) $v) !== '') === [];
+
+        $problems = [];
+
+        if (! self::sameName(self::person($cell($o, $clientCol)), 'OLGA LEOCADIO ABADIA')) {
+            $problems[] = "la fila {$o} no es OLGA";
+        }
+
+        if (! $empty($o + 1)) {
+            $problems[] = 'la fila '.($o + 1).' no está vacía';
+        }
+
+        for ($r = $o + 2; $r <= $o + 6; $r++) {
+            if ($cell($r, $clientCol) !== '' || ! str_contains(strtoupper($cell($r, $analystCol)), 'LETICIA')) {
+                $problems[] = "la fila {$r} no es una fila preparada de LETICIA";
+            }
+        }
+
+        if (! self::sameName(self::person($cell($x, $clientCol)), 'OXIRIS AGUILAR ROJO') || $oxiris->row_number !== $x) {
+            $problems[] = "la fila {$x} no es OXIRIS";
+        }
+
+        if (! $empty($x + 1)) {
+            $problems[] = 'la fila '.($x + 1).' no está vacía';
+        }
+
+        if (SynologySheetRow::query()->where('sheet_title', $title)->whereIn('row_number', [$o + 1, $x + 1])->exists()) {
+            $problems[] = 'una de las filas vacías tiene registro de otra solicitud';
+        }
+
+        if ($problems !== []) {
+            return ['No se tocó nada: '.implode('; ', $problems).'.'];
+        }
+
+        $plan = [
+            'OXIRIS se escribe en la fila '.($o + 1)." (la vacía bajo OLGA), con el formato de la fila {$o}.",
+            "Se borran la fila {$x} (OXIRIS fuera de lugar) y la ".($x + 1).' (vacía). Las filas de abajo suben 2, como estaban antes.',
+        ];
+
+        if (! $apply) {
+            return [...$plan, 'Vista previa: no se escribió nada. Para aplicarlo: --reparar-tula --aplicar'];
+        }
+
+        $data = collect($this->rows->for(Conversation::query()->find($oxiris->conversation_id)) ?? [])->firstWhere('key', $oxirisKey);
+
+        if ($data === null) {
+            return ['La conversación de Oxiris ya no tiene datos para la hoja. No se tocó nada.'];
+        }
+
+        $lock = Cache::lock('synology-sheets:'.$this->client->spreadsheetId(), self::LOCK_SECONDS);
+        $lock->block(120);
+
+        try {
+            $layout = $this->layout($title, true);
+            $data['analista'] = $layout->analyst((string) $data['analista']);
+            $data['sucursal'] = $layout->branch((string) $data['sucursal']);
+            $values = SheetRow::values($data);
+            $notes = SheetRow::notes($data);
+            $target = $o + 1;
+
+            $this->copyRowFormat($title, $o, $target);
+            $this->put($title, $target, $oxirisKey, [...$values, ...$notes, ...SheetRow::initialValues()]);
+            $this->verify($title, $target, (string) $data['cliente']);
+
+            // Checked again right before deleting: the old OXIRIS row and the empty one under it.
+            $check = $this->client->values($this->range($title, "A{$x}:{$last}".($x + 1)));
+            $stillOxiris = self::sameName(self::person(trim((string) ($check[0][$clientCol] ?? ''))), 'OXIRIS AGUILAR ROJO');
+            $stillEmpty = array_filter((array) ($check[1] ?? []), fn (mixed $v): bool => is_scalar($v) && trim((string) $v) !== '') === [];
+
+            SynologySheetRow::query()->where('row_key', $oxirisKey)->update([
+                'row_number' => $target,
+                'values_hash' => hash('sha256', $title.'|'.json_encode($values)),
+                'notes' => $notes,
+                'synced_at' => now(),
+            ]);
+
+            if (! $stillOxiris || ! $stillEmpty) {
+                return ["OXIRIS ya está en la fila {$target}, pero las filas {$x} y ".($x + 1).' cambiaron: no se borró nada. Mándame la salida.'];
+            }
+
+            $this->client->deleteDimension($this->tabs()[$title]['sheetId'], 'ROWS', $x - 1, $x + 1);
+            $this->tabs[$title]['rowCount'] -= 2;
+            SynologySheetRow::query()->where('sheet_title', $title)->where('row_number', '>', $x + 1)->decrement('row_number', 2);
+            unset($this->keys[$title], $this->manual[$title], $this->lastRow[$title], $this->layouts[$title]);
+            $this->stale = true;
+        } finally {
+            $lock->release();
+        }
+
+        return ["Listo: OLGA en {$o}, OXIRIS en {$target}, LETICIA de ".($target + 1).' a '.($target + 5).'; borradas las 2 filas sobrantes.'];
+    }
+
     /** The cell formats (fill, borders, number formats) of row $from, written onto row $to. */
     private function copyRowFormat(string $title, int $from, int $to): void
     {

@@ -22,9 +22,11 @@ use App\Services\Conversations\ConversationLifecycle;
 use App\Services\PlatformSettings;
 use App\Support\OutcomeText;
 use App\Support\RequestFields\RequestFieldCatalog;
+use App\Support\RequestFields\RequestFieldParser;
 use App\Support\RequestFields\RequestSplitDetector;
 use App\Support\RequestOutcomeEvidence;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -97,6 +99,127 @@ class ConversationRequestSplitController extends ConversationOperationController
         ]);
     }
 
+    /**
+     * «Esto es otra solicitud» from the chat: the analyst marked some messages
+     * (as when choosing messages to forward) and the system reads what they
+     * bring to fill that request's form: the field manager's data (client,
+     * branch, product, amount, phone) and, from a resolution message («Se
+     * autoriza…»), the result, authorized amount, disbursement and payment.
+     * The analyst confirms it before anything is saved.
+     */
+    public function detect(Request $request, Conversation $conversation, ConversationPolicy $policy): JsonResponse
+    {
+        $this->ensureVisible($conversation);
+
+        /** @var User $actor */
+        $actor = $request->user();
+
+        if (! $policy->permitsOutcome($actor, $conversation)) {
+            throw ConversationLifecycle::forbidden($conversation);
+        }
+
+        $validated = $request->validate([
+            'message_ids' => ['required', 'array', 'min:1', 'max:500'],
+            'message_ids.*' => ['integer'],
+        ]);
+
+        $messages = $conversation->messages()
+            ->whereIn('id', array_map('intval', $validated['message_ids']))
+            ->where('type', MessageType::Text->value)
+            ->orderBy('id')
+            ->get(['id', 'body', 'direction']);
+
+        $inbound = $messages->filter(fn (Message $message): bool => $message->direction === MessageDirection::Inbound);
+        $found = RequestSplitDetector::detect(
+            $inbound->map(fn (Message $message): array => ['id' => $message->id, 'body' => (string) $message->body])->values(),
+        );
+
+        // The first request found; loose data of the others fills what it lacks.
+        $data = ['client' => '', 'branch' => '', 'type' => '', 'product' => '', 'requested' => ''];
+        $notes = [];
+
+        foreach ($found as $index => $group) {
+            if ($index > 0 && $group['client'] !== '' && $data['client'] !== '' && $group['client'] !== $data['client']) {
+                $notes[] = 'En lo que marcaste hay datos de otro cliente ('.$group['client'].'): si también es otra solicitud, márcala aparte.';
+
+                continue;
+            }
+
+            foreach (array_keys($data) as $key) {
+                if ($data[$key] === '' && $group[$key] !== '') {
+                    $data[$key] = $group[$key];
+                }
+            }
+
+            array_push($notes, ...$group['notes']);
+        }
+
+        $parser = new RequestFieldParser;
+        $phone = '';
+        $resolution = ['outcome' => null, 'amount' => '', 'disbursement' => '', 'payment' => '', 'video' => '', 'observations' => ''];
+
+        foreach ($messages as $message) {
+            $body = (string) $message->body;
+
+            if ($message->direction === MessageDirection::Inbound) {
+                foreach ($parser->parse($body, RequestFieldCatalog::REQUEST) as $row) {
+                    if ($row['key'] === 'telefono' && $phone === '') {
+                        $phone = trim($row['value']);
+                    }
+                }
+
+                continue;
+            }
+
+            // The analyst's own resolution («Se autoriza refinanciamiento… Desembolso: $6,752.20»).
+            $announced = RequestOutcomeEvidence::announced($body);
+
+            if ($announced === null) {
+                continue;
+            }
+
+            $resolution['outcome'] = $announced->value;
+
+            foreach ($parser->parse($body, RequestFieldCatalog::RESOLUTION) as $row) {
+                $value = trim($row['value']);
+                $target = match ($row['key']) {
+                    'monto_autorizado' => 'amount',
+                    'desembolso' => 'disbursement',
+                    'cantidad_a_pagar' => 'payment',
+                    'video_desembolso' => 'video',
+                    'observaciones' => 'observations',
+                    'telefono' => 'phone',
+                    'cliente' => 'client',
+                    'producto' => 'product',
+                    default => null,
+                };
+
+                if ($target === 'phone') {
+                    $phone = $phone === '' ? $value : $phone;
+                } elseif (in_array($target, ['client', 'product'], true)) {
+                    $data[$target] = $data[$target] === '' ? $value : $data[$target];
+                } elseif ($target !== null && $resolution[$target] === '') {
+                    $resolution[$target] = in_array($target, ['amount', 'disbursement', 'payment'], true)
+                        ? RequestSplitDetector::plainAmount($value)
+                        : ($target === 'video' ? mb_strtoupper($value) : $value);
+                }
+            }
+        }
+
+        if ($found === [] && $resolution['outcome'] === null) {
+            $notes[] = 'No encontré el formato de solicitud en lo que marcaste: llena los datos a mano.';
+        }
+
+        return response()->json([
+            'data' => [
+                ...$data,
+                'phone' => $phone,
+                ...$resolution,
+            ],
+            'notes' => array_values(array_unique($notes)),
+        ]);
+    }
+
     public function update(Request $request, Conversation $conversation, SaveConversationRequestSplit $action, CloseConversation $close, ConversationPolicy $policy, PlatformSettings $settings, CompletionMessage $completion, QueueOutboundMessage $queue): RedirectResponse
     {
         $this->ensureVisible($conversation);
@@ -132,6 +255,10 @@ class ConversationRequestSplitController extends ConversationOperationController
             'groups.*.date' => ['nullable', 'date_format:Y-m-d'],
             'groups.*.message_ids' => ['nullable', 'array', 'max:500'],
             'groups.*.message_ids.*' => ['integer'],
+            // «Mensaje al asesor» already edited by the analyst (the chat's completion form).
+            'groups.*.message' => ['nullable', 'string', 'max:4000'],
+            // Marked in the chat: the first request keeps every message not marked for another one.
+            'rest_to_first' => ['sometimes', 'boolean'],
             'complete' => ['sometimes', 'boolean'],
             'farewell' => ['sometimes', 'boolean'],
             'feedback_count' => $complete ? ['required', 'integer', 'min:0', 'max:50'] : ['nullable', 'integer', 'min:0', 'max:50'],
@@ -168,6 +295,11 @@ class ConversationRequestSplitController extends ConversationOperationController
 
         /** @var list<array<string, mixed>> $groups */
         $groups = array_values($validated['groups'] ?? []);
+
+        if ($request->boolean('rest_to_first') && $groups !== []) {
+            $groups[0]['message_ids'] = $this->restOf($conversation, $groups);
+        }
+
         $timezone = (string) $settings->get('general.timezone', config('app.timezone', 'UTC'));
 
         if (! $complete) {
@@ -254,6 +386,11 @@ class ConversationRequestSplitController extends ConversationOperationController
                 'observaciones' => $group['observations'] ?? null,
                 'telefono' => $group['phone'] ?? null,
             ], fn (mixed $value): bool => is_string($value) && trim($value) !== ''));
+
+            if (is_string($group['message'] ?? null) && trim($group['message']) !== '') {
+                $text = trim($group['message']);
+            }
+
             $reference = Uuid::uuid5(Uuid::NAMESPACE_URL, 'chatmanager:split:'.$conversation->id.':'.$conversation->version.':'.$index)->toString();
 
             try {
@@ -262,6 +399,31 @@ class ConversationRequestSplitController extends ConversationOperationController
                 throw ValidationException::withMessages(['groups' => 'No se pudo enviar el mensaje al asesor: '.$exception->getMessage()]);
             }
         }
+    }
+
+    /**
+     * The conversation's messages not marked for any of the other requests.
+     *
+     * @param  list<array<string, mixed>>  $groups
+     * @return list<int>
+     */
+    private function restOf(Conversation $conversation, array $groups): array
+    {
+        $taken = [];
+
+        foreach (array_slice($groups, 1) as $group) {
+            foreach ($group['message_ids'] ?? [] as $id) {
+                $taken[(int) $id] = true;
+            }
+        }
+
+        return $conversation->messages()
+            ->orderBy('id')
+            ->pluck('id')
+            ->map(fn (mixed $id): int => (int) $id)
+            ->reject(fn (int $id): bool => isset($taken[$id]))
+            ->values()
+            ->all();
     }
 
     /**

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { router, useHttp } from '@inertiajs/vue3';
+import { router, useHttp } from "@inertiajs/vue3";
 import {
     Ban,
     BadgeCheck,
@@ -9,12 +9,12 @@ import {
     Sparkles,
     X,
     XCircle,
-} from '@lucide/vue';
-import { useMediaQuery } from '@vueuse/core';
-import { computed, nextTick, reactive, ref, useId, watch } from 'vue';
-import type { Component } from 'vue';
-import InputError from '@/components/InputError.vue';
-import ReprocessQuestion from '@/components/conversations/ReprocessQuestion.vue';
+} from "@lucide/vue";
+import { useMediaQuery } from "@vueuse/core";
+import { computed, nextTick, reactive, ref, useId, watch } from "vue";
+import type { Component } from "vue";
+import InputError from "@/components/InputError.vue";
+import ReprocessQuestion from "@/components/conversations/ReprocessQuestion.vue";
 import {
     amountInputValue,
     amountTyped,
@@ -22,24 +22,25 @@ import {
     REQUEST_TYPE_OPTIONS,
     requestFieldValue,
     VIDEO_OPTIONS,
-} from '@/components/conversations/requestFields';
+} from "@/components/conversations/requestFields";
 import type {
     CompletedRequestFields,
     CompleteRequestPayload,
-} from '@/components/conversations/requestFields';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import { useFloatingPanel } from '@/composables/useFloatingPanel';
-import { formatMoney, normalizeAmount } from '@/lib/outcomes';
-import { completionMessage as completionMessageRoute } from '@/routes/conversations';
-import { suggestion as suggestionRoute } from '@/routes/conversations/outcome';
-import { edit as requestSplitRoute } from '@/routes/conversations/request-split';
+} from "@/components/conversations/requestFields";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { useFloatingPanel } from "@/composables/useFloatingPanel";
+import { useRequestSelection } from "@/composables/useRequestSelection";
+import { formatMoney, normalizeAmount } from "@/lib/outcomes";
+import { completionMessage as completionMessageRoute } from "@/routes/conversations";
+import { suggestion as suggestionRoute } from "@/routes/conversations/outcome";
+import { edit as requestSplitRoute } from "@/routes/conversations/request-split";
 import type {
     ConversationOutcomeSuggestion,
     ConversationOutcomeValue,
     ConversationSummary,
-} from '@/types';
+} from "@/types";
 
 /**
  * «Solicitud completada»: the one form that ends a request, with or
@@ -86,12 +87,52 @@ const props = withDefaults(
     { processing: false, errors: () => ({}), canMarkNotRequest: false },
 );
 
-const open = defineModel<boolean>('open', { required: true });
+const open = defineModel<boolean>("open", { required: true });
 
 const emit = defineEmits<{
     confirm: [payload: CompleteRequestPayload];
+    /** With other requests marked in the chat: they all complete together (the split). */
+    confirmSplit: [payload: Record<string, unknown>];
     notRequest: [];
 }>();
+
+/* ---------- Other requests marked in the chat («Esto es otra solicitud») */
+
+const selection = useRequestSelection();
+const extras = computed(() =>
+    selection.state.conversationId === props.conversation.id
+        ? selection.state.extras
+        : [],
+);
+/* «No, una sola» pressed on purpose: the last question is not asked again. */
+const multipleAnswered = ref(false);
+/* «¿Hubo más solicitudes?», asked once before completing a single one. */
+const askingMore = ref(false);
+
+/*
+ * What the chat says was resolved may be another request's (the last «Se
+ * autoriza…» read into the data): an amount marked for one of them is not
+ * proposed for this one.
+ */
+function ofExtra(
+    value: string | null | undefined,
+    key: "amount" | "disbursement" | "payment",
+): boolean {
+    const amount = Number(normalizeAmount(value ?? "") || NaN);
+
+    return (
+        amount > 0 &&
+        extras.value.some(
+            (extra) => Number(normalizeAmount(extra[key]) || NaN) === amount,
+        )
+    );
+}
+
+function markInChat(): void {
+    askingMore.value = false;
+    open.value = false;
+    selection.start(props.conversation.id, true);
+}
 
 const uid = useId();
 const formId = `${uid}-form`;
@@ -100,73 +141,73 @@ const panel = ref<HTMLElement | null>(null);
 
 /* ---------- Placement: floating and draggable, a bottom sheet on phones */
 
-const phone = useMediaQuery('(max-width: 639.98px)');
+const phone = useMediaQuery("(max-width: 639.98px)");
 const floating = computed(() => !phone.value);
 const {
     style: placement,
     dragging,
     onPointerDown,
 } = useFloatingPanel({
-    storageKey: 'complete-request-panel',
+    storageKey: "complete-request-panel",
     panel,
     enabled: floating,
-    anchor: () => document.querySelector<HTMLElement>('[data-chat-pane]'),
+    anchor: () => document.querySelector<HTMLElement>("[data-chat-pane]"),
     width: 416,
 });
 
 /* ---------- State */
 
 type DataKey =
-    'cliente' | 'sucursal' | 'producto' | 'tipo' | 'monto_solicitado';
+    "cliente" | "sucursal" | "producto" | "tipo" | "monto_solicitado";
 type ResolvedKey =
-    | 'desembolso'
-    | 'cantidad_a_pagar'
-    | 'video_desembolso'
-    | 'observaciones'
-    | 'telefono';
+    | "desembolso"
+    | "cantidad_a_pagar"
+    | "video_desembolso"
+    | "observaciones"
+    | "telefono";
 type ErrorKey =
-    | 'multiple'
+    | "multiple"
     | DataKey
-    | 'outcome'
-    | 'outcome_amount'
-    | 'desembolso'
-    | 'cantidad_a_pagar'
-    | 'video_desembolso'
-    | 'observaciones'
-    | 'telefono'
-    | 'advisor_message'
-    | 'feedback_count';
+    | "outcome"
+    | "outcome_amount"
+    | "desembolso"
+    | "cantidad_a_pagar"
+    | "video_desembolso"
+    | "observaciones"
+    | "telefono"
+    | "advisor_message"
+    | "feedback_count";
 
 /** Mesa de Control asks for the data; other departments only the result. */
 const requestForm = computed(() => props.conversation.request_form !== false);
 
-const multiple = ref<'no' | 'yes' | null>(null);
+const multiple = ref<"no" | "yes" | null>(null);
 const data = reactive<Record<DataKey, string>>({
-    cliente: '',
-    sucursal: '',
-    producto: '',
-    tipo: '',
-    monto_solicitado: '',
+    cliente: "",
+    sucursal: "",
+    producto: "",
+    tipo: "",
+    monto_solicitado: "",
 });
 /* What was resolved («ATENCION A SOLICITUDES»). */
 const resolved = reactive<Record<ResolvedKey, string>>({
-    desembolso: '',
-    cantidad_a_pagar: '',
-    video_desembolso: '',
-    observaciones: '',
-    telefono: '',
+    desembolso: "",
+    cantidad_a_pagar: "",
+    video_desembolso: "",
+    observaciones: "",
+    telefono: "",
 });
 /* What the server read from the message, to say «del mensaje». */
 const fromMessage = ref<Partial<Record<DataKey, string>>>({});
 const outcome = ref<ConversationOutcomeValue | null>(null);
 const outcomeTouched = ref(false);
-const authorized = ref('');
+const authorized = ref("");
 /*
  * Where «Monto autorizado» comes from: following the requested amount, a
  * known one (typed in «Resolución», or the team's «Se autoriza…»), or typed
  * here by the analyst. Only `sync` follows «Monto solicitado».
  */
-const authorizedSource = ref<'sync' | 'known' | 'manual'>('sync');
+const authorizedSource = ref<"sync" | "known" | "manual">("sync");
 const feedback = ref<number | null>(null);
 const suggestion = ref<ConversationOutcomeSuggestion | null>(null);
 const clientErrors = ref<Partial<Record<ErrorKey, string>>>({});
@@ -177,12 +218,12 @@ const types = REQUEST_TYPE_OPTIONS;
 /* «Reestructura»: no product nor amount asked, none authorized. */
 const restructure = computed(() => isRestructureType(data.tipo));
 /* Side by side under «Cliente». */
-const PAIRED = ['sucursal', 'producto'] as const;
+const PAIRED = ["sucursal", "producto"] as const;
 
 function fold(text: string): string {
     return text
-        .normalize('NFD')
-        .replace(/\p{Diacritic}/gu, '')
+        .normalize("NFD")
+        .replace(/\p{Diacritic}/gu, "")
         .toLowerCase()
         .trim();
 }
@@ -201,42 +242,50 @@ function reset(): void {
     const fields = props.conversation.request_fields;
     const read: Record<DataKey, string> = {
         cliente:
-            requestFieldValue(fields, 'cliente') ||
-            requestFieldValue(fields, 'grupo'),
-        sucursal: requestFieldValue(fields, 'sucursal'),
-        producto: requestFieldValue(fields, 'producto'),
-        tipo: knownType(requestFieldValue(fields, 'tipo')),
+            requestFieldValue(fields, "cliente") ||
+            requestFieldValue(fields, "grupo"),
+        sucursal: requestFieldValue(fields, "sucursal"),
+        producto: requestFieldValue(fields, "producto"),
+        tipo: knownType(requestFieldValue(fields, "tipo")),
         monto_solicitado: amountInputValue(
-            requestFieldValue(fields, 'monto_solicitado'),
+            requestFieldValue(fields, "monto_solicitado"),
         ),
     };
 
     Object.assign(data, read);
     fromMessage.value = Object.fromEntries(
-        Object.entries(read).filter(([, value]) => value !== ''),
+        Object.entries(read).filter(([, value]) => value !== ""),
     );
 
-    const known = normalizeAmount(
-        requestFieldValue(fields, 'monto_autorizado'),
+    const knownRaw = normalizeAmount(
+        requestFieldValue(fields, "monto_autorizado"),
     );
+    const known = ofExtra(knownRaw, "amount") ? "" : knownRaw;
+
+    const disbursement = requestFieldValue(fields, "desembolso");
+    const payment = requestFieldValue(fields, "cantidad_a_pagar");
 
     Object.assign(resolved, {
-        desembolso: amountInputValue(requestFieldValue(fields, 'desembolso')),
-        cantidad_a_pagar: amountInputValue(
-            requestFieldValue(fields, 'cantidad_a_pagar'),
-        ),
-        video_desembolso: requestFieldValue(fields, 'video_desembolso')
+        desembolso: ofExtra(disbursement, "disbursement")
+            ? ""
+            : amountInputValue(disbursement),
+        cantidad_a_pagar: ofExtra(payment, "payment")
+            ? ""
+            : amountInputValue(payment),
+        video_desembolso: requestFieldValue(fields, "video_desembolso")
             .trim()
             .toUpperCase(),
-        observaciones: requestFieldValue(fields, 'observaciones'),
-        telefono: requestFieldValue(fields, 'telefono'),
+        observaciones: requestFieldValue(fields, "observaciones"),
+        telefono: requestFieldValue(fields, "telefono"),
     });
     resetMessage();
 
-    authorizedSource.value = known ? 'known' : 'sync';
+    authorizedSource.value = known ? "known" : "sync";
     authorized.value = known ? amountInputValue(known) : data.monto_solicitado;
     /* The form opens directly: «Una sola» is marked; «Varias» goes to the split. */
-    multiple.value = 'no';
+    multiple.value = "no";
+    multipleAnswered.value = false;
+    askingMore.value = false;
     outcome.value = null;
     outcomeTouched.value = false;
     feedback.value = null;
@@ -268,7 +317,12 @@ async function loadSuggestion(): Promise<void> {
             return;
         }
 
-        const found = result.suggestion;
+        // A suggestion read from another request's authorization is not this one's.
+        const found =
+            result.suggestion?.outcome === "approved" &&
+            ofExtra(result.suggestion.amount, "amount")
+                ? null
+                : result.suggestion;
         suggestion.value = found;
 
         if (found && !outcomeTouched.value) {
@@ -276,12 +330,12 @@ async function loadSuggestion(): Promise<void> {
         }
 
         if (
-            found?.outcome === 'approved' &&
+            found?.outcome === "approved" &&
             found.amount &&
-            authorizedSource.value === 'sync'
+            authorizedSource.value === "sync"
         ) {
             authorized.value = amountInputValue(found.amount);
-            authorizedSource.value = 'known';
+            authorizedSource.value = "known";
         }
 
         // A reopened request: what was answered the last time.
@@ -309,7 +363,7 @@ watch(
         resolved.desembolso = amountTyped(resolved.desembolso);
         resolved.cantidad_a_pagar = amountTyped(resolved.cantidad_a_pagar);
     },
-    { flush: 'sync' },
+    { flush: "sync" },
 );
 
 /* ---------- «Mensaje al asesor»: the team's reply filled from the form */
@@ -325,7 +379,7 @@ type MessageOption = {
 /* What the analyst picks: the kind of credit the message is for («Adicional», «Nuevo»…), not a quick reply code. */
 function optionLabel(option: MessageOption): string {
     if (option.types.length > 0) {
-        return option.types.join(' / ');
+        return option.types.join(" / ");
     }
 
     const title = option.title.trim().toLowerCase();
@@ -337,22 +391,22 @@ const messageOptions = ref<MessageOption[]>([]);
 const replyId = ref<number | null>(null);
 /* Chosen by hand: the suggestion no longer replaces it. */
 const replyPicked = ref(false);
-const messageText = ref('');
+const messageText = ref("");
 /* Edited by hand: the form no longer rewrites it. */
 const messageEdited = ref(false);
 const messageLoaded = ref(false);
 /* The proposal of the reply: never complete without it by accident (slow or failed load). */
-const messageState = ref<'loading' | 'ready' | 'failed'>('loading');
+const messageState = ref<"loading" | "ready" | "failed">("loading");
 let messageAttempt = 0;
-let messageReference = '';
+let messageReference = "";
 
 function newReference(): string {
-    return typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    return typeof crypto !== "undefined" && "randomUUID" in crypto
         ? crypto.randomUUID()
-        : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+        : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
               const r = (Math.random() * 16) | 0;
 
-              return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+              return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
           });
 }
 
@@ -360,10 +414,10 @@ function resetMessage(): void {
     messageOptions.value = [];
     replyId.value = null;
     replyPicked.value = false;
-    messageText.value = '';
+    messageText.value = "";
     messageEdited.value = false;
     messageLoaded.value = false;
-    messageState.value = 'loading';
+    messageState.value = "loading";
     messageReference = newReference();
 }
 
@@ -387,13 +441,13 @@ function messageFields(): Record<string, string> {
         sucursal: data.sucursal.trim(),
         producto: data.producto.trim(),
         tipo: data.tipo.trim(),
-        monto_solicitado: normalizeAmount(data.monto_solicitado) ?? '',
+        monto_solicitado: normalizeAmount(data.monto_solicitado) ?? "",
         monto_autorizado:
-            outcome.value === 'approved'
-                ? (normalizeAmount(authorized.value) ?? '')
-                : '',
-        desembolso: normalizeAmount(resolved.desembolso) ?? '',
-        cantidad_a_pagar: normalizeAmount(resolved.cantidad_a_pagar) ?? '',
+            outcome.value === "approved"
+                ? (normalizeAmount(authorized.value) ?? "")
+                : "",
+        desembolso: normalizeAmount(resolved.desembolso) ?? "",
+        cantidad_a_pagar: normalizeAmount(resolved.cantidad_a_pagar) ?? "",
         video_desembolso: resolved.video_desembolso,
         observaciones: resolved.observaciones.trim(),
         telefono: resolved.telefono.trim(),
@@ -406,7 +460,7 @@ async function loadMessage(): Promise<void> {
     }
 
     const attempt = ++messageAttempt;
-    messageState.value = 'loading';
+    messageState.value = "loading";
     messageRequest.cancel();
     messageRequest.quick_reply_id = replyPicked.value ? replyId.value : null;
     messageRequest.outcome = outcome.value;
@@ -432,16 +486,16 @@ async function loadMessage(): Promise<void> {
         }
 
         if (!messageEdited.value) {
-            messageText.value = result.text ?? '';
+            messageText.value = result.text ?? "";
         }
 
         if (attempt === messageAttempt) {
-            messageState.value = 'ready';
+            messageState.value = "ready";
         }
     } catch {
         // A newer request replaced this one: that one decides.
         if (attempt === messageAttempt) {
-            messageState.value = 'failed';
+            messageState.value = "failed";
         }
     }
 }
@@ -470,14 +524,14 @@ watch(
         resolved.telefono,
     ],
     () => {
-        if (open.value && multiple.value === 'no' && !messageEdited.value) {
+        if (open.value && multiple.value === "no" && !messageEdited.value) {
             scheduleMessage();
         }
     },
 );
 
 watch(multiple, (value) => {
-    if (value === 'no') {
+    if (value === "no") {
         scheduleMessage();
     }
 });
@@ -488,7 +542,7 @@ function pickReply(id: number): void {
     messageEdited.value = false;
 
     if (replyId.value === null) {
-        messageText.value = '';
+        messageText.value = "";
     } else {
         void loadMessage();
     }
@@ -496,7 +550,7 @@ function pickReply(id: number): void {
 
 function onMessageInput(): void {
     messageEdited.value = true;
-    clearError('advisor_message');
+    clearError("advisor_message");
 }
 
 function refillMessage(): void {
@@ -515,21 +569,21 @@ const shownOptions = computed(() =>
 
 /* Mesa de Control: the system always sends the result to the field manager (the server builds it if none comes). */
 const willSendMessage = computed(
-    () => requestForm.value && messageText.value.trim() !== '',
+    () => requestForm.value && messageText.value.trim() !== "",
 );
 
 /* «Monto autorizado» follows «Monto solicitado» until the analyst types it. */
 watch(
     () => data.monto_solicitado,
     (value) => {
-        if (authorizedSource.value === 'sync') {
+        if (authorizedSource.value === "sync") {
             authorized.value = value;
         }
     },
 );
 
 function onAuthorizedInput(): void {
-    authorizedSource.value = 'manual';
+    authorizedSource.value = "manual";
 }
 
 function pickOutcome(value: ConversationOutcomeValue): void {
@@ -538,10 +592,10 @@ function pickOutcome(value: ConversationOutcomeValue): void {
     outcome.value =
         !requestForm.value && outcome.value === value ? null : value;
 
-    if (value === 'approved' && outcome.value === 'approved') {
+    if (value === "approved" && outcome.value === "approved") {
         void nextTick(() => {
-            if (normalizeAmount(authorized.value) === '') {
-                focusIn(`#${CSS.escape(fieldId('outcome_amount'))}`);
+            if (normalizeAmount(authorized.value) === "") {
+                focusIn(`#${CSS.escape(fieldId("outcome_amount"))}`);
             }
         });
     }
@@ -550,51 +604,51 @@ function pickOutcome(value: ConversationOutcomeValue): void {
 /* ---------- Errors: the analyst's own check first, then the server's */
 
 const LABELS: Record<ErrorKey, string> = {
-    multiple: '¿Fue más de una solicitud?',
-    cliente: 'Cliente',
-    sucursal: 'Sucursal',
-    producto: 'Producto',
-    tipo: 'Tipo',
-    monto_solicitado: 'Monto solicitado',
-    outcome: 'Resultado',
-    outcome_amount: 'Monto autorizado',
-    desembolso: 'Desembolso',
-    cantidad_a_pagar: 'Cantidad a pagar',
-    video_desembolso: 'Video de desembolso',
-    observaciones: 'Observaciones',
-    telefono: 'Teléfono del cliente',
-    advisor_message: 'Mensaje al asesor',
-    feedback_count: '¿Fue reproceso?',
+    multiple: "¿Fue más de una solicitud?",
+    cliente: "Cliente",
+    sucursal: "Sucursal",
+    producto: "Producto",
+    tipo: "Tipo",
+    monto_solicitado: "Monto solicitado",
+    outcome: "Resultado",
+    outcome_amount: "Monto autorizado",
+    desembolso: "Desembolso",
+    cantidad_a_pagar: "Cantidad a pagar",
+    video_desembolso: "Video de desembolso",
+    observaciones: "Observaciones",
+    telefono: "Teléfono del cliente",
+    advisor_message: "Mensaje al asesor",
+    feedback_count: "¿Fue reproceso?",
 };
 const ORDER = Object.keys(LABELS) as ErrorKey[];
 
 const MISSING: Record<ErrorKey, string> = {
-    multiple: 'Responde si fue más de una solicitud.',
-    cliente: 'Falta el cliente.',
-    sucursal: 'Falta la sucursal.',
-    producto: 'Falta el producto.',
-    tipo: 'Falta el tipo: nuevo, adicional, renovación…',
-    monto_solicitado: 'Falta el monto solicitado.',
-    outcome: 'Elige el resultado del crédito.',
-    outcome_amount: 'Falta el monto autorizado.',
-    desembolso: 'Falta el desembolso.',
-    cantidad_a_pagar: 'Falta la cantidad a pagar.',
-    video_desembolso: 'Indica el video de desembolso: SI, NO o RETRO.',
-    observaciones: 'Faltan las observaciones (en un rechazo, el motivo).',
-    telefono: 'Falta el teléfono del cliente.',
+    multiple: "Responde si fue más de una solicitud.",
+    cliente: "Falta el cliente.",
+    sucursal: "Falta la sucursal.",
+    producto: "Falta el producto.",
+    tipo: "Falta el tipo: nuevo, adicional, renovación…",
+    monto_solicitado: "Falta el monto solicitado.",
+    outcome: "Elige el resultado del crédito.",
+    outcome_amount: "Falta el monto autorizado.",
+    desembolso: "Falta el desembolso.",
+    cantidad_a_pagar: "Falta la cantidad a pagar.",
+    video_desembolso: "Indica el video de desembolso: SI, NO o RETRO.",
+    observaciones: "Faltan las observaciones (en un rechazo, el motivo).",
+    telefono: "Falta el teléfono del cliente.",
     advisor_message:
-        'El mensaje al asesor quedó vacío: elige la respuesta o pulsa «Volver a llenar».',
-    feedback_count: 'Responde si fue reproceso.',
+        "El mensaje al asesor quedó vacío: elige la respuesta o pulsa «Volver a llenar».",
+    feedback_count: "Responde si fue reproceso.",
 };
 const NOT_A_NUMBER =
-    'Escribe el monto solo con números, por ejemplo 3,000 o 3000.50.';
+    "Escribe el monto solo con números, por ejemplo 3,000 o 3000.50.";
 
 function validate(): Partial<Record<ErrorKey, string>> {
     const found: Partial<Record<ErrorKey, string>> = {};
     const approvedAmount =
-        outcome.value === 'approved' && !restructure.value
+        outcome.value === "approved" && !restructure.value
             ? normalizeAmount(authorized.value)
-            : '';
+            : "";
 
     if (!requestForm.value) {
         if (approvedAmount === null) {
@@ -608,10 +662,10 @@ function validate(): Partial<Record<ErrorKey, string>> {
         found.multiple = MISSING.multiple;
     }
 
-    for (const key of ['cliente', 'sucursal', 'producto', 'tipo'] as const) {
+    for (const key of ["cliente", "sucursal", "producto", "tipo"] as const) {
         if (
-            data[key].trim() === '' &&
-            !(key === 'producto' && restructure.value)
+            data[key].trim() === "" &&
+            !(key === "producto" && restructure.value)
         ) {
             found[key] = MISSING[key];
         }
@@ -623,7 +677,7 @@ function validate(): Partial<Record<ErrorKey, string>> {
     if (!restructure.value) {
         if (requested === null) {
             found.monto_solicitado = NOT_A_NUMBER;
-        } else if (requested === '') {
+        } else if (requested === "") {
             found.monto_solicitado = MISSING.monto_solicitado;
         }
     }
@@ -633,47 +687,44 @@ function validate(): Partial<Record<ErrorKey, string>> {
     } else if (approvedAmount === null) {
         found.outcome_amount = NOT_A_NUMBER;
     } else if (
-        outcome.value === 'approved' &&
-        approvedAmount === '' &&
+        outcome.value === "approved" &&
+        approvedAmount === "" &&
         !restructure.value
     ) {
         found.outcome_amount = MISSING.outcome_amount;
     }
 
-    if (outcome.value === 'approved') {
-        for (const key of ['desembolso', 'cantidad_a_pagar'] as const) {
+    if (outcome.value === "approved") {
+        for (const key of ["desembolso", "cantidad_a_pagar"] as const) {
             const value = normalizeAmount(resolved[key]);
 
             if (value === null) {
                 found[key] = NOT_A_NUMBER;
             } else if (
-                value === '' &&
-                !(key === 'desembolso' && restructure.value)
+                value === "" &&
+                !(key === "desembolso" && restructure.value)
             ) {
                 found[key] = MISSING[key];
             }
         }
 
-        if (resolved.video_desembolso === '' && !restructure.value) {
+        if (resolved.video_desembolso === "" && !restructure.value) {
             found.video_desembolso = MISSING.video_desembolso;
         }
     }
 
     if (requestForm.value && outcome.value !== null) {
-        if (messageState.value === 'loading' && !messageLoaded.value) {
+        if (messageState.value === "loading" && !messageLoaded.value) {
             found.advisor_message =
-                'Espera a que se prepare el mensaje al asesor.';
-        } else if (
-            messageLoaded.value &&
-            messageText.value.trim() === ''
-        ) {
+                "Espera a que se prepare el mensaje al asesor.";
+        } else if (messageLoaded.value && messageText.value.trim() === "") {
             found.advisor_message = MISSING.advisor_message;
         }
     }
 
     if (outcome.value !== null) {
-        for (const key of ['observaciones', 'telefono'] as const) {
-            if (resolved[key].trim() === '') {
+        for (const key of ["observaciones", "telefono"] as const) {
+            if (resolved[key].trim() === "") {
                 found[key] = MISSING[key];
             }
         }
@@ -703,10 +754,10 @@ function clearError(key: ErrorKey): void {
 }
 
 for (const key of [
-    'cliente',
-    'sucursal',
-    'producto',
-    'monto_solicitado',
+    "cliente",
+    "sucursal",
+    "producto",
+    "monto_solicitado",
 ] as const) {
     watch(
         () => data[key],
@@ -714,37 +765,37 @@ for (const key of [
     );
 }
 
-watch(multiple, () => clearError('multiple'));
+watch(multiple, () => clearError("multiple"));
 watch(outcome, () => {
-    clearError('outcome');
-    clearError('outcome_amount');
+    clearError("outcome");
+    clearError("outcome_amount");
 });
-watch(authorized, () => clearError('outcome_amount'));
+watch(authorized, () => clearError("outcome_amount"));
 watch(
     () => data.tipo,
-    () => clearError('tipo'),
+    () => clearError("tipo"),
 );
 watch(
     () => resolved.observaciones,
-    () => clearError('observaciones'),
+    () => clearError("observaciones"),
 );
 watch(
     () => resolved.telefono,
-    () => clearError('telefono'),
+    () => clearError("telefono"),
 );
 watch(
     () => resolved.desembolso,
-    () => clearError('desembolso'),
+    () => clearError("desembolso"),
 );
 watch(
     () => resolved.cantidad_a_pagar,
-    () => clearError('cantidad_a_pagar'),
+    () => clearError("cantidad_a_pagar"),
 );
 watch(
     () => resolved.video_desembolso,
-    () => clearError('video_desembolso'),
+    () => clearError("video_desembolso"),
 );
-watch(feedback, () => clearError('feedback_count'));
+watch(feedback, () => clearError("feedback_count"));
 
 /*
  * The server's answer to the last attempt: `request_fields.cliente` and the
@@ -762,11 +813,11 @@ watch(
                 continue;
             }
 
-            const field = key.replace(/^request_fields\./, '') as ErrorKey;
+            const field = key.replace(/^request_fields\./, "") as ErrorKey;
 
-            if (ORDER.includes(field) && field !== 'multiple') {
+            if (ORDER.includes(field) && field !== "multiple") {
                 mapped[field] = message;
-            } else if (!key.startsWith('conversation_')) {
+            } else if (!key.startsWith("conversation_")) {
                 general ??= message;
             }
         }
@@ -783,7 +834,7 @@ watch(
 /* ---------- Focus */
 
 function fieldId(
-    key: DataKey | ResolvedKey | 'outcome_amount' | 'advisor_message',
+    key: DataKey | ResolvedKey | "outcome_amount" | "advisor_message",
 ): string {
     return `${uid}-${key}`;
 }
@@ -802,14 +853,14 @@ const FOCUS_TARGET: Record<ErrorKey, string> = {
     producto: `[data-field="producto"]`,
     tipo: `[data-field="tipo"]`,
     monto_solicitado: `[data-field="monto_solicitado"]`,
-    outcome: '[data-outcome-option]',
+    outcome: "[data-outcome-option]",
     outcome_amount: '[data-field="outcome_amount"]',
     desembolso: '[data-field="desembolso"]',
     cantidad_a_pagar: '[data-field="cantidad_a_pagar"]',
-    video_desembolso: '[data-video-option]',
+    video_desembolso: "[data-video-option]",
     observaciones: '[data-field="observaciones"]',
     telefono: '[data-field="telefono"]',
-    advisor_message: '[data-advisor-message]',
+    advisor_message: "[data-advisor-message]",
     feedback_count: '[data-reprocess-option="no"]',
 };
 
@@ -826,7 +877,7 @@ function focusFirstPending(): void {
     const first = ORDER.find((key) => validate()[key]);
 
     if (!first || !focusIn(FOCUS_TARGET[first])) {
-        focusIn('[data-complete-submit]');
+        focusIn("[data-complete-submit]");
     }
 }
 
@@ -873,11 +924,12 @@ watch(
 
 /* ---------- «¿Fue más de una solicitud?» */
 
-function answerMultiple(value: 'no' | 'yes'): void {
+function answerMultiple(value: "no" | "yes"): void {
     multiple.value = value;
+    multipleAnswered.value = value === "no";
     void nextTick(() =>
-        value === 'yes'
-            ? focusIn('[data-split-requests]')
+        value === "yes"
+            ? focusIn("[data-split-requests]")
             : focusFirstPending(),
     );
 }
@@ -899,12 +951,12 @@ function isTyping(target: EventTarget | null): boolean {
     return (
         target instanceof HTMLElement &&
         (target.isContentEditable ||
-            ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+            ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
     );
 }
 
 function onKeydown(event: KeyboardEvent): void {
-    if (event.key === 'Escape' && !event.defaultPrevented) {
+    if (event.key === "Escape" && !event.defaultPrevented) {
         event.preventDefault();
         close();
 
@@ -922,14 +974,14 @@ function onKeydown(event: KeyboardEvent): void {
         return;
     }
 
-    const key = (event.key ?? '').toLowerCase();
+    const key = (event.key ?? "").toLowerCase();
 
-    if (key === 'n' || key === '1') {
+    if (key === "n" || key === "1") {
         event.preventDefault();
-        answerMultiple('no');
-    } else if (key === 's' || key === '2') {
+        answerMultiple("no");
+    } else if (key === "s" || key === "2") {
         event.preventDefault();
-        answerMultiple('yes');
+        answerMultiple("yes");
     }
 }
 
@@ -939,7 +991,7 @@ function onEnter(event: KeyboardEvent): void {
 
     if (
         !(target instanceof HTMLInputElement) ||
-        !target.matches('[data-field]') ||
+        !target.matches("[data-field]") ||
         event.isComposing
     ) {
         return;
@@ -947,7 +999,7 @@ function onEnter(event: KeyboardEvent): void {
 
     event.preventDefault();
     const fields = [
-        ...(panel.value?.querySelectorAll<HTMLInputElement>('[data-field]') ??
+        ...(panel.value?.querySelectorAll<HTMLInputElement>("[data-field]") ??
             []),
     ];
     const next = fields[fields.indexOf(target) + 1];
@@ -966,8 +1018,8 @@ function submit(): void {
         return;
     }
 
-    if (requestForm.value && multiple.value === 'yes') {
-        goSplit();
+    if (requestForm.value && multiple.value === "yes") {
+        markInChat();
 
         return;
     }
@@ -983,9 +1035,31 @@ function submit(): void {
     }
 
     const amount =
-        outcome.value === 'approved' && !restructure.value
+        outcome.value === "approved" && !restructure.value
             ? normalizeAmount(authorized.value)
-            : '';
+            : "";
+
+    // The last question before closing: were there more requests in it?
+    if (
+        requestForm.value &&
+        extras.value.length === 0 &&
+        !multipleAnswered.value &&
+        !askingMore.value
+    ) {
+        askingMore.value = true;
+        void nextTick(() => focusIn('[data-more-requests="no"]'));
+
+        return;
+    }
+
+    askingMore.value = false;
+
+    if (requestForm.value && extras.value.length > 0) {
+        submitSplit(amount ?? "");
+
+        return;
+    }
+
     const payload: CompleteRequestPayload = {
         outcome: outcome.value,
         outcome_amount: amount ? amount : null,
@@ -994,30 +1068,30 @@ function submit(): void {
     if (requestForm.value) {
         const grupo = requestFieldValue(
             props.conversation.request_fields,
-            'grupo',
+            "grupo",
         );
         const fields: CompletedRequestFields = {
             cliente: data.cliente.trim(),
             sucursal: data.sucursal.trim(),
             producto: data.producto.trim(),
             tipo: data.tipo.trim(),
-            monto_solicitado: normalizeAmount(data.monto_solicitado) ?? '',
+            monto_solicitado: normalizeAmount(data.monto_solicitado) ?? "",
         };
 
         if (grupo) {
             fields.grupo = grupo;
         }
 
-        const approved = outcome.value === 'approved';
+        const approved = outcome.value === "approved";
 
         Object.assign(fields, {
             desembolso: approved
-                ? (normalizeAmount(resolved.desembolso) ?? '')
-                : '',
+                ? (normalizeAmount(resolved.desembolso) ?? "")
+                : "",
             cantidad_a_pagar: approved
-                ? (normalizeAmount(resolved.cantidad_a_pagar) ?? '')
-                : '',
-            video_desembolso: approved ? resolved.video_desembolso : '',
+                ? (normalizeAmount(resolved.cantidad_a_pagar) ?? "")
+                : "",
+            video_desembolso: approved ? resolved.video_desembolso : "",
             observaciones: resolved.observaciones.trim(),
             telefono: resolved.telefono.trim(),
         });
@@ -1033,7 +1107,39 @@ function submit(): void {
         }
     }
 
-    emit('confirm', payload);
+    emit("confirm", payload);
+}
+
+/* Solicitud 1 (this form) and the ones marked in the chat, completed together. */
+function submitSplit(amount: string): void {
+    const approved = outcome.value === "approved";
+    const main = {
+        client: data.cliente.trim(),
+        branch: data.sucursal.trim(),
+        type: data.tipo.trim(),
+        product: data.producto.trim(),
+        requested: normalizeAmount(data.monto_solicitado) ?? "",
+        outcome: outcome.value,
+        amount: approved ? amount : "",
+        disbursement: approved
+            ? (normalizeAmount(resolved.desembolso) ?? "")
+            : "",
+        payment: approved
+            ? (normalizeAmount(resolved.cantidad_a_pagar) ?? "")
+            : "",
+        video: approved ? resolved.video_desembolso : "",
+        observations: resolved.observaciones.trim(),
+        phone: resolved.telefono.trim(),
+        message: willSendMessage.value ? messageText.value.trim() : "",
+        message_ids: [] as number[],
+    };
+
+    emit("confirmSplit", {
+        groups: [main, ...extras.value.map(({ key: _key, ...extra }) => extra)],
+        rest_to_first: true,
+        complete: true,
+        feedback_count: feedback.value ?? 0,
+    });
 }
 
 function close(): void {
@@ -1052,25 +1158,25 @@ const OUTCOMES: {
     tone: string;
 }[] = [
     {
-        value: 'approved',
-        label: 'Crédito aprobado',
+        value: "approved",
+        label: "Crédito aprobado",
         icon: BadgeCheck,
-        on: 'border-success bg-success text-white',
-        tone: 'text-success',
+        on: "border-success bg-success text-white",
+        tone: "text-success",
     },
     {
-        value: 'rejected',
-        label: 'Rechazada',
+        value: "rejected",
+        label: "Rechazada",
         icon: XCircle,
-        on: 'border-destructive bg-destructive text-white',
-        tone: 'text-destructive',
+        on: "border-destructive bg-destructive text-white",
+        tone: "text-destructive",
     },
     {
-        value: 'cancelled',
-        label: 'Cancelada',
+        value: "cancelled",
+        label: "Cancelada",
         icon: Ban,
-        on: 'border-warning bg-warning text-white',
-        tone: 'text-warning',
+        on: "border-warning bg-warning text-white",
+        tone: "text-warning",
     },
 ];
 
@@ -1082,22 +1188,22 @@ const suggestionText = computed(() => {
     }
 
     const result =
-        found.outcome === 'approved' && found.amount
+        found.outcome === "approved" && found.amount
             ? `${found.label} por ${formatMoney(found.amount)}`
             : found.label;
 
-    return found.source === 'message' && found.excerpt
+    return found.source === "message" && found.excerpt
         ? `Sugerido por tu mensaje «${found.excerpt}»: ${result}.`
         : `Sugerido por los datos de la solicitud: ${result}.`;
 });
 
 const authorizedHint = computed(() => {
-    if (authorizedSource.value === 'known') {
-        return 'El monto autorizado que ya estaba registrado.';
+    if (authorizedSource.value === "known") {
+        return "El monto autorizado que ya estaba registrado.";
     }
 
-    return authorizedSource.value === 'sync'
-        ? 'Igual al monto solicitado; cámbialo si se autorizó otro.'
+    return authorizedSource.value === "sync"
+        ? "Igual al monto solicitado; cámbialo si se autorizó otro."
         : null;
 });
 
@@ -1109,26 +1215,30 @@ const noRequestDetected = computed(
 );
 
 const submitLabel = computed(() => {
-    if (willSendMessage.value) {
-        return props.farewell
-            ? 'Enviar y completar'
-            : 'Enviar y completar sin despedida';
+    if (requestForm.value && extras.value.length > 0) {
+        return `Completar las ${extras.value.length + 1} solicitudes`;
     }
 
-    return props.farewell ? 'Completar solicitud' : 'Completar sin despedida';
+    if (willSendMessage.value) {
+        return props.farewell
+            ? "Enviar y completar"
+            : "Enviar y completar sin despedida";
+    }
+
+    return props.farewell ? "Completar solicitud" : "Completar sin despedida";
 });
 
 const effect = computed(() => {
     const message = willSendMessage.value
-        ? 'Se envía al asesor el mensaje de arriba'
-        : '';
+        ? "Se envía al asesor el mensaje de arriba"
+        : "";
     const farewell = props.farewell
         ? message
-            ? ' y después la despedida.'
-            : 'Se envía el mensaje de despedida.'
+            ? " y después la despedida."
+            : "Se envía el mensaje de despedida."
         : message
-          ? ', sin despedida.'
-          : 'No se envía ningún mensaje.';
+          ? ", sin despedida."
+          : "No se envía ningún mensaje.";
 
     return `${message}${farewell} Si vuelve a escribir, entra como solicitud nueva.`;
 });
@@ -1141,11 +1251,11 @@ function isFromMessage(key: DataKey): boolean {
 
 /* A valid amount reads «3,000» once the field is left. */
 function tidyAmount(
-    key: 'monto_solicitado' | 'authorized' | 'desembolso' | 'cantidad_a_pagar',
+    key: "monto_solicitado" | "authorized" | "desembolso" | "cantidad_a_pagar",
 ): void {
-    if (key === 'authorized') {
+    if (key === "authorized") {
         authorized.value = amountInputValue(authorized.value);
-    } else if (key === 'monto_solicitado') {
+    } else if (key === "monto_solicitado") {
         data.monto_solicitado = amountInputValue(data.monto_solicitado);
     } else {
         resolved[key] = amountInputValue(resolved[key]);
@@ -1154,22 +1264,22 @@ function tidyAmount(
 
 /* NA (nothing disbursed) only fits a restructuring. */
 const videoOptions = computed(() =>
-    VIDEO_OPTIONS.filter((option) => option !== 'NA' || restructure.value),
+    VIDEO_OPTIONS.filter((option) => option !== "NA" || restructure.value),
 );
 
 const reveal = {
     enterActiveClass:
-        'transition-[opacity,translate] duration-(--duration-panel) ease-(--ease-spring-soft) motion-reduce:transition-none',
-    enterFromClass: 'opacity-0 translate-y-2',
+        "transition-[opacity,translate] duration-(--duration-panel) ease-(--ease-spring-soft) motion-reduce:transition-none",
+    enterFromClass: "opacity-0 translate-y-2",
     leaveActiveClass:
-        'transition-opacity duration-(--duration-fast) ease-(--ease-exit) motion-reduce:transition-none',
-    leaveToClass: 'opacity-0',
+        "transition-opacity duration-(--duration-fast) ease-(--ease-exit) motion-reduce:transition-none",
+    leaveToClass: "opacity-0",
 };
 
 const segment =
-    'inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-3 text-sm font-semibold outline-none transition-[background-color,border-color,color,box-shadow,scale] duration-(--duration-fast) ease-(--ease-standard) focus-visible:ring-[3px] focus-visible:ring-ring/40 active:not-disabled:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11';
+    "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-3 text-sm font-semibold outline-none transition-[background-color,border-color,color,box-shadow,scale] duration-(--duration-fast) ease-(--ease-standard) focus-visible:ring-[3px] focus-visible:ring-ring/40 active:not-disabled:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11";
 const labelClass =
-    'flex items-center gap-1 text-xs font-semibold text-foreground';
+    "flex items-center gap-1 text-xs font-semibold text-foreground";
 </script>
 
 <template>
@@ -1279,7 +1389,7 @@ const labelClass =
                         role="alert"
                         data-complete-missing
                     >
-                        Falta: {{ missingLabels.join(', ') }}
+                        Falta: {{ missingLabels.join(", ") }}
                     </p>
                     <p
                         v-if="noRequestDetected"
@@ -1291,7 +1401,10 @@ const labelClass =
                     </p>
 
                     <!-- 1. More than one request: they are split first. -->
-                    <fieldset v-if="requestForm" class="grid gap-2">
+                    <fieldset
+                        v-if="requestForm && extras.length === 0"
+                        class="grid gap-2"
+                    >
                         <legend class="mb-2 text-sm font-semibold">
                             ¿Fue más de una solicitud?
                             <span class="text-destructive" aria-hidden="true"
@@ -1355,21 +1468,33 @@ const labelClass =
                             class="grid gap-3 rounded-lg border border-dashed bg-muted/40 p-3 text-sm"
                         >
                             <p class="text-muted-foreground">
-                                Si el gestor mandó la plantilla varias veces
-                                para distintos clientes, sepáralas por mensaje:
-                                cada solicitud lleva su cliente, su resultado y
-                                su monto, y se completan todas juntas.
+                                Toca en el chat los mensajes de la otra
+                                solicitud (como al reenviar en WhatsApp) y pulsa
+                                «Esto es otra solicitud»: el sistema llena su
+                                formulario y tú lo confirmas. Al terminar
+                                vuelves aquí a completar la primera.
                             </p>
-                            <Button
-                                type="button"
-                                class="justify-self-start"
-                                :disabled="processing"
-                                data-split-requests
-                                @click="goSplit"
-                            >
-                                <Layers aria-hidden="true" />
-                                Separar solicitudes
-                            </Button>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <Button
+                                    type="button"
+                                    :disabled="processing"
+                                    data-split-requests
+                                    @click="markInChat"
+                                >
+                                    <Layers aria-hidden="true" />
+                                    Marcar en el chat
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="link"
+                                    size="sm"
+                                    class="h-auto px-0 text-muted-foreground"
+                                    :disabled="processing"
+                                    @click="goSplit"
+                                >
+                                    Abrir el divisor completo
+                                </Button>
+                            </div>
                         </div>
 
                         <div
@@ -1377,6 +1502,54 @@ const labelClass =
                             key="form"
                             class="grid gap-4"
                         >
+                            <!-- Other requests already marked in the chat: they complete with this one. -->
+                            <div
+                                v-if="requestForm && extras.length > 0"
+                                class="grid gap-2 rounded-lg border border-primary/30 bg-primary-soft/50 p-3 text-xs"
+                                data-complete-extras
+                            >
+                                <p
+                                    class="text-sm font-semibold text-foreground"
+                                >
+                                    Esta es la solicitud 1 de
+                                    {{ extras.length + 1 }}
+                                </p>
+                                <ul class="grid gap-1">
+                                    <li
+                                        v-for="(extra, index) in extras"
+                                        :key="extra.key"
+                                        class="flex items-center gap-1.5"
+                                    >
+                                        <span class="font-semibold"
+                                            >Solicitud {{ index + 2 }}:</span
+                                        >
+                                        <span class="truncate">{{
+                                            extra.client || "Sin cliente"
+                                        }}</span>
+                                        <span class="text-muted-foreground"
+                                            >· {{ extra.message_ids.length }}
+                                            {{
+                                                extra.message_ids.length === 1
+                                                    ? "mensaje"
+                                                    : "mensajes"
+                                            }}</span
+                                        >
+                                    </li>
+                                </ul>
+                                <p class="text-muted-foreground">
+                                    Se completan juntas y a la asesora le llega
+                                    un mensaje por cada una.
+                                    <button
+                                        type="button"
+                                        class="font-medium text-primary underline underline-offset-2"
+                                        :disabled="processing"
+                                        @click="markInChat"
+                                    >
+                                        Marcar o corregir en el chat
+                                    </button>
+                                </p>
+                            </div>
+
                             <!-- 2. The request data, as read from the message. -->
                             <fieldset
                                 v-if="requestForm"
@@ -1889,11 +2062,15 @@ const labelClass =
                                                 ? 'Video retro, reprogramación…'
                                                 : 'Motivo, por ejemplo 1.1 Negocio no establecido'
                                         "
-                                        :aria-invalid="Boolean(errorOf('observaciones'))"
+                                        :aria-invalid="
+                                            Boolean(errorOf('observaciones'))
+                                        "
                                         :disabled="processing"
                                         data-field="observaciones"
                                     />
-                                    <InputError :message="errorOf('observaciones')" />
+                                    <InputError
+                                        :message="errorOf('observaciones')"
+                                    />
                                 </div>
                                 <div class="col-span-2 grid gap-1">
                                     <label
@@ -1914,11 +2091,15 @@ const labelClass =
                                         autocomplete="off"
                                         maxlength="40"
                                         class="h-9 tabular-nums"
-                                        :aria-invalid="Boolean(errorOf('telefono'))"
+                                        :aria-invalid="
+                                            Boolean(errorOf('telefono'))
+                                        "
                                         :disabled="processing"
                                         data-field="telefono"
                                     />
-                                    <InputError :message="errorOf('telefono')" />
+                                    <InputError
+                                        :message="errorOf('telefono')"
+                                    />
                                 </div>
                             </fieldset>
 
@@ -1931,10 +2112,7 @@ const labelClass =
                                 <legend class="mb-2 text-sm font-semibold">
                                     Mensaje al asesor
                                 </legend>
-                                <div
-                                    v-if="!messageLoaded"
-                                    class="grid gap-2"
-                                >
+                                <div v-if="!messageLoaded" class="grid gap-2">
                                     <p
                                         v-if="messageState === 'loading'"
                                         class="text-xs text-muted-foreground"
@@ -1942,7 +2120,9 @@ const labelClass =
                                         Preparando el mensaje al asesor…
                                     </p>
                                     <template v-else>
-                                        <p class="text-xs text-muted-foreground">
+                                        <p
+                                            class="text-xs text-muted-foreground"
+                                        >
                                             No se pudo mostrar la vista previa.
                                             Igual se envía: el sistema arma el
                                             mensaje con los datos del
@@ -1971,11 +2151,10 @@ const labelClass =
                                         class="text-xs text-muted-foreground"
                                     >
                                         Ninguna respuesta rápida está marcada
-                                        para este resultado: se envía el
-                                        mensaje estándar de abajo. (En
-                                        «Respuestas rápidas» puedes marcar la
-                                        tuya con «¿Usar al completar
-                                        solicitud?».)
+                                        para este resultado: se envía el mensaje
+                                        estándar de abajo. (En «Respuestas
+                                        rápidas» puedes marcar la tuya con
+                                        «¿Usar al completar solicitud?».)
                                     </p>
                                     <template v-if="messageLoaded">
                                         <div
@@ -2007,7 +2186,9 @@ const labelClass =
                                                             : 'bg-background hover:bg-muted'
                                                     "
                                                     :title="`/${option.shortcut} · ${option.title}`"
-                                                    @click="pickReply(option.id)"
+                                                    @click="
+                                                        pickReply(option.id)
+                                                    "
                                                 >
                                                     {{ optionLabel(option) }}
                                                 </button>
@@ -2032,8 +2213,8 @@ const labelClass =
                                         >
                                             <span>{{
                                                 messageEdited
-                                                    ? 'Editado a mano: ya no se actualiza con el formulario.'
-                                                    : 'Se llena con los datos de arriba.'
+                                                    ? "Editado a mano: ya no se actualiza con el formulario."
+                                                    : "Se llena con los datos de arriba."
                                             }}</span>
                                             <button
                                                 v-if="messageEdited"
@@ -2068,7 +2249,54 @@ const labelClass =
                     </Transition>
                 </form>
 
+                <!-- The last question before closing: more requests in this conversation? -->
+                <div
+                    v-if="askingMore"
+                    class="grid shrink-0 gap-2 border-t border-primary/30 bg-primary-soft/60 px-4 py-3"
+                    role="alertdialog"
+                    aria-labelledby="more-requests-title"
+                    data-more-requests-question
+                >
+                    <p
+                        id="more-requests-title"
+                        class="text-sm font-semibold text-foreground"
+                    >
+                        ¿Hubo más solicitudes en esta conversación?
+                    </p>
+                    <p class="text-xs text-muted-foreground">
+                        Si el gestor mandó otra (otro cliente), márcala en el
+                        chat tocando sus mensajes; el sistema llena su
+                        formulario y tú lo confirmas.
+                    </p>
+                    <div class="grid grid-cols-2 gap-1.5">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            :disabled="processing"
+                            data-more-requests="no"
+                            @click="
+                                multipleAnswered = true;
+                                submit();
+                            "
+                        >
+                            No, completar
+                        </Button>
+                        <Button
+                            type="button"
+                            size="sm"
+                            :disabled="processing"
+                            data-more-requests="yes"
+                            @click="markInChat"
+                        >
+                            <Layers aria-hidden="true" />
+                            Sí, marcarlas en el chat
+                        </Button>
+                    </div>
+                </div>
+
                 <footer
+                    v-else
                     class="flex shrink-0 flex-wrap items-center gap-2 border-t px-4 py-2.5 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]"
                 >
                     <Button

@@ -34,6 +34,7 @@ import TimelineNote from '@/components/conversations/TimelineNote.vue';
 import type { TimelineItem } from '@/components/conversations/useConversationTimeline';
 import EmptyState from '@/components/EmptyState.vue';
 import { CUSTOM_CHAT_COLORS } from '@/lib/chatAppearance';
+import { useRequestSelection } from '@/composables/useRequestSelection';
 import { useStickToBottom } from '@/composables/useStickToBottom';
 import { MEDIA_GALLERY, viewerKind } from '@/lib/conversations/media';
 import type { ViewerItem } from '@/lib/conversations/media';
@@ -83,6 +84,27 @@ const customColors = inject(
     CUSTOM_CHAT_COLORS,
     computed(() => false),
 );
+
+/* «Esto es otra solicitud»: ticking the messages of another request. */
+const requestSelection = useRequestSelection();
+const selecting = computed(
+    () =>
+        requestSelection.state.active &&
+        requestSelection.state.conversationId === props.conversation.id,
+);
+
+function selectionOf(
+    message: ConversationMessage,
+): { selected: boolean; owner: number } | null {
+    if (!selecting.value || message.revoked_at) {
+        return null;
+    }
+
+    return {
+        selected: requestSelection.state.selected.includes(message.id),
+        owner: requestSelection.ownerOf(message.id),
+    };
+}
 
 const scroller = ref<HTMLElement | null>(null);
 /*
@@ -900,6 +922,8 @@ defineExpose({ scrollToBottom });
                                         : 'in',
                                 )
                             "
+                            :selection="selectionOf(item.message)"
+                            @pick="(message) => requestSelection.toggle(message.id)"
                             @retry="requestRetry"
                             @quote="(message) => emit('quote', message)"
                             :revoking-attachment-id="revokingAttachmentId"

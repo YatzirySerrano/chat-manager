@@ -15,7 +15,7 @@ import {
     Undo2,
     UserPlus,
 } from '@lucide/vue';
-import { computed, defineAsyncComponent, inject, ref } from 'vue';
+import { computed, defineAsyncComponent, inject, ref, watch } from 'vue';
 import { toast } from 'vue-sonner';
 import {
     ACCEPT_BLOCK,
@@ -44,6 +44,7 @@ import {
     queueConflictFromErrors,
     withoutConflictCode,
 } from '@/lib/conversations/actionErrors';
+import { useRequestSelection } from '@/composables/useRequestSelection';
 import { isWhatsAppWebProvider } from '@/lib/whatsappWeb';
 import {
     accept,
@@ -463,6 +464,51 @@ function openCompleted(farewell = true): void {
     completeDialogOpen.value = true;
 }
 
+/*
+ * Other requests marked in the chat («Esto es otra solicitud»): they and
+ * the form's own one complete together, as the split of the conversation.
+ */
+const requestSelection = useRequestSelection();
+
+watch(
+    () => requestSelection.state.reopenComplete,
+    () => {
+        if (
+            requestSelection.state.conversationId === id.value &&
+            can.value.close
+        ) {
+            openCompleted(completeFarewell.value);
+        }
+    },
+);
+
+function confirmSplit(payload: Record<string, unknown>): void {
+    const conversationId = id.value;
+
+    router.put(
+        `/conversations/${conversationId}/solicitudes-multiples`,
+        {
+            ...payload,
+            farewell: completeFarewell.value,
+            version: props.conversation.version,
+        },
+        {
+            preserveScroll: true,
+            preserveState: true,
+            onStart: () => {
+                processing.value = true;
+                errors.value = {};
+            },
+            onSuccess: () => {
+                completeDialogOpen.value = false;
+                requestSelection.clear(conversationId);
+            },
+            onError: (bag) => showFirstError(bag, true),
+            onFinish: () => (processing.value = false),
+        },
+    );
+}
+
 function confirmCompleted(payload: CompleteRequestPayload): void {
     operate(
         close.url(id.value),
@@ -847,6 +893,7 @@ const secondary = computed<Action[]>(() => {
             :processing="processing"
             :errors="errors"
             @confirm="confirmCompleted"
+            @confirm-split="confirmSplit"
             @not-request="markNotRequestFromComplete"
         />
 

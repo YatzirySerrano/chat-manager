@@ -86,6 +86,12 @@ const props = withDefaults(
         /** The message before / after is of the same author, moments apart. */
         groupedWithPrevious?: boolean;
         groupedWithNext?: boolean;
+        /**
+         * Marking the messages of another request (useRequestSelection):
+         * the row is a checkbox, as when choosing messages to forward.
+         * `owner` is the other request it was already given to (-1: none).
+         */
+        selection?: { selected: boolean; owner: number } | null;
     }>(),
     {
         canRetry: false,
@@ -95,6 +101,7 @@ const props = withDefaults(
         channelLabel: 'el canal',
         groupedWithPrevious: false,
         groupedWithNext: false,
+        selection: null,
     },
 );
 
@@ -105,7 +112,28 @@ const emit = defineEmits<{
     revokeLink: [message: ConversationMessage, attachment: MessageAttachment];
     edit: [message: ConversationMessage];
     delete: [message: ConversationMessage];
+    pick: [message: ConversationMessage];
 }>();
+
+/* While marking, a click anywhere on the row ticks it (links, media and actions wait). */
+function onSelectionClick(event: Event): void {
+    if (!props.selection) {
+        return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    if (props.selection.owner === -1) {
+        emit('pick', props.message);
+    }
+}
+
+function onSelectionKey(event: KeyboardEvent): void {
+    if (props.selection && (event.key === ' ' || event.key === 'Enter')) {
+        onSelectionClick(event);
+    }
+}
 
 const outbound = computed(() => props.message.direction === 'outbound');
 /* The viewer's own chat colors (CSS variables of the chat), when set. */
@@ -575,9 +603,59 @@ async function copyText(): Promise<void> {
         :class="[
             outbound ? 'justify-end' : 'justify-start',
             groupedWithPrevious ? 'mt-0.5' : 'mt-3',
+            selection &&
+                '-mx-2 w-[calc(100%+1rem)] cursor-pointer rounded-lg px-2 py-0.5 transition-colors select-none',
+            selection?.selected && 'bg-primary/15',
+            selection && selection.owner !== -1 && 'cursor-default opacity-60',
+            selection &&
+                !selection.selected &&
+                selection.owner === -1 &&
+                'hover:bg-foreground/5',
         ]"
         :data-grouped="groupedWithPrevious ? 'true' : undefined"
+        :role="selection ? 'checkbox' : undefined"
+        :aria-checked="selection ? selection.selected : undefined"
+        :aria-disabled="selection && selection.owner !== -1 ? true : undefined"
+        :tabindex="selection ? 0 : undefined"
+        :data-selection-row="selection ? message.id : undefined"
+        @click.capture="onSelectionClick"
+        @keydown="onSelectionKey"
     >
+        <!-- Marking another request: the tick (or the request it already went to), always on the left. -->
+        <span
+            v-if="selection"
+            class="flex shrink-0 items-center self-center"
+            :class="outbound ? 'me-auto' : 'me-2'"
+            aria-hidden="true"
+        >
+            <span
+                v-if="selection.owner !== -1"
+                class="rounded-full bg-primary px-2 py-0.5 text-[11px] font-medium whitespace-nowrap text-primary-foreground"
+                >Solicitud {{ selection.owner + 2 }}</span
+            >
+            <span
+                v-else
+                class="flex size-5 items-center justify-center rounded-full border-2 transition-colors"
+                :class="
+                    selection.selected
+                        ? 'border-primary bg-primary text-primary-foreground'
+                        : 'border-muted-foreground/60 bg-background'
+                "
+            >
+                <svg
+                    v-if="selection.selected"
+                    viewBox="0 0 16 16"
+                    class="size-3"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                >
+                    <path d="M3.5 8.5l3 3 6-7" />
+                </svg>
+            </span>
+        </span>
         <div
             class="relative flex max-w-[85%] min-w-0 flex-col sm:max-w-[min(72%,44rem)]"
             :class="outbound ? 'items-end' : 'items-start'"

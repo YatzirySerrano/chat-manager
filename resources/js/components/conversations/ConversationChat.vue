@@ -42,6 +42,7 @@ import AwaitingInfoNotice from '@/components/conversations/AwaitingInfoNotice.vu
 import { isAwaitingInfo } from '@/components/conversations/queueRules';
 import ReadinessBadge from '@/components/conversations/ReadinessBadge.vue';
 import RequestFieldsStrip from '@/components/conversations/RequestFieldsStrip.vue';
+import RequestSelectionBar from '@/components/conversations/RequestSelectionBar.vue';
 import TemplatePickerDialog from '@/components/conversations/TemplatePickerDialog.vue';
 import { useConversationTimeline } from '@/components/conversations/useConversationTimeline';
 import { reportMessageStatus } from '@/components/conversations/useInboxMessageStatus';
@@ -52,6 +53,7 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { useChannel } from '@/composables/useChannel';
 import { useInitials } from '@/composables/useInitials';
 import { useRealtimeStatus } from '@/composables/useRealtimeStatus';
+import { useRequestSelection } from '@/composables/useRequestSelection';
 import {
     CUSTOM_BUBBLE_CLASSES,
     CUSTOM_CHAT_COLORS,
@@ -471,6 +473,31 @@ const canSplitRequests = computed(() =>
           props.conversation.request_form !== false &&
           props.conversation.status !== 'pending',
 );
+/*
+ * While it is attended, «¿Más de una solicitud?» marks the other requests
+ * right in the chat (useRequestSelection); a completed one keeps the page.
+ */
+const requestSelection = useRequestSelection();
+watch(
+    () => props.conversation.id,
+    (id) => requestSelection.use(id),
+    { immediate: true },
+);
+const selectingRequests = computed(
+    () =>
+        requestSelection.state.active &&
+        requestSelection.state.conversationId === props.conversation.id,
+);
+const splitInChat = computed(() => props.conversation.status !== 'closed');
+
+function toggleRequestSelection(): void {
+    if (selectingRequests.value) {
+        requestSelection.stop(false);
+    } else {
+        requestSelection.start(props.conversation.id);
+    }
+}
+
 const dragDepth = ref(0);
 const dropActive = computed(() => dragDepth.value > 0);
 const dropAllowed = computed(() => composerRef.value?.acceptsFiles ?? false);
@@ -790,7 +817,25 @@ watch(conversationId, () => (dragDepth.value = 0));
                      leaves its place to the actions: «Solicitud completada»
                      asks it too. -->
                 <Button
-                    v-if="canSplitRequests"
+                    v-if="canSplitRequests && splitInChat"
+                    variant="outline"
+                    size="sm"
+                    class="size-9 shrink-0 rounded-full px-0 text-muted-foreground hover:text-foreground aria-pressed:border-primary aria-pressed:bg-primary-soft aria-pressed:text-primary-soft-foreground sm:@max-md/chat-header:hidden @2xl/chat-header:w-auto @2xl/chat-header:px-3.5 pointer-coarse:size-11 pointer-coarse:@2xl/chat-header:w-auto"
+                    title="¿Más de una solicitud? Marca en el chat los mensajes de cada otra solicitud"
+                    aria-label="¿Más de una solicitud? Marcar en el chat los mensajes de otra solicitud"
+                    :aria-pressed="selectingRequests"
+                    data-chat-split-requests
+                    @click="toggleRequestSelection"
+                >
+                    <Layers aria-hidden="true" />
+                    <span class="hidden @2xl/chat-header:inline">{{
+                        selectingRequests
+                            ? 'Marcando solicitudes'
+                            : '¿Más de una solicitud?'
+                    }}</span>
+                </Button>
+                <Button
+                    v-else-if="canSplitRequests"
                     variant="outline"
                     size="sm"
                     class="size-9 shrink-0 rounded-full px-0 text-muted-foreground hover:text-foreground sm:@max-md/chat-header:hidden @2xl/chat-header:w-auto @2xl/chat-header:px-3.5 pointer-coarse:size-11 pointer-coarse:@2xl/chat-header:w-auto"
@@ -887,7 +932,12 @@ watch(conversationId, () => (dragDepth.value = 0));
             @quote="(message) => (replyTo = message)"
         />
 
+        <RequestSelectionBar
+            v-if="selectingRequests"
+            :conversation-id="conversation.id"
+        />
         <ChatComposer
+            v-show="!selectingRequests"
             ref="composerRef"
             data-tour="chat.composer"
             v-model:reply-to="replyTo"

@@ -112,6 +112,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('conversations/{conversation}/solicitudes-multiples', [ConversationRequestSplitController::class, 'update'])
         ->middleware('throttle:60,1')
         ->name('conversations.request-split.update');
+    // «Esto es otra solicitud» from the chat: what the marked messages bring, to fill its form.
+    Route::post('conversations/{conversation}/solicitudes-multiples/detectar', [ConversationRequestSplitController::class, 'detect'])
+        ->middleware('throttle:120,1')
+        ->name('conversations.request-split.detect');
     // «Registrar reproceso» (Mesa de Control): a rework of the request with its cause, and its undo.
     Route::post('conversations/{conversation}/reprocesses', [ConversationReprocessController::class, 'store'])
         ->middleware('throttle:60,1')

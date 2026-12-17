@@ -176,7 +176,9 @@ async function load(older: boolean): Promise<void> {
                 last &&
                 first.conversation.id === last.conversation.id
             ) {
+                // Both views: «Vista previa» reads items, «Como chat» reads messages.
                 first.items = [...last.items, ...first.items];
+                first.messages = [...last.messages, ...first.messages];
                 first.starts = last.starts;
                 incoming.pop();
             }

@@ -240,3 +240,23 @@ test('a correction of the same client updates its row in place', function () {
         ->and($this->sheet->client($this->title, 3))->toBe('')
         ->and(SynologySheetRow::query()->where('row_key', 'CM-'.$this->conversation->id.'-1')->value('row_number'))->toBe(2);
 });
+
+test('the client name corrected on a completed request updates the same row, not a new one', function () {
+    $this->rows->desired = [($this->request)('ANA PRUEBA', 'ANA LOPEZ')];
+    ($this->sync)();
+
+    expect($this->sheet->client($this->title, 2))->toBe('ANA PRUEBA');
+
+    // «Corregir» in ChatManager: the same request, another spelling of the client.
+    RequestSheetSync::clientCorrected($this->conversation->id, 'ANA PRUEBA');
+    $this->rows->desired = [($this->request)('ANA MARIA PRUEBA LOPEZ', 'ANA LOPEZ')];
+    ($this->sync)();
+
+    $tracked = SynologySheetRow::query()->where('conversation_id', $this->conversation->id)->get();
+
+    expect($this->sheet->client($this->title, 2))->toBe('ANA MARIA PRUEBA LOPEZ')
+        ->and($this->sheet->client($this->title, 3))->toBe('')
+        ->and($tracked)->toHaveCount(1)
+        ->and($tracked->first()->row_number)->toBe(2)
+        ->and($tracked->first()->notes)->not->toHaveKey('_rename_from');
+});

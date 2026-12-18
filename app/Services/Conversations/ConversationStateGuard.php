@@ -84,6 +84,11 @@ class ConversationStateGuard
                     && ($this->isResponsible($actor, $conversation) || $this->intervenes($actor)) => null,
                 default => $this->responsibleConflict($actor, $conversation),
             },
+            // Only a completed request (not dismissed nor merged) is written to without reopening it.
+            'replyAboutRequest' => $closed && $conversation->completed_at !== null
+                && $conversation->not_request_at === null && $conversation->merged_at === null
+                ? null
+                : ConversationConflict::StateChanged,
             'sendTemplate' => match (true) {
                 $closed => ConversationConflict::Closed,
                 $conversation->status === ConversationStatus::Open && $this->isResponsible($actor, $conversation) => null,

@@ -174,6 +174,7 @@ class ConversationResource extends JsonResource
                 'reopen' => $viewer->can('reopen', $this->resource) || $viewer->can('continueImported', $this->resource),
                 'addNote' => $viewer->can('addNote', $this->resource),
                 'reply' => $viewer->can('reply', $this->resource),
+                'reply_about_request' => $viewer->can('replyAboutRequest', $this->resource),
                 'tag' => $viewer->can('tag', $this->resource),
                 'viewHistory' => $viewer->can('viewHistory', $this->resource),
                 // Read-only supervision of the viewer's reach (never grants operations).

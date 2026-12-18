@@ -83,6 +83,14 @@ class RequestSheetSync
      */
     private const CLIENT_NOTE = '_client';
 
+    /**
+     * The client's name was corrected in ChatManager on a completed request
+     * («Corregir solicitud», SaveRequestFields): the row still holds the old
+     * name, and it is the same request, so it is updated in place (never
+     * detached as another client). Cleared once written.
+     */
+    private const RENAME_NOTE = '_rename_from';
+
     /** Separates a request's key from the id of a row left to an earlier client («CM-2601-1~812»). */
     private const DETACHED = '~';
 
@@ -139,11 +147,12 @@ class RequestSheetSync
                 $notes = SheetRow::notes($data);
                 $hash = hash('sha256', $title.'|'.json_encode($values));
                 $known = $tracked->get($data['key']);
+                $renamed = $known !== null && is_string($known->notes[self::RENAME_NOTE] ?? null) ? $known->notes[self::RENAME_NOTE] : null;
 
                 // Completed again for another client (a conversation reopened and reused for another request):
                 // the row holds the earlier client's record, which is never overwritten nor emptied. It stays
                 // as it is under a detached key and this request is placed as a new one.
-                if ($known !== null && self::otherClient($known, (string) $data['cliente'])) {
+                if ($known !== null && $renamed === null && self::otherClient($known, (string) $data['cliente'])) {
                     $this->detach($known);
                     $tracked->forget($data['key']);
                     $known = null;
@@ -154,7 +163,8 @@ class RequestSheetSync
                 // Still in its row (its key and its client): someone may have emptied or typed over it in the sheet.
                 $cells = $known !== null && $known->sheet_title === $title ? $layout->row($known->row_number) : null;
                 $intact = $cells !== null && ($cells['key'] ?? '') === $data['key']
-                    && self::sameName(self::person((string) ($cells['client'] ?? '')), self::person((string) $data['cliente']));
+                    && (self::sameName(self::person((string) ($cells['client'] ?? '')), self::person((string) $data['cliente']))
+                        || ($renamed !== null && self::sameName(self::person((string) ($cells['client'] ?? '')), $renamed)));
 
                 if ($intact && $known->values_hash === $hash && $notesChanged === []) {
                     // Rows written before the client was kept: the sheet confirms it, so it is kept now.
@@ -181,7 +191,10 @@ class RequestSheetSync
                     $notesChanged = $notes;
                 }
 
-                $row = $this->locate($title, $data['key'], $known?->sheet_title === $title ? $known->row_number : null, (string) $data['cliente'], SheetRow::serial($data['date']));
+                // A corrected name: the same request in the same row, which still shows the old name.
+                $row = $renamed !== null && $intact
+                    ? $known->row_number
+                    : $this->locate($title, $data['key'], $known?->sheet_title === $title ? $known->row_number : null, (string) $data['cliente'], SheetRow::serial($data['date']));
 
                 // A row is never moved or deleted on its own: the team decides (sheets:sync --donde shows it).
 
@@ -202,7 +215,7 @@ class RequestSheetSync
                 }
 
                 // Read again right before writing: a row holding another client is never written over.
-                $this->ensureFree($title, $row, (string) $data['cliente']);
+                $this->ensureFree($title, $row, (string) $data['cliente'], $renamed !== null && $intact ? $renamed : null);
 
                 $this->put($title, $row, $data['key'], match (true) {
                     // A row the team prepared: its date, week, branch, analyst and FILA CERO stay as they are.
@@ -1089,6 +1102,21 @@ class RequestSheetSync
     }
 
     /**
+     * The client of a completed request was corrected in ChatManager (not
+     * another request reusing it): its row is updated in place on the next
+     * sync. Only a conversation without sub-requests has a single row.
+     */
+    public static function clientCorrected(int $conversationId, string $previous): void
+    {
+        $row = SynologySheetRow::query()->where('row_key', 'CM-'.$conversationId.'-1')->first();
+        $name = self::person($previous);
+
+        if ($row !== null && $name !== '') {
+            $row->update(['notes' => [...($row->notes ?? []), self::RENAME_NOTE => $name]]);
+        }
+    }
+
+    /**
      * Whether ChatManager now has another client for a row it wrote: what it
      * last wrote there (kept since this was added) is a different name, not
      * a typo apart. What the team typed in the sheet does not count: a row
@@ -1118,13 +1146,13 @@ class RequestSheetSync
      * the sheet right then, so a stale read or an insert that did not land
      * never makes the app write over another client's record.
      */
-    private function ensureFree(string $title, int $row, string $client): void
+    private function ensureFree(string $title, int $row, string $client, ?string $previous = null): void
     {
         $column = SheetRow::columnLetter($this->columnsOf($title)['NOMBREDELCLIENTE']);
         $cell = $this->client->values($this->range($title, $column.$row))[0][0] ?? null;
         $current = is_scalar($cell) ? self::person((string) $cell) : '';
 
-        if ($current !== '' && ! self::sameName($current, self::person($client))) {
+        if ($current !== '' && ! self::sameName($current, self::person($client)) && ! ($previous !== null && self::sameName($current, $previous))) {
             $this->stale = true;
 
             throw new SheetsUnavailable("La fila {$row} de «{$title}» ya tiene otro cliente; no se sobrescribe y se reintenta.");

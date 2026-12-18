@@ -263,6 +263,17 @@ class ConversationPolicy
      * of conversations.intervene too, within their reach, without taking it
      * (ConversationStateGuard).
      */
+    /**
+     * «Mensaje sobre esta solicitud»: a completed request is written to
+     * again (a correction, a missing document) without reopening it, so
+     * nobody reopens a finished request, or reuses it for another one, just
+     * to send a message. The field manager's answer arrives as usual.
+     */
+    public function replyAboutRequest(User $actor, Conversation $conversation): bool
+    {
+        return $this->permits($actor, 'replyAboutRequest', $conversation) && $this->state->allows($actor, 'replyAboutRequest', $conversation);
+    }
+
     public function reply(User $actor, Conversation $conversation): bool
     {
         return $this->permits($actor, 'reply', $conversation) && $this->state->allows($actor, 'reply', $conversation);
@@ -309,6 +320,8 @@ class ConversationPolicy
                 || $actor->holdsStoredPermission(Permission::ConfirmConversationReady))
                 && $this->attendsOrOperates($actor, $conversation),
             'reply' => $actor->holdsPermission(Permission::ReplyConversations) && $this->attendsOrOperates($actor, $conversation),
+            // A message about a completed request, without reopening it: whoever may record its result.
+            'replyAboutRequest' => $actor->holdsPermission(Permission::ReplyConversations) && $this->permitsOutcome($actor, $conversation),
             'sendTemplate' => $actor->holdsPermission(Permission::SendTemplates) && $this->permits($actor, 'reply', $conversation)
                 && $this->channelSupportsTemplates($conversation),
             default => false,

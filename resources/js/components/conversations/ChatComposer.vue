@@ -28,9 +28,11 @@ import {
     newClientReference,
     typeLabel,
 } from '@/components/conversations/messageFormat';
+import { requestFieldValue } from '@/components/conversations/requestFields';
 import QuickReplyPicker from '@/components/quick-replies/QuickReplyPicker.vue';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
+import { useAboutRequest } from '@/composables/useAboutRequest';
 import { useComposerDrafts } from '@/composables/useComposerDrafts';
 import { usePermissions } from '@/composables/usePermissions';
 import { useLiveCustomerWindow } from '@/composables/useLiveCustomerWindow';
@@ -129,7 +131,27 @@ const page = usePage();
 const { can: holdsPermission } = usePermissions();
 const userId = computed(() => page.props.auth?.user?.id ?? 0);
 
-const canReply = computed(() => props.conversation.can.reply);
+/*
+ * A completed request is written to without reopening it («Mensaje sobre
+ * esta solicitud»): a correction or a missing document for the field
+ * manager, never a reason to reopen it or reuse it for another request.
+ */
+const aboutRequestStore = useAboutRequest();
+/* The completed request may be written to (its button is offered)… */
+const mayWriteAbout = computed(
+    () =>
+        props.conversation.status === 'closed' &&
+        props.conversation.can.reply_about_request === true,
+);
+/* …and the analyst asked for it: «Enviar mensaje sobre esta solicitud». */
+const aboutRequest = computed(
+    () =>
+        mayWriteAbout.value &&
+        aboutRequestStore.isUnlocked(props.conversation.id),
+);
+const canReply = computed(
+    () => props.conversation.can.reply || aboutRequest.value,
+);
 const channelLabel = computed(
     () => props.conversation.connection.channel_label,
 );
@@ -299,7 +321,7 @@ watch(enterSends, (value) => {
 const replyBlock = computed<string | null>(() => {
     const conversation = props.conversation;
 
-    if (conversation.status === 'closed') {
+    if (conversation.status === 'closed' && !aboutRequest.value) {
         return 'La conversación está cerrada. Reábrela para volver a atender al cliente.';
     }
 
@@ -1005,6 +1027,39 @@ const hint = computed(() =>
         : 'Ctrl+Enter (⌘+Enter) envía · Enter agrega un salto de línea',
 );
 
+/*
+ * «Enviar mensaje sobre esta solicitud»: unlocks the composer on the
+ * completed request (it is not reopened) with a reference to it, so the
+ * field manager knows which request the message is about.
+ */
+function writeAboutRequest(): void {
+    aboutRequestStore.unlock(props.conversation.id);
+    mode.value = 'reply';
+
+    const fields = props.conversation.request_fields;
+    const client =
+        requestFieldValue(fields, 'cliente') ||
+        requestFieldValue(fields, 'grupo');
+    const date = props.conversation.completed_at
+        ? new Date(props.conversation.completed_at).toLocaleDateString(
+              'es-MX',
+              { day: 'numeric', month: 'short' },
+          )
+        : '';
+    const reference = `*Sobre la solicitud${client ? ` de ${client.toUpperCase()}` : ''}${date ? ` (${date})` : ''}:*\n`;
+
+    if (!text.value.startsWith('*Sobre la solicitud')) {
+        text.value = reference + text.value;
+    }
+
+    void nextTick(focus);
+}
+
+function cancelAboutRequest(): void {
+    aboutRequestStore.lock();
+    text.value = text.value.replace(/^\*Sobre la solicitud[^\n]*\n/, '');
+}
+
 function focus(): void {
     textarea.value?.focus();
 }
@@ -1118,6 +1173,22 @@ defineExpose({ focus, addFiles, acceptsFiles });
                                 :title="windowBadge.title"
                                 >{{ windowBadge.text }}</span
                             >
+                            <span
+                                v-if="aboutRequest"
+                                class="mr-1.5 inline-flex items-center gap-0.5 rounded-full border border-success/30 bg-success/10 py-px pr-0.5 pl-1.5 text-xs font-medium text-success"
+                                title="La solicitud sigue completada: el mensaje se envía sin reabrirla ni tocar la solicitud nueva"
+                                data-composer-about-request
+                                >Sobre esta solicitud · no se reabre<button
+                                    type="button"
+                                    class="grid size-4 place-items-center rounded-full hover:bg-success/20"
+                                    aria-label="Cancelar el mensaje sobre esta solicitud"
+                                    @click="cancelAboutRequest"
+                                >
+                                    <X
+                                        class="size-3"
+                                        aria-hidden="true"
+                                    /></button
+                            ></span>
                             Para:
                             <span class="font-medium text-foreground">{{
                                 recipient
@@ -1174,9 +1245,23 @@ defineExpose({ focus, addFiles, acceptsFiles });
                         :at="conversation.completed_at"
                     />
                     <p :class="completedClosed && 'text-xs'">
-                        {{ disabledReason }}
+                        {{
+                            mayWriteAbout && mode === 'reply'
+                                ? 'Solicitud completada. Si necesitas decirle algo al asesor sobre esta solicitud, envíale un mensaje desde aquí: no se reabre ni toca la solicitud nueva.'
+                                : disabledReason
+                        }}
                     </p>
                 </div>
+                <Button
+                    v-if="mayWriteAbout && mode === 'reply' && !aboutRequest"
+                    size="sm"
+                    class="shrink-0 rounded-full pointer-coarse:h-10"
+                    data-composer-write-about
+                    @click="writeAboutRequest"
+                >
+                    <Send aria-hidden="true" />
+                    Enviar mensaje sobre esta solicitud
+                </Button>
                 <Button
                     v-if="mode === 'reply' && canUseTemplates"
                     size="sm"

@@ -9,6 +9,7 @@ use App\Models\Conversation;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Conversations\ConversationLifecycle;
+use App\Services\SynologySheets\RequestSheetSync;
 use App\Support\RequestFields\RequestFieldCatalog;
 use App\Support\RequestFields\RequestResolution;
 use App\Support\RequestOutcomeEvidence;
@@ -100,6 +101,13 @@ class SaveRequestFields
 
             if ($correcting && array_diff($changedKeys, RequestResolution::MONEY) !== []) {
                 throw ValidationException::withMessages(['fields' => self::RESOLUTION_ONLY_MESSAGE]);
+            }
+
+            // The client's name corrected on a completed request: its sheet row is the same request (updated in place).
+            $previousClient = (string) ($currentByKey['cliente']['value'] ?? '');
+
+            if ($conversation->completed_at !== null && $previousClient !== '' && in_array('cliente', $changedKeys, true)) {
+                RequestSheetSync::clientCorrected($conversation->id, $previousClient);
             }
 
             $conversation->forceFill(['request_fields' => $next === [] ? null : $next])->save();

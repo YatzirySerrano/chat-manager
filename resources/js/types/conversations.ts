@@ -40,6 +40,8 @@ export type ConversationAbilities = {
     reopen: boolean;
     addNote: boolean;
     reply: boolean;
+    /** A completed request is written to without reopening it. */
+    reply_about_request?: boolean;
     viewHistory: boolean;
     tag: boolean;
     /** Read-only supervision of the viewer's reach; never grants operations. */

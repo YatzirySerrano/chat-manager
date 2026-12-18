@@ -46,6 +46,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('conversations/start/contacts', [ConversationStartController::class, 'contacts'])
         ->middleware('throttle:120,1')
         ->name('conversations.start.contacts');
+    Route::get('conversations/start/contacts/{contact}/requests', [ConversationStartController::class, 'requests'])
+        ->middleware('throttle:120,1')
+        ->name('conversations.start.requests');
     Route::post('conversations/start', [ConversationStartController::class, 'store'])
         ->middleware('throttle:30,1')
         ->name('conversations.start.store');

@@ -85,6 +85,9 @@ class QueueOutboundMessage
      *                           while it waits in the queue.
      * @param  array<string, mixed>  $metadata  Extra metadata stored on the message.
      */
+    /** Metadata of a message sent about a completed request, without reopening it. */
+    public const ABOUT_REQUEST = 'about_request';
+
     public function handle(Conversation $conversation, User $actor, ?string $body, string $clientReference, ?UploadedFile $attachment = null, ?int $replyToMessageId = null, string $ability = 'reply', array $metadata = []): Message
     {
         $body = $body === null || trim($body) === '' ? null : $body;
@@ -194,6 +197,16 @@ class QueueOutboundMessage
                         'delivery_method' => $file['delivery'],
                     ]);
                     $record->forceFill(['message_id' => $message->id])->save();
+                }
+
+                // About a completed request: it stays as it was (no attention clock, no data read
+                // into it; its data is corrected in the request panel).
+                if ($ability === 'replyAboutRequest') {
+                    $conversation->forceFill(['last_outbound_at' => now()])->save();
+                    DeliverOutboundMessage::dispatch($message->id)->afterCommit();
+                    MessageRecorded::dispatch($message->id, $conversation->id, MessageDirection::Outbound->value);
+
+                    return $message;
                 }
 
                 $wasOverdue = app(PendingAttention::class)->isOverdue($conversation);

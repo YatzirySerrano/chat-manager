@@ -11,8 +11,11 @@ use App\Exceptions\ConversationConflict;
 use App\Http\Controllers\Controller;
 use App\Models\Connection;
 use App\Models\Contact;
+use App\Models\Conversation;
 use App\Models\User;
+use App\Services\Conversations\ContactConversationHistory;
 use App\Services\Conversations\ConversationRouter;
+use App\Services\Conversations\RequestSummary;
 use App\Services\WhatsAppWeb\WhatsAppWebContactProfiles;
 use App\Support\PhoneNumber;
 use Illuminate\Http\JsonResponse;
@@ -62,6 +65,36 @@ class ConversationStartController extends Controller
                 ? $routed?->id
                 : ($departments->first(fn ($department): bool => in_array($department->id, $actor->departmentIds(), true)) ?? $departments->first())?->id,
         ]);
+    }
+
+    /**
+     * «¿Sobre qué solicitud?»: once the contact is chosen in «Iniciar chat»,
+     * its latest completed requests the viewer may write about without
+     * reopening them («Mensaje sobre esta solicitud»). Choosing one opens
+     * that request; choosing none starts a new conversation as before.
+     */
+    public function requests(Request $request, Contact $contact, ContactConversationHistory $history, RequestSummary $summary): JsonResponse
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+        abort_unless($actor->holdsPermission(Permission::ReplyConversations), 403);
+        abort_unless(Contact::query()->visibleTo($actor)->whereKey($contact->id)->exists(), 404);
+
+        $requests = $history->query($actor, $contact->id)
+            ->whereNotNull('completed_at')
+            ->whereNull('not_request_at')
+            ->whereNull('merged_at')
+            ->with(['department:id,name,color,is_active', 'assignee:id,name'])
+            ->latest('completed_at')
+            ->latest('id')
+            ->limit(10)
+            ->get()
+            ->filter(fn (Conversation $conversation): bool => $actor->can('replyAboutRequest', $conversation))
+            ->map(fn (Conversation $conversation): array => $summary->of($conversation, $actor))
+            ->values()
+            ->all();
+
+        return response()->json(['requests' => $requests]);
     }
 
     /**

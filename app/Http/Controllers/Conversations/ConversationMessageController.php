@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Conversations;
 
 use App\Actions\Conversations\QueueOutboundMessage;
+use App\Enums\ConversationStatus;
 use App\Http\Requests\Conversations\OutboundMessageRequest;
 use App\Http\Resources\ConversationMessageResource;
 use App\Models\Conversation;
@@ -22,6 +23,9 @@ class ConversationMessageController extends ConversationOperationController
     {
         $this->ensureVisible($conversation);
 
+        // A completed request is written to without reopening it («Mensaje sobre esta solicitud»).
+        $aboutRequest = $conversation->status === ConversationStatus::Closed;
+
         $message = $queue->handle(
             $conversation,
             $request->user(),
@@ -29,6 +33,8 @@ class ConversationMessageController extends ConversationOperationController
             $request->string('client_reference')->value(),
             $request->file('attachment'),
             $request->filled('reply_to_message_id') ? $request->integer('reply_to_message_id') : null,
+            ability: $aboutRequest ? 'replyAboutRequest' : 'reply',
+            metadata: $aboutRequest ? [QueueOutboundMessage::ABOUT_REQUEST => true] : [],
         );
 
         // The reply left: its unsent copy no longer follows the agent to other devices.

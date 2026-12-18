@@ -13,8 +13,10 @@ import { computed, ref, watch } from 'vue';
 import {
     contacts as startContacts,
     options as startOptions,
+    requests as startRequests,
     store as startStore,
 } from '@/actions/App/Http/Controllers/Conversations/ConversationStartController';
+import { useAboutRequest } from '@/composables/useAboutRequest';
 import FormField from '@/components/FormField.vue';
 import InputError from '@/components/InputError.vue';
 import { AppSelect } from '@/components/ui/app-select';
@@ -31,7 +33,10 @@ import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { colorPresentations } from '@/lib/colors';
 import { PHONE_SHEET_DIALOG } from '@/lib/phoneSheet';
+import { formatDate } from '@/lib/format';
+import { show as showConversation } from '@/routes/conversations';
 import type { AppColor } from '@/types';
+import type { RequestSummary } from '@/types/conversations';
 
 /**
  * «Iniciar un chat»: the agent writes first through a WhatsApp connection
@@ -94,6 +99,63 @@ const selected = ref<StartContact | null>(null);
 /** Writing to the typed number instead of a contact of the list. */
 const typedNumber = ref<string | null>(null);
 const newName = ref('');
+
+/*
+ * «¿Sobre qué solicitud es el mensaje?»: with the contact chosen, its
+ * completed requests. Choosing one opens it with «Enviar mensaje sobre esta
+ * solicitud» ready (it is not reopened); «Una solicitud nueva» starts a new
+ * conversation, as always.
+ */
+const requestsRequest = useHttp<
+    Record<string, never>,
+    { requests: RequestSummary[] }
+>({});
+const contactRequests = ref<RequestSummary[]>([]);
+const loadingRequests = ref(false);
+/** null: a new request; a number: the completed request the message is about. */
+const aboutRequestId = ref<number | null>(null);
+let latestRequests = 0;
+const aboutRequest = useAboutRequest();
+
+watch(selected, async (contact) => {
+    const request = ++latestRequests;
+    contactRequests.value = [];
+    aboutRequestId.value = null;
+
+    if (!contact) {
+        loadingRequests.value = false;
+
+        return;
+    }
+
+    loadingRequests.value = true;
+
+    try {
+        const result = await requestsRequest.get(startRequests.url(contact.id));
+
+        if (request === latestRequests) {
+            contactRequests.value = result.requests;
+        }
+    } catch {
+        // Without the list, the chat starts as a new request, as before.
+    } finally {
+        if (request === latestRequests) {
+            loadingRequests.value = false;
+        }
+    }
+});
+
+function requestLabel(request: RequestSummary): string {
+    return [request.client ?? 'Sin cliente', request.product ?? request.type]
+        .filter(Boolean)
+        .join(' · ');
+}
+
+function resultLabel(request: RequestSummary): string {
+    return request.result.amount
+        ? `${request.result.label} $${Number(request.result.amount).toLocaleString('es-MX')}`
+        : request.result.label;
+}
 
 const processing = ref(false);
 const errors = ref<Record<string, string | undefined>>({});
@@ -259,16 +321,26 @@ function changeRecipient(): void {
 
 const canSubmit = computed(
     () =>
-        !processing.value &&
-        !loadingOptions.value &&
-        connection.value !== null &&
-        connection.value.blocked_reason === null &&
-        departmentId.value !== null &&
-        (selected.value !== null || typedNumber.value !== null),
+        aboutRequestId.value !== null ||
+        (!processing.value &&
+            !loadingOptions.value &&
+            connection.value !== null &&
+            connection.value.blocked_reason === null &&
+            departmentId.value !== null &&
+            (selected.value !== null || typedNumber.value !== null)),
 );
 
 function submit(): void {
     if (!canSubmit.value) {
+        return;
+    }
+
+    // About a completed request: open it, ready to write (not reopened).
+    if (aboutRequestId.value !== null) {
+        aboutRequest.unlock(aboutRequestId.value);
+        open.value = false;
+        router.visit(showConversation.url(aboutRequestId.value));
+
         return;
     }
 
@@ -489,6 +561,80 @@ const recipientError = computed(
                             </Button>
                         </div>
 
+                        <fieldset
+                            v-if="
+                                selected &&
+                                (loadingRequests || contactRequests.length)
+                            "
+                            class="mt-1 grid min-w-0 gap-1.5"
+                            data-start-chat-about
+                        >
+                            <legend class="mb-1.5 text-sm font-medium">
+                                ¿Sobre qué solicitud es el mensaje al asesor?
+                            </legend>
+                            <p
+                                v-if="loadingRequests"
+                                class="flex items-center gap-2 text-xs text-muted-foreground"
+                            >
+                                <Spinner class="size-3.5" />
+                                Buscando sus solicitudes completadas…
+                            </p>
+                            <template v-else>
+                                <label
+                                    class="flex min-w-0 cursor-pointer items-start gap-2.5 rounded-lg border p-2.5 text-sm has-checked:border-primary has-checked:bg-primary-soft/50"
+                                >
+                                    <input
+                                        v-model="aboutRequestId"
+                                        type="radio"
+                                        :value="null"
+                                        class="mt-0.5 accent-primary"
+                                    />
+                                    <span>
+                                        <span class="block font-medium"
+                                            >Una solicitud nueva</span
+                                        >
+                                        <span
+                                            class="block text-xs text-muted-foreground"
+                                            >Inicia una conversación nueva. Las
+                                            de abajo se escriben sin
+                                            reabrirlas.</span
+                                        >
+                                    </span>
+                                </label>
+                                <label
+                                    v-for="request in contactRequests"
+                                    :key="request.id"
+                                    class="flex min-w-0 cursor-pointer items-start gap-2.5 rounded-lg border p-2.5 text-sm has-checked:border-primary has-checked:bg-primary-soft/50"
+                                    :data-start-chat-about-request="request.id"
+                                >
+                                    <input
+                                        v-model="aboutRequestId"
+                                        type="radio"
+                                        :value="request.id"
+                                        class="mt-0.5 accent-primary"
+                                    />
+                                    <span class="min-w-0 flex-1">
+                                        <span
+                                            class="block truncate font-medium uppercase"
+                                            >{{ requestLabel(request) }}</span
+                                        >
+                                        <span
+                                            class="block text-xs text-muted-foreground"
+                                            >{{ resultLabel(request) }} ·
+                                            completada
+                                            {{
+                                                request.completed_at
+                                                    ? formatDate(
+                                                          request.completed_at,
+                                                      )
+                                                    : ''
+                                            }}</span
+                                        >
+                                    </span>
+                                </label>
+                            </template>
+                        </fieldset>
+
                         <FormField
                             v-if="typedNumber"
                             id="start-name"
@@ -650,7 +796,11 @@ const recipientError = computed(
                     <Button type="submit" :disabled="!canSubmit">
                         <Spinner v-if="processing" />
                         <MessageSquarePlus v-else aria-hidden="true" />
-                        Iniciar chat
+                        {{
+                            aboutRequestId !== null
+                                ? 'Escribir sobre esa'
+                                : 'Iniciar chat'
+                        }}
                     </Button>
                 </DialogFooter>
             </form>

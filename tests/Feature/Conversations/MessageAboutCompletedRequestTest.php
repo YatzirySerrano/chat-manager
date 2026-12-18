@@ -1,6 +1,8 @@
 <?php
 
+use App\Enums\ConversationEventType;
 use App\Enums\ConversationStatus;
+use App\Enums\MessageStatus;
 use App\Models\Connection;
 use App\Models\Conversation;
 use App\Models\Department;
@@ -55,6 +57,10 @@ test('a completed request is written to without reopening it', function () {
         ->and($conversation->closed_at->equalTo($closedAt))->toBeTrue()
         ->and($message->body)->toBe('Falta la INE')
         ->and($message->metadata['about_request'] ?? null)->toBeTrue();
+
+    // Delivered, not «Envío bloqueado» by the check made right before sending.
+    expect($message->status)->not->toBe(MessageStatus::Failed)
+        ->and($conversation->events()->where('type', ConversationEventType::OutboundBlocked)->exists())->toBeFalse();
 });
 
 test('a closed conversation that was not completed is still not written to', function (array $attributes) {

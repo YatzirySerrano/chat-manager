@@ -2,6 +2,7 @@
 
 namespace App\Actions\Messaging;
 
+use App\Actions\Conversations\QueueOutboundMessage;
 use App\Enums\AuditAction;
 use App\Enums\ConversationEventType;
 use App\Enums\MessageDirection;
@@ -58,7 +59,8 @@ class RetryOutboundMessage
             // the first one had just queued.
             $message = Message::query()->lockForUpdate()->findOrFail($message->id);
             $conversation = $this->lifecycle->lock($conversation);
-            $actor = $this->lifecycle->authorize($actor, 'reply', $conversation);
+            // A message about a completed request is retried on it, still closed.
+            $actor = $this->lifecycle->authorize($actor, ($message->metadata[QueueOutboundMessage::ABOUT_REQUEST] ?? false) === true ? 'replyAboutRequest' : 'reply', $conversation);
 
             if ($message->conversation_id !== $conversation->id || $message->direction !== MessageDirection::Outbound) {
                 throw new ConversationConflict('El mensaje no pertenece a esta conversación.');

@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Actions\Conversations\QueueOutboundMessage;
 use App\Actions\Conversations\SendMissingInformation;
 use App\Enums\AttachmentDeliveryMethod;
 use App\Enums\ConnectionChannel;
@@ -583,6 +584,8 @@ class DeliverOutboundMessage implements ShouldQueue
         $ability = match (true) {
             $message->type === MessageType::Template => 'sendTemplate',
             ($message->metadata[SendMissingInformation::MESSAGE_FLAG] ?? false) === true => 'confirmReadiness',
+            // «Enviar mensaje sobre esta solicitud»: written on the completed request, which stays closed.
+            ($message->metadata[QueueOutboundMessage::ABOUT_REQUEST] ?? false) === true => 'replyAboutRequest',
             default => 'reply',
         };
 

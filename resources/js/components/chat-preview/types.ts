@@ -18,8 +18,10 @@ export type ChatPreviewAttachment = {
     src?: string | null;
     /** The full file, opened in a new tab from an image. */
     href?: string | null;
-    /** Where a PDF downloads from, for the viewer's download button. */
+    /** Where the file downloads from (a PDF's viewer, a document's card). */
     downloadUrl?: string | null;
+    /** Small still of a video (WhatsApp's embedded preview), shown before it plays. */
+    poster?: string | null;
 };
 
 /**

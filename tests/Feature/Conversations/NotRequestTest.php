@@ -15,6 +15,7 @@ use App\Models\ConversationMetric;
 use App\Models\Department;
 use App\Models\Message;
 use App\Models\ResponseCycle;
+use App\Models\SynologySheetRow;
 use App\Models\User;
 use App\Services\Analytics\AnalyticsFilters;
 use App\Services\Analytics\AnalyticsScope;
@@ -299,4 +300,23 @@ test('a closed conversation is corrected only by whoever assigns, or the agent w
 
     expect($closed->refresh()->not_request_at)->not->toBeNull()
         ->and($closed->status)->toBe(ConversationStatus::Closed);
+});
+
+test('a request already written to the Synology sheet is not dismissed, so its row is never emptied', function () {
+    $conversation = Conversation::factory()->inDepartment($this->department)->assignedTo($this->agent)->create(['connection_id' => $this->connection->id]);
+    SynologySheetRow::query()->create([
+        'row_key' => 'CM-'.$conversation->id.'-1',
+        'conversation_id' => $conversation->id,
+        'sheet_title' => 'DICIEMBRE 2026',
+        'row_number' => 5341,
+        'values_hash' => str_repeat('a', 64),
+    ]);
+
+    markNotRequest($this->agent, $conversation)
+        ->assertRedirect()
+        ->assertSessionHasErrors(['conversation' => 'Esta solicitud ya está registrada en la hoja de Synology (fila 5341 de DICIEMBRE 2026). No se puede marcar como «No es solicitud» porque se borraría ese registro. Si los datos están mal, corrígelos y vuelve a completarla.']);
+
+    expect($conversation->refresh())
+        ->status->toBe(ConversationStatus::Open)
+        ->not_request_at->toBeNull();
 });

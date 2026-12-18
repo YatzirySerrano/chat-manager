@@ -1,16 +1,16 @@
 <script setup lang="ts">
-import { useHttp } from "@inertiajs/vue3";
-import { Ban, BadgeCheck, Sparkles, XCircle } from "@lucide/vue";
-import { computed, nextTick, reactive, ref, useId, watch } from "vue";
-import type { Component } from "vue";
-import InputError from "@/components/InputError.vue";
+import { useHttp } from '@inertiajs/vue3';
+import { Ban, BadgeCheck, Sparkles, XCircle } from '@lucide/vue';
+import { computed, nextTick, reactive, ref, useId, watch } from 'vue';
+import type { Component } from 'vue';
+import InputError from '@/components/InputError.vue';
 import {
     amountTyped,
     isRestructureType,
     REQUEST_TYPE_OPTIONS,
     VIDEO_OPTIONS,
-} from "@/components/conversations/requestFields";
-import { Button } from "@/components/ui/button";
+} from '@/components/conversations/requestFields';
+import { Button } from '@/components/ui/button';
 import {
     Dialog,
     DialogDescription,
@@ -18,13 +18,13 @@ import {
     DialogHeader,
     DialogScrollContent,
     DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Spinner } from "@/components/ui/spinner";
-import { useRequestSelection } from "@/composables/useRequestSelection";
-import type { ExtraRequest } from "@/composables/useRequestSelection";
-import { normalizeAmount } from "@/lib/outcomes";
-import type { ConversationOutcomeValue } from "@/types";
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Spinner } from '@/components/ui/spinner';
+import { useRequestSelection } from '@/composables/useRequestSelection';
+import type { ExtraRequest } from '@/composables/useRequestSelection';
+import { normalizeAmount } from '@/lib/outcomes';
+import type { ConversationOutcomeValue } from '@/types';
 
 /**
  * The form of another request marked in the chat («Esto es otra
@@ -43,12 +43,12 @@ const props = defineProps<{
     position: number;
 }>();
 
-const open = defineModel<boolean>("open", { required: true });
+const open = defineModel<boolean>('open', { required: true });
 
 const selection = useRequestSelection();
 const uid = useId();
 
-type Form = Omit<ExtraRequest, "key" | "message_ids">;
+type Form = Omit<ExtraRequest, 'key' | 'message_ids'>;
 
 const form = reactive<Form>(empty());
 const notes = ref<string[]>([]);
@@ -57,18 +57,18 @@ const detecting = ref(false);
 
 function empty(): Form {
     return {
-        client: "",
-        branch: "",
-        type: "",
-        product: "",
-        requested: "",
+        client: '',
+        branch: '',
+        type: '',
+        product: '',
+        requested: '',
         outcome: null,
-        amount: "",
-        disbursement: "",
-        payment: "",
-        video: "",
-        observations: "",
-        phone: "",
+        amount: '',
+        disbursement: '',
+        payment: '',
+        video: '',
+        observations: '',
+        phone: '',
     };
 }
 
@@ -78,14 +78,14 @@ const restructure = computed(() => isRestructureType(form.type));
 function knownType(raw: string): string {
     const fold = (text: string) =>
         text
-            .normalize("NFD")
-            .replace(/\p{Diacritic}/gu, "")
+            .normalize('NFD')
+            .replace(/\p{Diacritic}/gu, '')
             .toLowerCase()
             .trim();
     const folded = fold(raw);
 
-    if (folded === "") {
-        return "";
+    if (folded === '') {
+        return '';
     }
 
     return (
@@ -123,9 +123,9 @@ async function detect(): Promise<void> {
         for (const key of Object.keys(form) as (keyof Form)[]) {
             const value = data[key];
 
-            if (key === "outcome") {
+            if (key === 'outcome') {
                 form.outcome = (value as ConversationOutcomeValue) || null;
-            } else if (typeof value === "string") {
+            } else if (typeof value === 'string') {
                 form[key] = value;
             }
         }
@@ -133,14 +133,14 @@ async function detect(): Promise<void> {
         form.type = knownType(form.type);
 
         // Approved without an amount read: the requested one, to correct if needed.
-        if (form.outcome === "approved" && form.amount === "") {
+        if (form.outcome === 'approved' && form.amount === '') {
             form.amount = form.requested;
         }
 
         notes.value = result.notes;
     } catch {
         notes.value = [
-            "No se pudieron leer los mensajes marcados: llena los datos a mano.",
+            'No se pudieron leer los mensajes marcados: llena los datos a mano.',
         ];
     } finally {
         detecting.value = false;
@@ -180,7 +180,7 @@ watch(
         form.disbursement = amountTyped(form.disbursement);
         form.payment = amountTyped(form.payment);
     },
-    { flush: "sync" },
+    { flush: 'sync' },
 );
 
 watch(
@@ -197,77 +197,77 @@ watch(
 function pickOutcome(value: ConversationOutcomeValue): void {
     form.outcome = value;
 
-    if (value === "approved" && form.amount === "") {
+    if (value === 'approved' && form.amount === '') {
         form.amount = form.requested;
     }
 }
 
-const NOT_A_NUMBER = "Escribe el monto solo con números, por ejemplo 3000.";
+const NOT_A_NUMBER = 'Escribe el monto solo con números, por ejemplo 3000.';
 
 /* The same as completing it (ConversationRequestSplitController::update). */
 function validate(): Partial<Record<keyof Form, string>> {
     const found: Partial<Record<keyof Form, string>> = {};
     const required: [keyof Form, string][] = [
-        ["client", "Falta el cliente."],
-        ["branch", "Falta la sucursal."],
-        ["type", "Falta el tipo: nuevo, adicional, renovación…"],
+        ['client', 'Falta el cliente.'],
+        ['branch', 'Falta la sucursal.'],
+        ['type', 'Falta el tipo: nuevo, adicional, renovación…'],
     ];
 
     if (!restructure.value) {
-        required.push(["product", "Falta el producto."]);
+        required.push(['product', 'Falta el producto.']);
     }
 
     for (const [key, message] of required) {
-        if (String(form[key] ?? "").trim() === "") {
+        if (String(form[key] ?? '').trim() === '') {
             found[key] = message;
         }
     }
 
     const amounts: [keyof Form, boolean, string][] = [
-        ["requested", !restructure.value, "Falta el monto solicitado."],
+        ['requested', !restructure.value, 'Falta el monto solicitado.'],
         [
-            "amount",
-            form.outcome === "approved" && !restructure.value,
-            "Falta el monto autorizado.",
+            'amount',
+            form.outcome === 'approved' && !restructure.value,
+            'Falta el monto autorizado.',
         ],
         [
-            "disbursement",
-            form.outcome === "approved" && !restructure.value,
-            "Falta el desembolso.",
+            'disbursement',
+            form.outcome === 'approved' && !restructure.value,
+            'Falta el desembolso.',
         ],
-        ["payment", form.outcome === "approved", "Falta la cantidad a pagar."],
+        ['payment', form.outcome === 'approved', 'Falta la cantidad a pagar.'],
     ];
 
     for (const [key, needed, message] of amounts) {
-        const value = normalizeAmount(String(form[key] ?? ""));
+        const value = normalizeAmount(String(form[key] ?? ''));
 
         if (value === null) {
             found[key] = NOT_A_NUMBER;
-        } else if (value === "" && needed) {
+        } else if (value === '' && needed) {
             found[key] = message;
         }
     }
 
     if (form.outcome === null) {
         found.outcome =
-            "Elige el resultado (crédito aprobado, rechazada o cancelada).";
+            'Elige el resultado (crédito aprobado, rechazada o cancelada).';
     }
 
     if (
-        form.outcome === "approved" &&
+        form.outcome === 'approved' &&
         !restructure.value &&
-        form.video === ""
+        form.video === ''
     ) {
-        found.video = "Indica el video de desembolso: SI, NO o RETRO.";
+        found.video = 'Indica el video de desembolso: SI, NO o RETRO.';
     }
 
-    if (form.observations.trim() === "") {
+    if (form.observations.trim() === '') {
         found.observations =
-            "Faltan las observaciones (en un rechazo, el motivo).";
+            'Faltan las observaciones (en un rechazo, el motivo).';
     }
 
-    if (form.phone.trim() === "") {
-        found.phone = "Falta el teléfono del cliente.";
+    if (form.phone.trim() === '') {
+        found.phone = 'Falta el teléfono del cliente.';
     }
 
     return found;
@@ -295,7 +295,7 @@ function submit(): void {
         return;
     }
 
-    const approved = form.outcome === "approved";
+    const approved = form.outcome === 'approved';
 
     selection.save({
         key: props.extra?.key,
@@ -304,13 +304,13 @@ function submit(): void {
         branch: form.branch.trim(),
         type: form.type.trim(),
         product: form.product.trim(),
-        requested: normalizeAmount(form.requested) ?? "",
-        amount: approved ? (normalizeAmount(form.amount) ?? "") : "",
+        requested: normalizeAmount(form.requested) ?? '',
+        amount: approved ? (normalizeAmount(form.amount) ?? '') : '',
         disbursement: approved
-            ? (normalizeAmount(form.disbursement) ?? "")
-            : "",
-        payment: approved ? (normalizeAmount(form.payment) ?? "") : "",
-        video: approved ? form.video : "",
+            ? (normalizeAmount(form.disbursement) ?? '')
+            : '',
+        payment: approved ? (normalizeAmount(form.payment) ?? '') : '',
+        video: approved ? form.video : '',
         observations: form.observations.trim(),
         phone: form.phone.trim(),
         message_ids: props.extra?.message_ids ?? [...props.messageIds],
@@ -326,22 +326,22 @@ const OUTCOMES: {
     on: string;
 }[] = [
     {
-        value: "approved",
-        label: "Crédito aprobado",
+        value: 'approved',
+        label: 'Crédito aprobado',
         icon: BadgeCheck,
-        on: "border-success bg-success text-white",
+        on: 'border-success bg-success text-white',
     },
     {
-        value: "rejected",
-        label: "Rechazada",
+        value: 'rejected',
+        label: 'Rechazada',
         icon: XCircle,
-        on: "border-destructive bg-destructive text-white",
+        on: 'border-destructive bg-destructive text-white',
     },
     {
-        value: "cancelled",
-        label: "Cancelada",
+        value: 'cancelled',
+        label: 'Cancelada',
         icon: Ban,
-        on: "border-warning bg-warning text-white",
+        on: 'border-warning bg-warning text-white',
     },
 ];
 
@@ -353,12 +353,12 @@ type TextField = {
 };
 
 const DATA_FIELDS: TextField[] = [
-    { key: "client", label: "Cliente" },
-    { key: "branch", label: "Sucursal" },
-    { key: "product", label: "Producto", hidden: () => restructure.value },
+    { key: 'client', label: 'Cliente' },
+    { key: 'branch', label: 'Sucursal' },
+    { key: 'product', label: 'Producto', hidden: () => restructure.value },
     {
-        key: "requested",
-        label: "Monto solicitado",
+        key: 'requested',
+        label: 'Monto solicitado',
         amount: true,
         hidden: () => restructure.value,
     },
@@ -366,28 +366,28 @@ const DATA_FIELDS: TextField[] = [
 
 const APPROVED_FIELDS: TextField[] = [
     {
-        key: "amount",
-        label: "Monto autorizado",
+        key: 'amount',
+        label: 'Monto autorizado',
         amount: true,
         hidden: () => restructure.value,
     },
     {
-        key: "disbursement",
-        label: "Desembolso",
+        key: 'disbursement',
+        label: 'Desembolso',
         amount: true,
         hidden: () => restructure.value,
     },
-    { key: "payment", label: "Cantidad a pagar", amount: true },
+    { key: 'payment', label: 'Cantidad a pagar', amount: true },
 ];
 
-type TextKey = Exclude<keyof Form, "outcome">;
+type TextKey = Exclude<keyof Form, 'outcome'>;
 
 function textOf(key: keyof Form): string {
-    return key === "outcome" ? "" : form[key as TextKey];
+    return key === 'outcome' ? '' : form[key as TextKey];
 }
 
 function setText(key: keyof Form, value: string | number): void {
-    if (key !== "outcome") {
+    if (key !== 'outcome') {
         form[key as TextKey] = String(value);
     }
 }

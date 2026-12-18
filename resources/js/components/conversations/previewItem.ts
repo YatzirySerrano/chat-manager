@@ -84,6 +84,14 @@ export function toPreviewItem(
     contactName: string,
 ): ChatPreviewItem {
     const media = ['image', 'sticker', 'audio', 'video', 'document'];
+    // WhatsApp's embedded still of a video: something to see before it plays.
+    const still = textOrNull(
+        ((message.content ?? {}) as Record<string, unknown>).thumbnail,
+    );
+    const poster =
+        message.type === 'video' && still?.startsWith('data:image/')
+            ? still
+            : null;
     const attachments: ChatPreviewAttachment[] = message.attachments.map(
         (attachment) => ({
             // A PDF opens in the viewer, as in the chat.
@@ -99,6 +107,7 @@ export function toPreviewItem(
                 : null,
             href: attachment.available ? attachment.url : null,
             downloadUrl: attachment.available ? attachment.download_url : null,
+            poster,
         }),
     );
 

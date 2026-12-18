@@ -29,7 +29,12 @@ use Illuminate\Support\Str;
  *   first empty row after the last used one (the tab grows when needed);
  * - a request whose month changed moves to its new tab (the old row is
  *   emptied); one that no longer exists (a split undone, «No es solicitud»)
- *   has its row emptied.
+ *   has its row emptied;
+ * - a request completed again for another client (the conversation was
+ *   reopened and reused) never takes the earlier client's row: that row is
+ *   left as it is, detached from the key, and the new client gets a row of
+ *   its own. Right before any write the row is read again, and a row that
+ *   holds another client is never written over.
  *
  * The monthly tab («DICIEMBRE 2026») is created when missing with the
  * headers and cell formats of the template tab. Only the app's columns are
@@ -72,6 +77,15 @@ class RequestSheetSync
     /** Prepared rows a preview already gave to a request. @var array<string, list<int>> */
     private array $planned = [];
 
+    /**
+     * The client ChatManager last wrote in the row, kept with the notes (not
+     * a header: «_» never survives SheetRow::headerKey, so it is never written).
+     */
+    private const CLIENT_NOTE = '_client';
+
+    /** Separates a request's key from the id of a row left to an earlier client («CM-2601-1~812»). */
+    private const DETACHED = '~';
+
     public function __construct(
         private SpreadsheetClient $client,
         private RequestSheetRows $rows,
@@ -84,7 +98,10 @@ class RequestSheetSync
     {
         $conversation = Conversation::query()->find($conversationId);
         $desired = $this->rows->for($conversation);
-        $tracked = SynologySheetRow::query()->where('conversation_id', $conversationId)->get()->keyBy('row_key');
+        // Rows of earlier clients (detached) are never updated nor emptied again.
+        $tracked = SynologySheetRow::query()->where('conversation_id', $conversationId)->get()
+            ->reject(fn (SynologySheetRow $row): bool => str_contains($row->row_key, self::DETACHED))
+            ->keyBy('row_key');
 
         if ($desired === null || ($desired === [] && $tracked->isEmpty())) {
             return $desired === null ? null : ['written' => 0, 'unchanged' => 0, 'cleared' => 0];
@@ -122,6 +139,16 @@ class RequestSheetSync
                 $notes = SheetRow::notes($data);
                 $hash = hash('sha256', $title.'|'.json_encode($values));
                 $known = $tracked->get($data['key']);
+
+                // Completed again for another client (a conversation reopened and reused for another request):
+                // the row holds the earlier client's record, which is never overwritten nor emptied. It stays
+                // as it is under a detached key and this request is placed as a new one.
+                if ($known !== null && self::otherClient($known, (string) $data['cliente'])) {
+                    $this->detach($known);
+                    $tracked->forget($data['key']);
+                    $known = null;
+                }
+
                 // V.DESEM and OBSERVACIONES: only those that changed in ChatManager since they were last written.
                 $notesChanged = $known === null ? $notes : self::changedNotes($notes, $known->notes);
                 // Still in its row (its key and its client): someone may have emptied or typed over it in the sheet.
@@ -130,6 +157,11 @@ class RequestSheetSync
                     && self::sameName(self::person((string) ($cells['client'] ?? '')), self::person((string) $data['cliente']));
 
                 if ($intact && $known->values_hash === $hash && $notesChanged === []) {
+                    // Rows written before the client was kept: the sheet confirms it, so it is kept now.
+                    if (! is_string($known->notes[self::CLIENT_NOTE] ?? null)) {
+                        $known->update(['notes' => [...($known->notes ?? []), self::CLIENT_NOTE => self::person((string) $data['cliente'])]]);
+                    }
+
                     $result['unchanged']++;
 
                     continue;
@@ -169,6 +201,9 @@ class RequestSheetSync
                     [$row, $placed] = $this->place($title, $data);
                 }
 
+                // Read again right before writing: a row holding another client is never written over.
+                $this->ensureFree($title, $row, (string) $data['cliente']);
+
                 $this->put($title, $row, $data['key'], match (true) {
                     // A row the team prepared: its date, week, branch, analyst and FILA CERO stay as they are.
                     $placed === 'prepared' => array_diff_key([...$values, ...$notes], array_flip(self::PREPARED)),
@@ -186,7 +221,7 @@ class RequestSheetSync
 
                 SynologySheetRow::query()->updateOrCreate(
                     ['row_key' => $data['key']],
-                    ['conversation_id' => $conversationId, 'sheet_title' => $title, 'row_number' => $row, 'values_hash' => $hash, 'notes' => $notes, 'synced_at' => now()],
+                    ['conversation_id' => $conversationId, 'sheet_title' => $title, 'row_number' => $row, 'values_hash' => $hash, 'notes' => [...$notes, self::CLIENT_NOTE => self::person((string) $data['cliente'])], 'synced_at' => now()],
                 );
                 $result['written']++;
             }
@@ -1050,6 +1085,49 @@ class RequestSheetSync
 
         if ($formats !== []) {
             $this->client->writeStyles($title, $row - 1, 0, [['values' => $formats]]);
+        }
+    }
+
+    /**
+     * Whether ChatManager now has another client for a row it wrote: what it
+     * last wrote there (kept since this was added) is a different name, not
+     * a typo apart. What the team typed in the sheet does not count: a row
+     * they emptied or typed over is handled by sync() as before.
+     */
+    private static function otherClient(SynologySheetRow $known, string $client): bool
+    {
+        $written = $known->notes[self::CLIENT_NOTE] ?? null;
+
+        return is_string($written) && $written !== '' && ! self::sameName($written, self::person($client));
+    }
+
+    /**
+     * Leaves a row to the client it holds: its record is kept under
+     * «{key}~{id}» (same conversation, tab and row), so the row stays taken
+     * (never a prepared row for another request) and is never updated,
+     * moved nor emptied by this conversation again.
+     */
+    private function detach(SynologySheetRow $known): void
+    {
+        $known->update(['row_key' => $known->row_key.self::DETACHED.$known->id]);
+        unset($this->keys[$known->sheet_title], $this->layouts[$known->sheet_title]);
+    }
+
+    /**
+     * The row about to be written holds no client, or this one: read from
+     * the sheet right then, so a stale read or an insert that did not land
+     * never makes the app write over another client's record.
+     */
+    private function ensureFree(string $title, int $row, string $client): void
+    {
+        $column = SheetRow::columnLetter($this->columnsOf($title)['NOMBREDELCLIENTE']);
+        $cell = $this->client->values($this->range($title, $column.$row))[0][0] ?? null;
+        $current = is_scalar($cell) ? self::person((string) $cell) : '';
+
+        if ($current !== '' && ! self::sameName($current, self::person($client))) {
+            $this->stale = true;
+
+            throw new SheetsUnavailable("La fila {$row} de «{$title}» ya tiene otro cliente; no se sobrescribe y se reintenta.");
         }
     }
 

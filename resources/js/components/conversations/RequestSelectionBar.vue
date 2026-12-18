@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { Link } from "@inertiajs/vue3";
-import { Check, Layers, Pencil, Trash2, X } from "@lucide/vue";
-import { computed, ref } from "vue";
-import ExtraRequestDialog from "@/components/conversations/ExtraRequestDialog.vue";
-import { Button } from "@/components/ui/button";
-import { useRequestSelection } from "@/composables/useRequestSelection";
-import type { ExtraRequest } from "@/composables/useRequestSelection";
-import { formatMoney } from "@/lib/outcomes";
+import { Link } from '@inertiajs/vue3';
+import { Check, Layers, Pencil, Trash2, X } from '@lucide/vue';
+import { computed, ref } from 'vue';
+import ExtraRequestDialog from '@/components/conversations/ExtraRequestDialog.vue';
+import { Button } from '@/components/ui/button';
+import { useRequestSelection } from '@/composables/useRequestSelection';
+import type { ExtraRequest } from '@/composables/useRequestSelection';
+import { formatMoney } from '@/lib/outcomes';
 
 /**
  * In place of the composer while the analyst marks the messages of another
@@ -50,17 +50,17 @@ const position = computed(() =>
 );
 
 const OUTCOME_LABEL: Record<string, string> = {
-    approved: "Aprobado",
-    rejected: "Rechazada",
-    cancelled: "Cancelada",
+    approved: 'Aprobado',
+    rejected: 'Rechazada',
+    cancelled: 'Cancelada',
 };
 
 function summary(extra: ExtraRequest): string {
     const result = extra.outcome
         ? OUTCOME_LABEL[extra.outcome]
-        : "Sin resultado";
+        : 'Sin resultado';
 
-    return extra.outcome === "approved" && extra.amount
+    return extra.outcome === 'approved' && extra.amount
         ? `${result} ${formatMoney(extra.amount)}`
         : result;
 }
@@ -80,14 +80,14 @@ function summary(extra: ExtraRequest): string {
             <li
                 v-for="(extra, index) in state.extras"
                 :key="extra.key"
-                class="flex max-w-full min-w-0 items-center gap-1 rounded-full whitespace-nowrap border border-primary/40 bg-primary/10 py-0.5 ps-2.5 pe-1 text-xs"
+                class="flex max-w-full min-w-0 items-center gap-1 rounded-full border border-primary/40 bg-primary/10 py-0.5 ps-2.5 pe-1 text-xs whitespace-nowrap"
                 data-extra-request
             >
                 <span class="shrink-0 font-semibold"
                     >Solicitud {{ index + 2 }}</span
                 >
                 <span class="min-w-0 truncate">{{
-                    extra.client || "Sin cliente"
+                    extra.client || 'Sin cliente'
                 }}</span>
                 <span class="shrink-0 text-muted-foreground"
                     >· {{ summary(extra) }}</span
@@ -122,7 +122,7 @@ function summary(extra: ExtraRequest): string {
                 </span>
                 <span v-else>
                     <strong>{{ count }}</strong>
-                    {{ count === 1 ? "mensaje marcado" : "mensajes marcados" }}
+                    {{ count === 1 ? 'mensaje marcado' : 'mensajes marcados' }}
                 </span>
             </p>
             <Button
@@ -141,7 +141,7 @@ function summary(extra: ExtraRequest): string {
                 @click="selection.stop()"
             >
                 <Check aria-hidden="true" />
-                {{ state.fromComplete ? "Listo, volver a completar" : "Listo" }}
+                {{ state.fromComplete ? 'Listo, volver a completar' : 'Listo' }}
             </Button>
             <Button
                 size="icon"

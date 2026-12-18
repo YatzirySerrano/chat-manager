@@ -1,5 +1,5 @@
-import { computed, reactive } from "vue";
-import type { ConversationOutcomeValue } from "@/types";
+import { computed, reactive } from 'vue';
+import type { ConversationOutcomeValue } from '@/types';
 
 /**
  * «Esto es otra solicitud», marked right in the chat: as when choosing
@@ -35,7 +35,7 @@ export type ExtraRequest = {
     message_ids: number[];
 };
 
-const STORAGE_PREFIX = "request-selection:";
+const STORAGE_PREFIX = 'request-selection:';
 
 const state = reactive({
     conversationId: null as number | null,
@@ -132,7 +132,7 @@ function toggle(messageId: number): void {
         : [...state.selected, messageId];
 }
 
-function save(extra: Omit<ExtraRequest, "key"> & { key?: number }): void {
+function save(extra: Omit<ExtraRequest, 'key'> & { key?: number }): void {
     const key = extra.key ?? Date.now();
     const index = state.extras.findIndex((item) => item.key === key);
     const value = { ...extra, key };

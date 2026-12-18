@@ -6,10 +6,12 @@ use App\Enums\AuditAction;
 use App\Enums\ConversationEventType;
 use App\Enums\ConversationStatus;
 use App\Models\Conversation;
+use App\Models\SynologySheetRow;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Conversations\ConversationLifecycle;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * «No es solicitud»: after a finished request the customer often answers
@@ -51,6 +53,8 @@ class MarkNotRequest
             // Lock order step 2, before the event's foreign keys lock the user rows.
             $this->lifecycle->lockDepartment($conversation->department_id);
             $actor = $this->lifecycle->authorize($actor, 'markNotRequest', $conversation, $expectedVersion);
+
+            $this->ensureNotInSheet($conversation);
 
             $fromStatus = $conversation->status;
             $fromAgentId = $conversation->assigned_user_id;
@@ -94,6 +98,31 @@ class MarkNotRequest
 
             return $conversation;
         });
+    }
+
+    /**
+     * A request already written to the Synology sheet is never dismissed:
+     * the sync would empty its row («Eliminado» in the sheet's history) and
+     * the team loses that client's record. It happened when a completed
+     * request was reopened to correct another one and then marked «No es
+     * solicitud». A wrong record is corrected and completed again instead.
+     */
+    private function ensureNotInSheet(Conversation $conversation): void
+    {
+        $row = SynologySheetRow::query()
+            ->where('conversation_id', $conversation->id)
+            ->orderBy('row_number')
+            ->first();
+
+        if ($row === null) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            'conversation' => 'Esta solicitud ya está registrada en la hoja de Synology (fila '.$row->row_number.' de '.$row->sheet_title.'). '
+                .'No se puede marcar como «No es solicitud» porque se borraría ese registro. '
+                .'Si los datos están mal, corrígelos y vuelve a completarla.',
+        ]);
     }
 
     /**

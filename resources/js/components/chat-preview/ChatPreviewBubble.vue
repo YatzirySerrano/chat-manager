@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import {
+    Download,
     Eye,
     FileText,
     Image as ImageIcon,
     Mic,
     Paperclip,
+    Play,
     Sticker,
     Video,
 } from '@lucide/vue';
@@ -123,6 +125,21 @@ function shown(attachment: ChatPreviewAttachment): boolean {
         ) &&
         !failed.value.has(attachment.src as string)
     );
+}
+
+/*
+ * A video is a box with its still (or a dark frame) and a play button until
+ * it is asked for: a long history does not open one download per video,
+ * and the box never reads as an empty gap while the file is slow to come
+ * (a browser may paint nothing for a video it has not started). The
+ * caption stays under it either way.
+ */
+const playing = ref(new Set<string>());
+
+function play(attachment: ChatPreviewAttachment): void {
+    if (attachment.src) {
+        playing.value = new Set(playing.value).add(attachment.src);
+    }
 }
 
 function markFailed(attachment: ChatPreviewAttachment): void {
@@ -247,16 +264,52 @@ const bubbleClasses = computed(() => {
                         }}</span>
                     </span>
                 </a>
-                <video
+                <template
                     v-else-if="shown(attachment) && attachment.kind === 'video'"
-                    :src="attachment.src ?? ''"
-                    :aria-label="attachment.label"
-                    controls
-                    playsinline
-                    preload="metadata"
-                    class="max-h-80 w-full max-w-md rounded-lg bg-black"
-                    @error="markFailed(attachment)"
-                />
+                >
+                    <video
+                        v-if="playing.has(attachment.src as string)"
+                        :src="attachment.src ?? ''"
+                        :poster="attachment.poster ?? undefined"
+                        :aria-label="attachment.label"
+                        controls
+                        autoplay
+                        playsinline
+                        preload="auto"
+                        class="max-h-80 w-full max-w-md rounded-lg bg-black"
+                        data-preview-video
+                        @error="markFailed(attachment)"
+                    />
+                    <button
+                        v-else
+                        type="button"
+                        class="group/video relative grid aspect-video w-64 max-w-full place-items-center overflow-hidden rounded-lg bg-black text-white outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        :aria-label="`Reproducir ${attachment.label}`"
+                        data-preview-video-placeholder
+                        @click="play(attachment)"
+                    >
+                        <img
+                            v-if="attachment.poster"
+                            :src="attachment.poster"
+                            alt=""
+                            class="absolute inset-0 size-full object-cover opacity-80"
+                        />
+                        <span
+                            class="relative grid size-12 place-items-center rounded-full media-scrim transition-transform duration-(--duration-fast) group-hover/video:scale-110"
+                        >
+                            <Play
+                                class="size-5 translate-x-0.5 fill-current"
+                                aria-hidden="true"
+                            />
+                        </span>
+                        <span
+                            class="absolute bottom-1.5 left-1.5 flex items-center gap-1 rounded-md media-scrim px-1.5 py-0.5 text-[0.6875rem] leading-none font-medium"
+                        >
+                            <Video class="size-3" aria-hidden="true" />
+                            {{ attachment.label }}
+                        </span>
+                    </button>
+                </template>
                 <audio
                     v-else-if="shown(attachment) && attachment.kind === 'audio'"
                     :src="attachment.src ?? ''"
@@ -266,6 +319,31 @@ const bubbleClasses = computed(() => {
                     class="h-10 w-64 max-w-full"
                     @error="markFailed(attachment)"
                 />
+                <!-- Any other file (or one that could not be shown): its name, and the file itself when there is one. -->
+                <a
+                    v-else-if="attachment.downloadUrl ?? attachment.href"
+                    :href="
+                        (attachment.downloadUrl ?? attachment.href) as string
+                    "
+                    class="flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                    :class="
+                        customBubble
+                            ? 'border border-current/30'
+                            : 'bg-muted/60'
+                    "
+                    :title="`Descargar ${attachment.label}`"
+                    data-preview-file
+                >
+                    <component
+                        :is="ATTACHMENT_ICONS[attachment.kind]"
+                        class="size-3.5 shrink-0"
+                        aria-hidden="true"
+                    />
+                    <span class="min-w-0 flex-1 truncate">{{
+                        attachment.label
+                    }}</span>
+                    <Download class="size-3.5 shrink-0" aria-hidden="true" />
+                </a>
                 <span
                     v-else
                     class="flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs"

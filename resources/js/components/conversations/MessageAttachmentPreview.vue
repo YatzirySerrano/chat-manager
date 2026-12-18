@@ -67,7 +67,12 @@ const props = withDefaults(
         seconds?: number | null;
         /** A video the channel marks as a GIF: plays by itself, muted, in a loop. */
         gif?: boolean;
-        /** Small embedded preview (data URI) to show while the file is not here. */
+        /**
+         * Small embedded preview (data URI) to show while the file is not
+         * here, and as a video's still until its first frame is painted (a
+         * slow file or a codec the browser cannot draw never leaves a bare
+         * box).
+         */
         placeholder?: string | null;
         /** Caption, author and time of the message, shown by the viewer. */
         caption?: string | null;
@@ -348,6 +353,8 @@ function onVideoError(): void {
 
 onBeforeUnmount(() => window.clearTimeout(videoRetryTimer));
 const videoSeconds = ref<number | null>(null);
+/* Its first frame is painted: the still (`placeholder`) is no longer needed. */
+const framed = ref(false);
 const videoLength = computed(() => videoSeconds.value ?? props.seconds);
 
 function onVideoMetadata(): void {
@@ -520,10 +527,19 @@ function pauseVideo(): void {
                 data-video
                 :data-video-mode="gif ? 'gif' : 'video'"
             >
+                <!-- Until it is near, WhatsApp's still (when it came) fills the box. -->
+                <img
+                    v-if="!near && placeholder"
+                    :src="placeholder"
+                    alt=""
+                    class="absolute inset-0 size-full object-cover"
+                    data-video-still
+                />
                 <video
                     v-if="near"
                     ref="video"
                     :src="videoSource"
+                    :poster="(!framed && placeholder) || undefined"
                     :controls="playing && !gif"
                     :autoplay="gif"
                     :loop="gif"
@@ -534,6 +550,7 @@ function pauseVideo(): void {
                     :class="gif ? 'cursor-pointer' : ''"
                     :aria-label="gif ? `GIF ${name}` : `Video ${name}`"
                     @loadedmetadata="onVideoMetadata"
+                    @loadeddata="framed = true"
                     @play="playing = true"
                     @ended="playing = false"
                     @error="onVideoError"

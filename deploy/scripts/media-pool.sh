@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Own PHP-FPM pool for the requests that send chat files, so viewers waiting
+# Own PHP-FPM pool for the requests that send chat files and pictures, so viewers waiting
 # for a slow NAS never use up the processes of the rest of the application,
 # and a long video is not cut by the request_terminate_timeout of the pages.
 # Run as root; safe to repeat. Any failed check restores the previous files.
@@ -57,6 +57,7 @@ map \$request_uri \$chat_manager_fpm {
     ~^/conversations/[^/?]+/messages/[^/?]+/attachments/ unix:$NEW;
     ~^/team-chat/(threads|internal)/([^?]+/)?attachments/ unix:$NEW;
     ~^/descargas/ unix:$NEW;
+    ~^/(conversations/[^/?]+/contact|contacts/[^/?]+|users/[^/?]+)/avatar unix:$NEW;
 }
 NGINX
 

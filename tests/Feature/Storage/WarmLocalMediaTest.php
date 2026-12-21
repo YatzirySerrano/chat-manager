@@ -107,3 +107,30 @@ test('files waiting for the NAS are copied by day too before their space runs ou
 
     expect(app(LocalMedia::class)->transfersAllowed())->toBeTrue();
 });
+
+test('the daily cleanup keeps today and the three days before, and never a file still waiting for the NAS', function () {
+    // 07:15 in Mexico City.
+    $this->travelTo(CarbonImmutable::parse('2026-12-24 13:15:00', 'UTC'));
+    config(['attachments.storage.local_first.retention_days' => 3]);
+    $local = app(LocalMedia::class);
+
+    $make = function (string $name, string $at, string $state = MediaReplica::SYNCED) use ($local): MediaReplica {
+        $replica = warmLocalReplica($this->root, $name, 0);
+        $replica->forceFill(['state' => $state, 'local_present' => true, 'synced_at' => $state === MediaReplica::SYNCED ? $at : null, 'created_at' => $at])->save();
+        File::ensureDirectoryExists(dirname($local->absolute('nas', $name)));
+        file_put_contents($local->absolute('nas', $name), 'video');
+
+        return $replica;
+    };
+
+    $make('a/day-3.mp4', '2026-12-21 16:00:00');
+    $make('a/day-4.mp4', '2026-12-20 16:00:00');
+    $make('a/pending.mp4', '2026-12-10 16:00:00', MediaReplica::PENDING);
+
+    $this->artisan('media:prune-local')->assertSuccessful();
+
+    expect($local->hasLocal('nas', 'a/day-3.mp4'))->toBeTrue()
+        ->and($local->hasLocal('nas', 'a/day-4.mp4'))->toBeFalse()
+        ->and($local->hasLocal('nas', 'a/pending.mp4'))->toBeTrue()
+        ->and(file_exists($this->root.'/a/day-4.mp4'))->toBeTrue();
+});

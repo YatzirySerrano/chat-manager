@@ -376,7 +376,7 @@ desactivar AFP/NFS/FTP si no se usan; firewall de DSM permitiendo SMB (445) solo
 (100.64.0.0/10 o la IP del VPS) y denegando el resto; nunca reenvío de puertos del router; ACL de Tailscale que solo
 permita al VPS llegar al puerto 445 del NAS. Respaldos con instantáneas o Hyper Backup en el NAS.
 
-**NAS lento:** los archivos recientes se quedan en el servidor (`MEDIA_LOCAL_RETENTION_DAYS`, 30 días;
+**NAS lento:** los archivos recientes se quedan en el servidor (`MEDIA_LOCAL_RETENTION_DAYS`, 3 días;
 `MEDIA_LOCAL_CACHE_MAX_BYTES`, 90 GB; siempre con `MEDIA_LOCAL_MIN_FREE_BYTES` libres). Los traslados con el NAS
 (`media:sync` y `media:warm-local`, que trae los que falten) solo corren de `MEDIA_TRANSFER_FROM` a `MEDIA_TRANSFER_UNTIL`
 (18:00 a 07:00, hora de México), salvo que lo pendiente llegue a la mitad de `MEDIA_LOCAL_PENDING_MAX_BYTES`; mientras

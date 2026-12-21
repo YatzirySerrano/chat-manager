@@ -90,7 +90,7 @@ return [
             'disk' => 'media_local',
             'pending_max_bytes' => (int) env('MEDIA_LOCAL_PENDING_MAX_BYTES', 40 * 1024 ** 3),
             'cache_max_bytes' => (int) env('MEDIA_LOCAL_CACHE_MAX_BYTES', 90 * 1024 ** 3),
-            'retention_days' => (int) env('MEDIA_LOCAL_RETENTION_DAYS', 30),
+            'retention_days' => (int) env('MEDIA_LOCAL_RETENTION_DAYS', 3),
             // What is copied to the NAS: "all" (everything; once verified there
             // the local copy is pruned after retention_days, so the server
             // does not fill up) or "video" (images, PDF and the rest stay on

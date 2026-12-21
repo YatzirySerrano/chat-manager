@@ -376,6 +376,11 @@ desactivar AFP/NFS/FTP si no se usan; firewall de DSM permitiendo SMB (445) solo
 (100.64.0.0/10 o la IP del VPS) y denegando el resto; nunca reenvío de puertos del router; ACL de Tailscale que solo
 permita al VPS llegar al puerto 445 del NAS. Respaldos con instantáneas o Hyper Backup en el NAS.
 
+**NAS lento:** los archivos recientes se quedan en el servidor (`MEDIA_LOCAL_RETENTION_DAYS`, 30 días;
+`MEDIA_LOCAL_CACHE_MAX_BYTES`, 90 GB; siempre con `MEDIA_LOCAL_MIN_FREE_BYTES` libres). `media:warm-local` trae del NAS
+cada noche (21:00, hora de México) los que falten, uno por uno. `deploy/scripts/media-pool.sh` da a las descargas su
+propio grupo de PHP-FPM (`chat-manager-media`), para que esperar al NAS no detenga el resto del sistema.
+
 **Verificación antes de activar:** `findmnt <MOUNT_PATH>` (tipo `cifs`), `php artisan storage:mount-health` (correcto) y
 `php artisan app:preflight` sin bloqueantes en `storage.media` (montaje, identidad y prueba de escritura, lectura y
 borrado mediante el proceso con tiempo límite). Para volver atrás basta `MEDIA_DISK=local` (o `s3`): las filas `nas`

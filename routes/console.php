@@ -61,6 +61,8 @@ Schedule::command('sheets:sync')->everyFiveMinutes()->withoutOverlapping(10)->wh
 
 // Local copies already verified on the NAS: retention and space pressure (pending files are never removed).
 Schedule::command('media:prune-local')->hourly()->withoutOverlapping(60);
+// Recent files that are only on the NAS come back to this server at night (one at a time; ends when nothing is missing).
+Schedule::command('media:warm-local')->timezone('America/Mexico_City')->dailyAt('21:00')->withoutOverlapping(600)->runInBackground()->when(fn (): bool => app(MediaDisk::class)->isMount());
 Schedule::command('media:sync --reconcile')->dailyAt('05:10')->withoutOverlapping(60);
 
 // WhatsApp Web (QR): the stored state of each session follows the Node service (down, restarted, session lost).

@@ -103,6 +103,7 @@ class LocalMedia
         return is_string($mime) && str_starts_with($mime, 'video/');
     }
 
+    /** @phpstan-impure The file may appear or be removed between two calls. */
     public function hasLocal(string $disk, string $path): bool
     {
         // A copy this process cannot read (wrong owner) counts as absent: the

@@ -49,6 +49,27 @@ class LocalMedia
             && MountHealth::settings($disk) !== null;
     }
 
+    /**
+     * Whether background transfers with the NAS may run now: inside their
+     * hours (transfer_from to transfer_until, which may cross midnight), or at
+     * any time once the files waiting for the NAS fill half of their limit.
+     */
+    public function transfersAllowed(): bool
+    {
+        $settings = (array) config('attachments.storage.local_first');
+        $from = (string) ($settings['transfer_from'] ?? '');
+        $until = (string) ($settings['transfer_until'] ?? '');
+
+        if ($from === '' || $until === '' || $from === $until) {
+            return true;
+        }
+
+        $time = now()->setTimezone((string) ($settings['transfer_timezone'] ?? 'America/Mexico_City'))->format('H:i');
+        $inside = $from < $until ? $time >= $from && $time < $until : $time >= $from || $time < $until;
+
+        return $inside || $this->pendingBytes() * 2 > (int) ($settings['pending_max_bytes'] ?? 0);
+    }
+
     public function diskName(): string
     {
         return (string) config('attachments.storage.local_first.disk', 'media_local');
@@ -238,7 +259,7 @@ class LocalMedia
         $this->forgetPendingBytes();
         Cache::put('storage:local-media:last-write', now()->getTimestamp(), 86400 * 30);
 
-        if ($replica->state === MediaReplica::PENDING) {
+        if ($replica->state === MediaReplica::PENDING && $this->transfersAllowed()) {
             SyncMediaReplica::dispatch($replica->id)->afterCommit();
         }
     }

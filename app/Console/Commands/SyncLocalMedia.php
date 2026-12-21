@@ -58,6 +58,12 @@ class SyncLocalMedia extends Command
             return self::SUCCESS;
         }
 
+        if (! $local->transfersAllowed()) {
+            $this->info('Fuera del horario de traslados al NAS: los archivos siguen en el servidor y se copiarán después.');
+
+            return self::SUCCESS;
+        }
+
         $limit = max(1, (int) ($this->option('limit') ?: config('attachments.storage.local_first.sync_batch', 60)));
         $dispatched = 0;
 

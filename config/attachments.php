@@ -97,6 +97,12 @@ return [
             // this server only, never pruned).
             'sync_types' => (string) env('MEDIA_SYNC_TYPES', 'all'),
             'min_free_bytes' => (int) env('MEDIA_LOCAL_MIN_FREE_BYTES', 40 * 1024 ** 3),
+            // Hours of the background transfers with the NAS (copies and
+            // fetches of the night), so they never slow down the working day.
+            // Empty = at any time.
+            'transfer_from' => (string) env('MEDIA_TRANSFER_FROM', '18:00'),
+            'transfer_until' => (string) env('MEDIA_TRANSFER_UNTIL', '07:00'),
+            'transfer_timezone' => (string) env('MEDIA_TRANSFER_TIMEZONE', 'America/Mexico_City'),
             'sync_batch' => (int) env('MEDIA_SYNC_BATCH', 20),
             'sync_lease_seconds' => (int) env('MEDIA_SYNC_LEASE_SECONDS', 900),
             'sync_backoff_base' => (int) env('MEDIA_SYNC_BACKOFF_BASE', 30),

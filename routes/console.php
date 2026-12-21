@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Conversations\CloseInactiveConversations;
+use App\Services\Storage\LocalMedia;
 use App\Services\Storage\MediaDisk;
 use App\Services\WhatsAppWeb\InternalSignature;
 use App\Support\Features;
@@ -59,10 +60,10 @@ Schedule::command('media:sync')->everyMinute()->withoutOverlapping(5)->when(fn (
 // «ATENCION A SOLICITUDES» (Synology sheet): requests whose write failed or got lost, queued again (only when enabled).
 Schedule::command('sheets:sync')->everyFiveMinutes()->withoutOverlapping(10)->when(fn (): bool => (bool) config('synology_sheets.enabled'));
 
-// Local copies already verified on the NAS: retention and space pressure (pending files are never removed).
-Schedule::command('media:prune-local')->hourly()->withoutOverlapping(60);
-// Recent files that are only on the NAS come back to this server at night (one at a time; ends when nothing is missing).
-Schedule::command('media:warm-local')->timezone('America/Mexico_City')->dailyAt('21:00')->withoutOverlapping(600)->runInBackground()->when(fn (): bool => app(MediaDisk::class)->isMount());
+// Local copies already verified on the NAS: retention and space pressure (pending files are never removed). Once a day, after the transfers of the night.
+Schedule::command('media:prune-local')->timezone('America/Mexico_City')->dailyAt('07:15')->withoutOverlapping(60);
+// Recent files that are only on the NAS come back to this server at night (one at a time, inside the transfer hours; ends when nothing is missing).
+Schedule::command('media:warm-local')->hourlyAt(5)->withoutOverlapping(90)->runInBackground()->when(fn (): bool => app(MediaDisk::class)->isMount() && app(LocalMedia::class)->transfersAllowed());
 Schedule::command('media:sync --reconcile')->dailyAt('05:10')->withoutOverlapping(60);
 
 // WhatsApp Web (QR): the stored state of each session follows the Node service (down, restarted, session lost).

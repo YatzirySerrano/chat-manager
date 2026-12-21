@@ -60,6 +60,11 @@ class SyncMediaReplica implements ShouldBeUnique, ShouldQueue
             return;
         }
 
+        // Outside the hours of the transfers: media:sync queues it again later.
+        if (! $local->transfersAllowed()) {
+            return;
+        }
+
         // The NAS is not answering (last health check) or the circuit is open:
         // not an attempt, just later.
         if (! $mounts->remoteAllowed($replica->disk) || ! $circuit->allows($replica->disk)) {

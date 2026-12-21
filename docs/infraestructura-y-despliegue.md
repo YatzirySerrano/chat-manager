@@ -377,8 +377,10 @@ desactivar AFP/NFS/FTP si no se usan; firewall de DSM permitiendo SMB (445) solo
 permita al VPS llegar al puerto 445 del NAS. Respaldos con instantáneas o Hyper Backup en el NAS.
 
 **NAS lento:** los archivos recientes se quedan en el servidor (`MEDIA_LOCAL_RETENTION_DAYS`, 30 días;
-`MEDIA_LOCAL_CACHE_MAX_BYTES`, 90 GB; siempre con `MEDIA_LOCAL_MIN_FREE_BYTES` libres). `media:warm-local` trae del NAS
-cada noche (21:00, hora de México) los que falten, uno por uno. `deploy/scripts/media-pool.sh` da a las descargas su
+`MEDIA_LOCAL_CACHE_MAX_BYTES`, 90 GB; siempre con `MEDIA_LOCAL_MIN_FREE_BYTES` libres). Los traslados con el NAS
+(`media:sync` y `media:warm-local`, que trae los que falten) solo corren de `MEDIA_TRANSFER_FROM` a `MEDIA_TRANSFER_UNTIL`
+(18:00 a 07:00, hora de México), salvo que lo pendiente llegue a la mitad de `MEDIA_LOCAL_PENDING_MAX_BYTES`; mientras
+tanto el archivo nuevo solo existe en el servidor. `media:prune-local` corre una vez al día (07:15). `deploy/scripts/media-pool.sh` da a las descargas su
 propio grupo de PHP-FPM (`chat-manager-media`), para que esperar al NAS no detenga el resto del sistema.
 
 **Verificación antes de activar:** `findmnt <MOUNT_PATH>` (tipo `cifs`), `php artisan storage:mount-health` (correcto) y

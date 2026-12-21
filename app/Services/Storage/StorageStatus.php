@@ -74,10 +74,11 @@ class StorageStatus
         // Local first: the operation depends only on this server. The NAS
         // being slow or away is not a warning; only copies stuck for a long
         // time (or in conflict) are, because they wait for someone.
+        // New files wait for the transfer hours (18:00): up to 11 hours is normal.
         $stuckSince = $localFirst['sync']['oldest_pending_at'] ?? null;
         $stuckHours = is_string($stuckSince) ? Carbon::parse($stuckSince)->diffInMinutes(now()) / 60 : 0;
 
-        if ($problem === null && $localFirst !== null && $stuckHours >= 6) {
+        if ($problem === null && $localFirst !== null && $stuckHours >= 16) {
             $warnings[] = 'Hay archivos esperando copia al Synology desde hace más de '.(int) floor($stuckHours).' horas. Siguen guardados en el servidor y se pueden ver; revisa la conexión con el NAS.';
         }
 

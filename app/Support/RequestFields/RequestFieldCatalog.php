@@ -106,6 +106,24 @@ final class RequestFieldCatalog
         'restructuracion' => 'Reestructura',
     ];
 
+    /**
+     * Types no longer offered in the forms. They are still read, so past
+     * requests and what a field manager writes keep their type.
+     *
+     * @var list<string>
+     */
+    private const RETIRED_TYPES = ['Renovación'];
+
+    /**
+     * Request types a form offers.
+     *
+     * @return list<string>
+     */
+    public static function offeredTypes(): array
+    {
+        return array_values(array_diff(array_unique(self::TYPES), self::RETIRED_TYPES));
+    }
+
     /** The type of a restructuring request, where no amount is authorized. */
     public const RESTRUCTURE = 'Reestructura';
 

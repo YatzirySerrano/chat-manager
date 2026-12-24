@@ -94,7 +94,7 @@ class ConversationRequestSplitController extends ConversationOperationController
             'completing' => $request->boolean('completar') && $this->mayComplete($actor, $conversation)
                 ? ['farewell' => $request->boolean('despedida', true)]
                 : null,
-            'typeOptions' => array_values(array_unique(array_values(RequestFieldCatalog::TYPES))),
+            'typeOptions' => RequestFieldCatalog::offeredTypes(),
             'outcomeOptions' => ConversationOutcome::options(),
         ]);
     }
@@ -274,7 +274,7 @@ class ConversationRequestSplitController extends ConversationOperationController
             'groups.*.outcome.in' => 'Solicitud :position: elige el resultado (crédito aprobado, rechazada o cancelada).',
             'groups.*.amount.required_if' => 'Solicitud :position: falta el monto autorizado.',
             'groups.*.amount.numeric' => 'Solicitud :position: escribe el monto autorizado solo con números, por ejemplo 3000.',
-            'groups.*.type.required' => 'Solicitud :position: falta el tipo (nuevo, adicional, renovación…).',
+            'groups.*.type.required' => 'Solicitud :position: falta el tipo (nuevo, adicional, reactivación…).',
             'groups.*.observations.required' => 'Solicitud :position: faltan las observaciones (en un rechazo, el motivo).',
             'groups.*.phone.required' => 'Solicitud :position: falta el teléfono del cliente.',
             'groups.*.disbursement.required' => 'Solicitud :position: falta el desembolso.',

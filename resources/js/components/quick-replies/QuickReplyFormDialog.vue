@@ -101,7 +101,13 @@ const COMPLETION_OUTCOMES = [
     { value: 'rejected', label: 'Rechazada' },
     { value: 'cancelled', label: 'Cancelada' },
 ] as const;
-const completionTypes = REQUEST_TYPE_OPTIONS;
+// The type a reply already has stays listed even when it is no longer offered.
+const completionTypes = computed<string[]>(() => [
+    ...new Set([
+        ...REQUEST_TYPE_OPTIONS,
+        ...(props.quickReply?.completion_types ?? []),
+    ]),
+]);
 
 watch(open, (isOpen) => {
     if (!isOpen) {

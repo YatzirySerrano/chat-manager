@@ -255,7 +255,7 @@ function fold(text: string): string {
         .trim();
 }
 
-/** The type as offered («renovacion» → «Renovación»), else as written. */
+/** The type as offered («reactivacion» → «Reactivación»), else as written. */
 function knownType(raw: string): string {
     const folded = fold(raw);
 
@@ -268,6 +268,13 @@ function knownType(raw: string): string {
             folded.startsWith(fold(option).slice(0, 4)),
         ) ?? raw
     );
+}
+
+/** The offered types, plus the one the request already has when it is another. */
+function typeChoices(current: string): string[] {
+    return current.trim() === '' || props.typeOptions.includes(current)
+        ? props.typeOptions
+        : [...props.typeOptions, current];
 }
 
 const prefill = props.prefill ?? [];
@@ -717,7 +724,7 @@ function validate(): Record<string, string> {
         if (group.client.trim() === '') at('client', 'falta el cliente');
         if (group.branch.trim() === '') at('branch', 'falta la sucursal');
         if (group.type.trim() === '')
-            at('type', 'falta el tipo (nuevo, adicional, renovación…)');
+            at('type', 'falta el tipo (nuevo, adicional, reactivación…)');
         // «Reestructura»: no product nor amount asked, none authorized.
         const restructure = isRestructureType(group.type);
 
@@ -1363,7 +1370,9 @@ const labelClass = 'text-[11px] font-semibold text-muted-foreground';
                                 aria-label="Tipo"
                             >
                                 <button
-                                    v-for="(option, optionIndex) in typeOptions"
+                                    v-for="(option, optionIndex) in typeChoices(
+                                        group.type,
+                                    )"
                                     :key="option"
                                     :data-group-field="
                                         optionIndex === 0 ? 'type' : undefined

@@ -11,6 +11,7 @@ use App\Models\AuditLog;
 use App\Models\Conversation;
 use App\Models\ConversationMetric;
 use App\Models\ConversationNote;
+use App\Models\ConversationRead;
 use App\Models\Department;
 use App\Models\Message;
 use App\Models\MessageAttachment;
@@ -215,6 +216,20 @@ test('moving every message of the earlier request absorbs it into the later one,
         ->and($this->beatriz->assigned_user_id)->toBe($this->agent->id)
         // The captured «Cliente» of the absorbed request is kept.
         ->and(collect($this->beatriz->request_fields)->pluck('value', 'key')->all())->toBe(['cliente' => 'JULIA']);
+});
+
+test('absorbing a request someone had read moves their read marker to the one that stays', function () {
+    $tail = boundaryMessages($this->julia, 2, '2026-11-27 09:00:00');
+    boundaryMessages($this->beatriz, 1, '2026-11-27 11:00:00');
+    (new ConversationRead)->forceFill([
+        'user_id' => $this->agent->id, 'conversation_id' => $this->julia->id,
+        'last_read_message_id' => $tail[1]->id, 'read_at' => now(),
+    ])->save();
+
+    adjustBoundary($this->admin, $this->beatriz, $this->julia, $tail[0]->id)->assertOk();
+
+    expect(ConversationRead::query()->where('user_id', $this->agent->id)->where('conversation_id', $this->beatriz->id)->value('last_read_message_id'))
+        ->toBe($tail[1]->id);
 });
 
 test('the dialog lists the messages around the boundary and only managers may use it', function () {

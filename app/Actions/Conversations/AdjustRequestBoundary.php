@@ -479,7 +479,10 @@ class AdjustRequestBoundary
         ContactAttribution::query()->where('conversation_id', $absorbed->id)->update(['conversation_id' => $survivor->id]);
 
         foreach (ConversationRead::query()->where('conversation_id', $absorbed->id)->get() as $read) {
-            $mine = ConversationRead::query()->firstOrNew(['user_id' => $read->user_id, 'conversation_id' => $survivor->id]);
+            $mine = ConversationRead::query()
+                ->where('user_id', $read->user_id)
+                ->where('conversation_id', $survivor->id)
+                ->first() ?? new ConversationRead;
 
             if (! $mine->exists || (int) $read->last_read_message_id > (int) $mine->last_read_message_id) {
                 $mine->forceFill([

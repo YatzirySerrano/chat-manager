@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use League\Flysystem\FilesystemException;
 use Throwable;
 
 /**
@@ -350,12 +351,23 @@ class LocalMedia
             }
 
             if (! $this->remoteReadable($disk)) {
-                throw new StorageUnavailable('remote_unavailable', $disk, 'El archivo está guardado en el NAS y el NAS no responde en este momento. Se mostrará en cuanto vuelva.');
+                throw $this->remoteUnavailable($disk);
             }
 
-            $filesystem = Storage::disk($disk);
+            try {
+                $filesystem = Storage::disk($disk);
+                $exists = $filesystem->exists($path);
+            } catch (FilesystemException) {
+                // The share dropped after its last health check.
+                throw $this->remoteUnavailable($disk);
+            }
 
-            if (! $filesystem->exists($path)) {
+            if (! $exists) {
+                // Missing because the share is away is not "it does not exist".
+                if ($this->mounts->cheapProblem($disk) !== null) {
+                    throw $this->remoteUnavailable($disk);
+                }
+
                 return null;
             }
 
@@ -387,6 +399,11 @@ class LocalMedia
             'local' => $local,
             'remote' => false,
         ];
+    }
+
+    private function remoteUnavailable(string $disk): StorageUnavailable
+    {
+        return new StorageUnavailable('remote_unavailable', $disk, 'El archivo está guardado en el NAS y el NAS no responde en este momento. Se mostrará en cuanto vuelva.');
     }
 
     /**

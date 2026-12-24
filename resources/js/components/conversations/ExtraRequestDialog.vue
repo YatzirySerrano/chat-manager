@@ -74,7 +74,7 @@ function empty(): Form {
 
 const restructure = computed(() => isRestructureType(form.type));
 
-/* «renovacion 2» → «Renovación»; anything else stays as written. */
+/* «reactivacion 2» → «Reactivación»; anything else stays as written. */
 function knownType(raw: string): string {
     const fold = (text: string) =>
         text
@@ -210,7 +210,7 @@ function validate(): Partial<Record<keyof Form, string>> {
     const required: [keyof Form, string][] = [
         ['client', 'Falta el cliente.'],
         ['branch', 'Falta la sucursal.'],
-        ['type', 'Falta el tipo: nuevo, adicional, renovación…'],
+        ['type', 'Falta el tipo: nuevo, adicional, reactivación…'],
     ];
 
     if (!restructure.value) {
@@ -450,7 +450,7 @@ function fieldId(key: string): string {
                             :id="fieldId('type')"
                             v-model="form.type"
                             list="extra-request-types"
-                            placeholder="Nuevo, adicional, renovación…"
+                            placeholder="Nuevo, adicional, reactivación…"
                             data-extra-field
                             :aria-invalid="errors.type ? 'true' : undefined"
                         />

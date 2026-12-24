@@ -248,9 +248,9 @@ class MediaDisk
         $suffix = $extension !== '' ? '.'.$extension : '';
 
         $write = function () use ($localPath, $directory, $stem, $suffix, $disk): array {
-            $filesystem = Storage::disk($disk);
             // Written here first: the name is checked against the local copies
-            // and the replica rows, never by asking the NAS.
+            // and the replica rows, never by asking the NAS
+            // (opening its disk already fails while the share is away).
             $localFirst = $this->isMount($disk) && $this->route($disk, is_file($localPath) ? (int) filesize($localPath) : 0) === 'local';
             $local = app(LocalMedia::class);
 
@@ -260,7 +260,7 @@ class MediaDisk
                 try {
                     $taken = $localFirst
                         ? $local->taken($disk, $directory.'/'.$name)
-                        : $filesystem->exists($directory.'/'.$name);
+                        : Storage::disk($disk)->exists($directory.'/'.$name);
                 } catch (Throwable $exception) {
                     $this->logFailure('write_failed', $disk, $exception);
 

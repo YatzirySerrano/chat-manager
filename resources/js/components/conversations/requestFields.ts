@@ -98,10 +98,13 @@ export function displayRequestFieldValue(
     return amount ? formatMoney(amount) : field.value;
 }
 
-/** «Tipo» of a credit request, offered by the completion form. */
+/**
+ * «Tipo» of a credit request, offered by the forms (as
+ * RequestFieldCatalog::offeredTypes()). «Renovación» is no longer offered;
+ * a request that already has it keeps it.
+ */
 export const REQUEST_TYPE_OPTIONS = [
     'Nuevo',
-    'Renovación',
     'Reactivación',
     'Refinanciamiento',
     'Adicional',

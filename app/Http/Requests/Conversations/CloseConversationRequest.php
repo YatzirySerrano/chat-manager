@@ -306,7 +306,7 @@ class CloseConversationRequest extends ConversationOperationRequest
             'request_fields.cliente.required_without' => 'Falta el cliente.',
             'request_fields.sucursal.required' => 'Falta la sucursal.',
             'request_fields.producto.required' => 'Falta el producto.',
-            'request_fields.tipo.required' => 'Falta el tipo: nuevo, adicional, renovación…',
+            'request_fields.tipo.required' => 'Falta el tipo: nuevo, adicional, reactivación…',
             'request_fields.observaciones.required' => 'Faltan las observaciones (en un rechazo, el motivo).',
             'request_fields.telefono.required' => 'Falta el teléfono del cliente.',
             'request_fields.monto_solicitado.required' => 'Falta el monto solicitado.',

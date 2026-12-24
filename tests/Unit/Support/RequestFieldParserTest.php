@@ -92,3 +92,9 @@ test('labels are recognized however they are written', function (string $label, 
     ['Domicilio', 'domicilio'],
     ['✅', ''],
 ]);
+
+test('«Renovación» is no longer offered, but a written one is still read', function () {
+    expect(RequestFieldCatalog::offeredTypes())
+        ->toBe(['Nuevo', 'Reactivación', 'Refinanciamiento', 'Adicional', 'Reestructura'])
+        ->and(RequestFieldParser::typeOf('renovacion'))->toBe('Renovación');
+});

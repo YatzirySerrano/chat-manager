@@ -228,7 +228,7 @@ function fold(text: string): string {
         .trim();
 }
 
-/* «renovacion 2» → «Renovación»; anything else stays as written. */
+/* «reactivacion 2» → «Reactivación»; anything else stays as written. */
 function knownType(raw: string): string {
     const folded = fold(raw);
 
@@ -627,7 +627,7 @@ const MISSING: Record<ErrorKey, string> = {
     cliente: "Falta el cliente.",
     sucursal: "Falta la sucursal.",
     producto: "Falta el producto.",
-    tipo: "Falta el tipo: nuevo, adicional, renovación…",
+    tipo: "Falta el tipo: nuevo, adicional, reactivación…",
     monto_solicitado: "Falta el monto solicitado.",
     outcome: "Elige el resultado del crédito.",
     outcome_amount: "Falta el monto autorizado.",

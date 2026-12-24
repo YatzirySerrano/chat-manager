@@ -68,6 +68,9 @@ class QueueAutomaticMessage
     /** Namespace of the deterministic (UUID v5) client references. */
     public const REFERENCE_NAMESPACE = '6f0c1f7e-3b9a-5d2c-9e41-7a1b2c3d4e5f';
 
+    /** Attempts when the database resolves a deadlock with another write of the conversation. */
+    private const ATTEMPTS = 3;
+
     public function __construct(
         private ConversationLifecycle $lifecycle,
         private CustomerServiceWindow $window,
@@ -150,7 +153,7 @@ class QueueAutomaticMessage
                     'trigger_event_id' => $event->id,
                     'agent_user_id' => $plan->agent?->id,
                 ]);
-            });
+            }, self::ATTEMPTS);
         } catch (UniqueConstraintViolationException) {
             // Another worker stored this event's message first.
             return null;
@@ -206,7 +209,7 @@ class QueueAutomaticMessage
                     'away_period' => $period,
                     'trigger_message_id' => $triggerMessageId,
                 ]);
-            });
+            }, self::ATTEMPTS);
         } catch (UniqueConstraintViolationException) {
             // Another worker stored this period's message first.
             return null;
@@ -221,7 +224,7 @@ class QueueAutomaticMessage
     public function handle(Conversation $conversation, AutomaticMessagePlan $plan, int $cycle, ?int $triggerEventId = null): ?Message
     {
         try {
-            return DB::transaction(fn (): ?Message => $this->queue($conversation, $plan, $cycle, $triggerEventId));
+            return DB::transaction(fn (): ?Message => $this->queue($conversation, $plan, $cycle, $triggerEventId), self::ATTEMPTS);
         } catch (UniqueConstraintViolationException) {
             // Another worker stored this cycle's message first.
             return null;

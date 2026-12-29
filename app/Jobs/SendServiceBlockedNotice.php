@@ -57,11 +57,14 @@ class SendServiceBlockedNotice implements ShouldQueue
             return;
         }
 
+        // {{motivo}}: why they are not attended, the name of the tag.
+        $body = (string) preg_replace_callback('/\{\{\s*motivo\s*\}\}/iu', fn (): string => $tag->name, (string) $tag->block_message);
+
         $day = now((string) $settings->get('general.timezone', 'America/Mexico_City'))->toDateString();
 
         $queueMessage->handleServiceBlocked(
             $conversation,
-            new AutomaticMessagePlan(AutomaticMessageKind::ServiceBlocked, (string) $tag->block_message, 'tag'),
+            new AutomaticMessagePlan(AutomaticMessageKind::ServiceBlocked, $body, 'tag'),
             "{$tag->id}:{$day}",
             $message->id,
         );

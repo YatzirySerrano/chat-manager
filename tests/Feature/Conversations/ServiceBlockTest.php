@@ -25,7 +25,7 @@ beforeEach(function () {
     $this->travelTo(CarbonImmutable::parse('2026-12-29 16:00:00', 'UTC'));
     $this->department = Department::factory()->create();
     $this->agent = User::factory()->agent()->available()->inDepartments($this->department)->create();
-    $this->tag = Tag::factory()->create(['name' => 'Paro de colocación', 'blocks_service' => true, 'block_message' => 'Estás en paro.']);
+    $this->tag = Tag::factory()->create(['name' => 'Paro de colocación', 'blocks_service' => true, 'block_message' => 'No te atendemos: {{ motivo }}.']);
     $this->blocked = Conversation::factory()->inDepartment($this->department)->create(['queued_at' => now()->subHour(), 'last_inbound_at' => now()]);
     $this->blocked->contact->tags()->attach($this->tag);
 });
@@ -82,7 +82,7 @@ test('the contact is told once a day, only with a text', function () {
     $notify();
     $notify();
     expect($notices())->toBe(1)
-        ->and(Message::query()->where('metadata->automatic_kind', 'service_blocked')->value('body'))->toBe('Estás en paro.');
+        ->and(Message::query()->where('metadata->automatic_kind', 'service_blocked')->value('body'))->toBe('No te atendemos: Paro de colocación.');
 
     $this->travel(1)->days();
     $notify();

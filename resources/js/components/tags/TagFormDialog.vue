@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Tag } from '@lucide/vue';
 import { useForm } from '@inertiajs/vue3';
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import ColorPicker from '@/components/ColorPicker.vue';
 import DirectoryAvatar from '@/components/directory/DirectoryAvatar.vue';
 import FormDialog from '@/components/FormDialog.vue';
@@ -24,9 +24,12 @@ const open = defineModel<boolean>('open', { required: true });
 
 const isEditing = computed(() => props.tag !== null);
 
-/** Offered when the block is turned on; the team edits it or leaves it empty. */
+/** Offered when the notice is turned on; {{motivo}} is the tag's name (SendServiceBlockedNotice). */
 const DEFAULT_BLOCK_MESSAGE =
-    'Hola, {{nombre}}. Por el momento no podemos recibir ni validar tus solicitudes. Comunícate con tu gerente para más información.';
+    'Hola, {{nombre}}. Por el momento no podemos recibir ni validar tus solicitudes. Motivo: {{motivo}}. Comunícate con tu gerente para más información.';
+
+/** «Avisar al gestor el motivo»: off, the tag is saved without a message. */
+const notifies = ref(false);
 
 const form = useForm<{
     name: string;
@@ -48,7 +51,15 @@ const validation = useFormValidation(form, {
     rules: {
         name: [required('Escribe el nombre.'), maxLength(60)],
         description: [maxLength(255)],
-        block_message: [maxLength(1000)],
+        block_message: [
+            (value) =>
+                form.blocks_service &&
+                notifies.value &&
+                String(value ?? '').trim() === ''
+                    ? 'Escribe el mensaje o apaga el aviso.'
+                    : null,
+            maxLength(1000),
+        ],
         color: [required('Elige un color.')],
     },
     normalize: { name: normalizers.squish },
@@ -60,6 +71,7 @@ watch(open, (isOpen) => {
         return;
     }
 
+    notifies.value = Boolean(props.tag?.block_message);
     validation.load({
         name: props.tag?.name ?? '',
         description: props.tag?.description ?? '',
@@ -73,9 +85,15 @@ watch(open, (isOpen) => {
 function toggleBlock(value: boolean): void {
     form.blocks_service = value;
 
-    if (value && form.block_message.trim() === '') {
-        form.block_message = DEFAULT_BLOCK_MESSAGE;
-    }
+    // Blocking offers the notice already on.
+    toggleNotice(value);
+}
+
+function toggleNotice(value: boolean): void {
+    notifies.value = value;
+    form.block_message = value
+        ? props.tag?.block_message || DEFAULT_BLOCK_MESSAGE
+        : '';
 }
 
 const previewName = computed(
@@ -193,12 +211,37 @@ function submit(): void {
                         </span>
                     </span>
                 </label>
-                <FormField
+                <label
                     v-if="form.blocks_service"
+                    for="tag-block-notifies"
+                    class="flex cursor-pointer items-start gap-3 border-t pt-3"
+                >
+                    <Switch
+                        id="tag-block-notifies"
+                        :model-value="notifies"
+                        class="mt-0.5"
+                        aria-describedby="tag-block-notifies-hint"
+                        @update:model-value="toggleNotice"
+                    />
+                    <span class="grid gap-0.5">
+                        <span class="text-sm font-medium"
+                            >Avisar al gestor el motivo</span
+                        >
+                        <span
+                            id="tag-block-notifies-hint"
+                            class="text-xs text-muted-foreground"
+                        >
+                            Cuando escriba, el sistema le responde solo por qué
+                            no se le atiende, una vez al día por conversación.
+                        </span>
+                    </span>
+                </label>
+                <FormField
+                    v-if="form.blocks_service && notifies"
                     id="tag-block-message"
-                    label="Mensaje automático al contacto (opcional)"
+                    label="Mensaje para el gestor"
                     :error="validation.error('block_message')"
-                    hint="Se le envía cuando escribe, una vez al día por conversación. Déjalo vacío para no enviar nada. {{nombre}} pone su nombre."
+                    hint="{{nombre}} pone su nombre y {{motivo}} el nombre de esta etiqueta."
                 >
                     <Textarea
                         id="tag-block-message"

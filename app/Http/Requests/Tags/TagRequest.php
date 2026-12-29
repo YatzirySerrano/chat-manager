@@ -57,6 +57,8 @@ class TagRequest extends FormRequest
             'description' => ['nullable', 'string', 'max:255'],
             'color' => ['required', 'string', new AppColorValue],
             'is_branch' => ['sometimes', 'boolean'],
+            'blocks_service' => ['sometimes', 'boolean'],
+            'block_message' => ['nullable', 'string', 'max:1000'],
         ];
     }
 
@@ -84,11 +86,13 @@ class TagRequest extends FormRequest
             'description' => 'descripción',
             'color' => 'color',
             'is_branch' => 'es sucursal',
+            'blocks_service' => 'bloquea la atención',
+            'block_message' => 'mensaje automático',
         ];
     }
 
     /**
-     * @return array{name: string, description: string|null, color: AppColor, is_branch: bool}
+     * @return array{name: string, description: string|null, color: AppColor, is_branch: bool, blocks_service: bool, block_message: string|null}
      */
     public function payload(): array
     {
@@ -97,6 +101,9 @@ class TagRequest extends FormRequest
             'description' => $this->filled('description') ? $this->string('description')->trim()->value() : null,
             'color' => AppColor::tryFrom($this->input('color')) ?? AppColor::from(ColorSwatch::Slate),
             'is_branch' => $this->boolean('is_branch'),
+            'blocks_service' => $this->boolean('blocks_service'),
+            // Only a blocking tag has a notice.
+            'block_message' => $this->boolean('blocks_service') && $this->filled('block_message') ? $this->string('block_message')->trim()->value() : null,
         ];
     }
 }

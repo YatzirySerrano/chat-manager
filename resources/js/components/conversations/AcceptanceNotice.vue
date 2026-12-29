@@ -5,6 +5,7 @@ import {
     CircleHelp,
     Gauge,
     ListOrdered,
+    OctagonX,
     ShieldAlert,
     Timer,
 } from '@lucide/vue';
@@ -57,6 +58,7 @@ const compactTurn = computed(
 const icon = computed(
     () =>
         ({
+            service_blocked: OctagonX,
             needs_info: CircleHelp,
             min_wait: Timer,
             queue_order: ListOrdered,

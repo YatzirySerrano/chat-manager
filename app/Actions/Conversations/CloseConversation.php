@@ -15,6 +15,7 @@ use App\Services\ControlDesk\RequestCompleteness;
 use App\Services\Conversations\ConversationLifecycle;
 use App\Services\Conversations\RequestOutcomeSuggestions;
 use App\Services\Conversations\RequestResolutionCapture;
+use App\Services\Conversations\ServiceBlocks;
 use App\Services\PlatformSettings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -37,6 +38,7 @@ class CloseConversation
         private RequestResolutionCapture $resolution,
         private RequestOutcomeSuggestions $suggestions,
         private RequestCompleteness $completeness,
+        private ServiceBlocks $serviceBlocks,
     ) {}
 
     /**
@@ -79,6 +81,11 @@ class CloseConversation
             // Lock order step 2, before the event's foreign keys lock the user rows.
             $this->lifecycle->lockDepartment($conversation->department_id);
             $actor = $this->lifecycle->authorize($actor, 'close', $conversation, $expectedVersion);
+
+            // A contact with a tag that blocks the attention is not served.
+            if ($completed) {
+                $this->serviceBlocks->ensureMayComplete($conversation);
+            }
 
             // The request data of the completion form, before it is checked.
             $this->resolution->merge($conversation, self::filled($requestFields), self::filled($requestFieldsIfMissing), null, $actor, 'completion');

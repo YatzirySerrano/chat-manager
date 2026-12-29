@@ -19,6 +19,7 @@ use App\Policies\ConversationPolicy;
 use App\Services\ControlDesk\RequestCompleteness;
 use App\Services\Conversations\CompletionMessage;
 use App\Services\Conversations\ConversationLifecycle;
+use App\Services\Conversations\ServiceBlocks;
 use App\Services\PlatformSettings;
 use App\Support\OutcomeText;
 use App\Support\RequestFields\RequestFieldCatalog;
@@ -236,6 +237,7 @@ class ConversationRequestSplitController extends ConversationOperationController
         // Completing needs the permission to close it (403 before any validation error).
         if ($complete) {
             $this->ensurePermitted($actor, 'close', $conversation);
+            app(ServiceBlocks::class)->ensureMayComplete($conversation);
         }
 
         $request->merge(['groups' => $this->plainAmounts($request->input('groups'))]);

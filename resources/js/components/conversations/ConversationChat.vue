@@ -36,6 +36,7 @@ import CompletedBadge from '@/components/conversations/CompletedBadge.vue';
 import ConversationStatusBadge from '@/components/conversations/ConversationStatusBadge.vue';
 import SlaBadge from '@/components/sla/SlaBadge.vue';
 import CategoryBadge from '@/components/categories/CategoryBadge.vue';
+import ServiceBlockNotice from '@/components/conversations/ServiceBlockNotice.vue';
 import TagBadge from '@/components/tags/TagBadge.vue';
 import AcceptanceNotice from '@/components/conversations/AcceptanceNotice.vue';
 import AwaitingInfoNotice from '@/components/conversations/AwaitingInfoNotice.vue';
@@ -652,32 +653,6 @@ watch(conversationId, () => (dragDepth.value = 0));
                             :title="conversation.contact.display_name"
                             >{{ conversation.contact.display_name }}</span
                         >
-                        <!-- Tags at a glance, next to the name (all of them in «Detalles»). -->
-                        <span
-                            v-if="conversation.tags?.length"
-                            class="flex min-w-0 shrink items-center gap-1 overflow-hidden"
-                            data-header-tags
-                        >
-                            <TagBadge
-                                v-for="tag in conversation.tags.slice(0, 3)"
-                                :key="tag.id"
-                                :name="tag.name"
-                                :color="tag.color"
-                                :deleted="tag.is_active === false"
-                                class="max-w-32"
-                            />
-                            <span
-                                v-if="conversation.tags.length > 3"
-                                class="shrink-0 text-xs font-medium text-muted-foreground"
-                                :title="
-                                    conversation.tags
-                                        .slice(3)
-                                        .map((tag) => tag.name)
-                                        .join(', ')
-                                "
-                                >+{{ conversation.tags.length - 3 }}</span
-                            >
-                        </span>
                         <span
                             v-if="conversation.contact.alias"
                             class="shrink-0 rounded-full border px-1.5 py-px text-xs font-medium text-muted-foreground"
@@ -898,6 +873,33 @@ watch(conversationId, () => (dragDepth.value = 0));
                 </Button>
             </header>
 
+            <!-- Every tag, whole, on a line of its own: a narrow chat never cuts them. -->
+            <div
+                v-if="conversation.tags?.length"
+                class="flex flex-wrap items-center gap-1 px-3 pb-2 sm:px-4"
+                role="group"
+                aria-label="Etiquetas del contacto"
+                data-header-tags
+            >
+                <TagBadge
+                    v-for="tag in conversation.tags"
+                    :key="tag.id"
+                    :name="tag.name"
+                    :color="tag.color"
+                    :deleted="tag.is_active === false"
+                    class="max-w-full"
+                />
+            </div>
+            <ServiceBlockNotice
+                v-if="conversation.service_block"
+                :id="
+                    conversation.acceptance?.overridable
+                        ? undefined
+                        : `acceptance-chat-${conversation.id}`
+                "
+                :block="conversation.service_block"
+            />
+
             <!-- Returned for missing information: one clear notice, never the queue rule repeated. -->
             <div
                 v-if="awaitingInfo"
@@ -910,7 +912,11 @@ watch(conversationId, () => (dragDepth.value = 0));
             </div>
             <!-- Why this pending request cannot be taken yet (describes «Aceptar»). -->
             <AcceptanceNotice
-                v-else-if="conversation.status === 'pending'"
+                v-else-if="
+                    conversation.status === 'pending' &&
+                    (!conversation.service_block ||
+                        conversation.acceptance?.overridable)
+                "
                 :id="`acceptance-chat-${conversation.id}`"
                 :conversation="conversation"
                 class="border-t border-border/60 px-3 py-2 sm:px-4"

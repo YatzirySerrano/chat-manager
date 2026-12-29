@@ -47,9 +47,14 @@ export const CONVERSATION_CONFLICT_MESSAGES: Record<
  * visits carry them under `errors.conversation_available_at`,
  * `errors.conversation_blocking_id` and `errors.conversation_overridable`.
  */
-export type QueueConflictCode = 'needs_info' | 'min_wait' | 'queue_order';
+export type QueueConflictCode =
+    | 'service_blocked'
+    | 'needs_info'
+    | 'min_wait'
+    | 'queue_order';
 
 const QUEUE_CONFLICT_CODES: QueueConflictCode[] = [
+    'service_blocked',
     'needs_info',
     'min_wait',
     'queue_order',

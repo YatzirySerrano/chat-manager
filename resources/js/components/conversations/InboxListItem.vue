@@ -12,6 +12,7 @@ import {
     MailOpen,
     MessageCircleOff,
     MessageSquareText,
+    OctagonX,
     Tags,
     UserPen,
     UserRound,
@@ -322,6 +323,10 @@ const label = computed(() => {
                       : props.conversation.status_label,
             ];
 
+    if (props.conversation.service_block) {
+        parts.push(`no dar atención: ${props.conversation.service_block.tag}`);
+    }
+
     if (hasAlias.value && contact.value.name) {
         parts.push(`alias personal de ${contact.value.name}`);
     }
@@ -538,6 +543,19 @@ const label = computed(() => {
                         class="mt-1 flex min-w-0 items-center gap-x-2.5 overflow-hidden text-[0.6875rem] leading-4 whitespace-nowrap text-muted-foreground"
                         :class="!operationalLine && bottomActionsPadding"
                     >
+                        <!-- A tag blocks the attention: first, so it is never cut. -->
+                        <span
+                            v-if="conversation.service_block"
+                            class="inline-flex shrink-0 items-center gap-1 rounded-full bg-destructive-soft px-1.5 py-px font-semibold text-destructive-soft-foreground ring-1 ring-destructive/40"
+                            :title="`No dar atención: ${conversation.service_block.tag}`"
+                            data-inbox-service-block
+                        >
+                            <OctagonX
+                                class="size-3 shrink-0"
+                                aria-hidden="true"
+                            />
+                            No atender
+                        </span>
                         <!-- Response objective (SLA) of the request in course. -->
                         <SlaBadge
                             v-if="conversation.sla"

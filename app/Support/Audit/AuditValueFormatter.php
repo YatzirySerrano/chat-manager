@@ -158,6 +158,7 @@ final class AuditValueFormatter
      * @var array<string, string>
      */
     private const QUEUE_RULES = [
+        'service_blocked' => 'Etiqueta que bloquea la atención',
         'needs_info' => 'Solicitud completa (necesitaba información)',
         'min_wait' => 'Tiempo mínimo de espera',
         'queue_order' => 'Orden de llegada',

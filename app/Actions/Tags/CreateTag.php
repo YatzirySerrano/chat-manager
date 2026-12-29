@@ -22,7 +22,7 @@ class CreateTag
     ) {}
 
     /**
-     * @param  array{name: string, description?: string|null, color: AppColor|ColorSwatch|string, is_branch?: bool}  $data
+     * @param  array{name: string, description?: string|null, color: AppColor|ColorSwatch|string, is_branch?: bool, blocks_service?: bool, block_message?: string|null}  $data
      */
     public function handle(array $data, User $actor): Tag
     {
@@ -33,6 +33,8 @@ class CreateTag
                 'description' => $data['description'] ?? null,
                 'color' => $data['color'],
                 'is_branch' => (bool) ($data['is_branch'] ?? false),
+                'blocks_service' => (bool) ($data['blocks_service'] ?? false),
+                'block_message' => $data['block_message'] ?? null,
             ]);
             $tag->created_by_user_id = $actor->id;
 
@@ -48,6 +50,7 @@ class CreateTag
             $this->audit->record(AuditAction::TagCreated, $tag, [
                 'color' => $tag->color->value,
                 'is_branch' => $tag->is_branch,
+                'blocks_service' => $tag->blocks_service,
             ], $actor);
 
             return $tag;

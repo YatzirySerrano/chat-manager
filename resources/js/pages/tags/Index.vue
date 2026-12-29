@@ -212,7 +212,7 @@ function usageLabel(
         <PageHeader
             help="etiquetas"
             title="Etiquetas"
-            description="Clasifica contactos y conversaciones con etiquetas de color. Solo clasifican: no otorgan permisos ni cambian estados."
+            description="Clasifica contactos y conversaciones con etiquetas de color. No otorgan permisos; las que marques pueden bloquear la atención."
         >
             <template v-if="can.manage || canExport" #actions>
                 <ExportMenu v-if="canExport" report="tags" :filters="filters" />
@@ -296,6 +296,11 @@ function usageLabel(
                         </template>
                         <template #badges>
                             <DeletedBadge v-if="tag.is_deleted" feminine />
+                            <span
+                                v-if="tag.blocks_service"
+                                class="rounded border border-destructive/40 bg-destructive-soft px-1.5 py-px text-[0.7rem] font-medium text-destructive-soft-foreground"
+                                >Bloquea la atención</span
+                            >
                             <span
                                 v-if="tag.is_branch"
                                 class="rounded border border-border px-1.5 py-px text-[0.7rem] font-medium text-muted-foreground"
@@ -406,10 +411,19 @@ function usageLabel(
                                 />
                             </template>
                             <template
-                                v-if="tag.is_deleted || tag.is_branch"
+                                v-if="
+                                    tag.is_deleted ||
+                                    tag.is_branch ||
+                                    tag.blocks_service
+                                "
                                 #badges
                             >
                                 <DeletedBadge v-if="tag.is_deleted" feminine />
+                                <span
+                                    v-if="tag.blocks_service"
+                                    class="rounded border border-destructive/40 bg-destructive-soft px-1.5 py-px text-[0.7rem] font-medium text-destructive-soft-foreground"
+                                    >Bloquea la atención</span
+                                >
                                 <span
                                     v-if="tag.is_branch"
                                     class="rounded border border-border px-1.5 py-px text-[0.7rem] font-medium text-muted-foreground"

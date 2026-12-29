@@ -25,6 +25,8 @@ class TagResource extends JsonResource
             'color' => $this->color->value,
             'description' => $this->description,
             'is_branch' => $this->is_branch,
+            'blocks_service' => $this->blocks_service,
+            'block_message' => $this->block_message,
             'is_active' => $this->is_active,
             'is_deleted' => $this->isDeleted(),
             'contacts_count' => $this->whenCounted('contacts'),

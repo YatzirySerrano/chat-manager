@@ -19,6 +19,7 @@ use App\Jobs\DownloadTelegramMedia;
 use App\Jobs\DownloadWhatsAppWebMedia;
 use App\Jobs\SendAwayInOpenConversation;
 use App\Jobs\SendChatbotKeywordReply;
+use App\Jobs\SendServiceBlockedNotice;
 use App\Models\Connection;
 use App\Models\Contact;
 use App\Models\ContactAttribution;
@@ -35,6 +36,7 @@ use App\Services\Conversations\ConversationRouter;
 use App\Services\Conversations\QueueRules;
 use App\Services\Conversations\RequestSubmissionCapture;
 use App\Services\Conversations\ResponseClock;
+use App\Services\Conversations\ServiceBlocks;
 use App\Services\Meta\MediaFileName;
 use App\Services\Telegram\TelegramBotClient;
 use App\Services\WhatsAppWeb\WhatsAppWebAttachments;
@@ -213,6 +215,12 @@ class ReceiveInboundMessage
         // One event per message: its real-time listener already refreshes the
         // conversation and every inbox that lists it.
         MessageRecorded::dispatch($message->id, $conversation->id, MessageDirection::Inbound->value);
+
+        // A contact with a tag that blocks the attention is told so.
+        if (in_array($outcome, [InboundMessageOutcome::Created, InboundMessageOutcome::Appended, InboundMessageOutcome::Reopened], true)
+            && trim((string) app(ServiceBlocks::class)->tagOf($conversation)?->block_message) !== '') {
+            SendServiceBlockedNotice::dispatch($conversation->id, $message->id)->afterCommit();
+        }
 
         // A customer writing again in an open or queued conversation may get
         // the away message once per period outside hours, only where the

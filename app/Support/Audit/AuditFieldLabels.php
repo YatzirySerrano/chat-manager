@@ -46,6 +46,8 @@ final class AuditFieldLabels
         'distribution_mode' => 'Modo de distribución',
         'slug' => 'Nombre interno',
         'color' => 'Color',
+        'blocks_service' => 'Bloquea la atención',
+        'block_message' => 'Mensaje automático al contacto',
         'welcome_message' => 'Mensaje de bienvenida',
         'away_message' => 'Mensaje fuera de horario',
         'farewell_message' => 'Mensaje de despedida',

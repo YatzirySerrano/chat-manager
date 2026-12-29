@@ -21,6 +21,7 @@ use App\Services\BusinessHours;
 use App\Services\Chatbot\ChatbotConversations;
 use App\Services\Conversations\ConversationLifecycle;
 use App\Services\Conversations\QueueRules;
+use App\Services\Conversations\ServiceBlocks;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -165,6 +166,7 @@ class AiAssistant
             $conversation->isImported() || $conversation->isHistoryOnly() => 'imported',
             $writtenAt === null || $writtenAt->lessThan(now()->subMinutes(self::MAX_DELAY_MINUTES)) => 'late',
             $this->latestInboundId($conversation) !== $message->id => 'superseded',
+            app(ServiceBlocks::class)->tagOf($conversation) !== null => 'service_blocked',
             $this->chatbot->isAwaiting($conversation->id) => 'chatbot_menu',
             $this->answeredByKeyword($conversation, $message) => 'keyword_reply',
             $connectionSetting->only_outside_hours && $this->hours->isOpenAt($conversation->department()->first(), now()) => 'open_hours',

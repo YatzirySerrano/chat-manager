@@ -114,6 +114,24 @@ class QueueAutomaticMessage
     }
 
     /**
+     * The notice of a contact that cannot be attended (ServiceBlocks), once
+     * per discriminator (tag and day).
+     */
+    public function handleServiceBlocked(Conversation $conversation, AutomaticMessagePlan $plan, string $discriminator, int $triggerMessageId): ?Message
+    {
+        try {
+            return DB::transaction(function () use ($conversation, $plan, $discriminator, $triggerMessageId): ?Message {
+                $conversation = $this->lifecycle->lock($conversation);
+
+                return $this->queueLocked($conversation, $plan, self::chatbotReference($conversation->id, $plan->kind, $discriminator), ['trigger_message_id' => $triggerMessageId]);
+            }, self::ATTEMPTS);
+        } catch (UniqueConstraintViolationException) {
+            // Another worker stored it first.
+            return null;
+        }
+    }
+
+    /**
      * Reference of the message of one of the team's actions: one per
      * conversation event.
      */

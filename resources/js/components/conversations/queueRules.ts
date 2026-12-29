@@ -43,6 +43,7 @@ export const noQueueActions: QueueActions = {
 
 /** The three rules an exception may skip, as people read them. */
 export const QUEUE_RULE_LABELS: Record<string, string> = {
+    service_blocked: 'Etiqueta que bloquea la atención',
     needs_info: 'Solicitud completa',
     min_wait: 'Tiempo mínimo de espera',
     queue_order: 'Orden de llegada',
@@ -50,6 +51,8 @@ export const QUEUE_RULE_LABELS: Record<string, string> = {
 
 /** What skipping each rule means, for the exception dialog. */
 export const QUEUE_RULE_CONSEQUENCES: Record<string, string> = {
+    service_blocked:
+        'Atenderás a un contacto con una etiqueta que indica no darle atención.',
     needs_info:
         'Tomarás una solicitud que todavía no se confirmó como completa: puede faltarle información para atenderla.',
     min_wait:

@@ -23,6 +23,7 @@ withDefaults(
             :name="tag.name"
             :color="tag.color"
             :deleted="!tag.is_active"
+            class="max-w-full"
         />
         <span
             v-if="limit && tags.length > limit"

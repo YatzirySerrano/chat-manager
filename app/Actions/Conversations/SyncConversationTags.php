@@ -28,6 +28,7 @@ class SyncConversationTags
         private ConversationLifecycle $lifecycle,
         private AuditLogger $audit,
         private SaveContactToDirectory $saveContact,
+        private AssignAutomatically $assignAutomatically,
     ) {}
 
     /**
@@ -70,6 +71,11 @@ class SyncConversationTags
 
             if ($removedIds !== []) {
                 $conversation->tags()->detach($removedIds);
+
+                // Unblocked: what waited for it may be distributed again (ServiceBlocks).
+                if (Tag::query()->whereKey($removedIds)->where('blocks_service', true)->exists()) {
+                    $this->assignAutomatically->distributeAllQueuesAfterCommit();
+                }
             }
 
             if ($addedIds !== []) {

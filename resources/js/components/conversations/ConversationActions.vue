@@ -444,6 +444,13 @@ const completeAsButton = computed(
     () => can.value.close && primary.value.length === 0,
 );
 
+/* A tag of the contact blocks the attention: the server refuses to complete it. */
+const completionBlock = computed(() =>
+    props.conversation.service_block?.completion_blocked
+        ? `No dar atención: el contacto tiene la etiqueta «${props.conversation.service_block.tag}»`
+        : null,
+);
+
 /**
  * One floating form completes the request (CompleteRequestPanel): whether
  * it was more than one, the request data, the credit result and whether it
@@ -651,7 +658,11 @@ const secondary = computed<Action[]>(() => {
      * completada» (with or without the farewell), so the next message is a
      * new request in «Pendientes». There is no plain «Cerrar conversación».
      */
-    if (can.value.close && !completeAsButton.value) {
+    if (
+        can.value.close &&
+        !completeAsButton.value &&
+        completionBlock.value === null
+    ) {
         actions.push({
             key: 'complete',
             label: 'Solicitud completada',
@@ -772,9 +783,12 @@ const secondary = computed<Action[]>(() => {
             v-if="completeAsButton"
             type="button"
             class="group/complete inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-success/35 bg-success-soft px-2.5 text-sm font-semibold text-success-soft-foreground shadow-(--shadow-control) transition-[background-color,border-color,box-shadow,scale] duration-(--duration-base) ease-(--ease-spring) outline-none hover:border-success/60 hover:shadow-(--shadow-lift) focus-visible:ring-[3px] focus-visible:ring-success/35 active:not-disabled:scale-95 disabled:pointer-events-none disabled:opacity-50 sm:@xl/chat-header:px-3.5 pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center"
-            :disabled="processing"
+            :disabled="processing || completionBlock !== null"
             aria-label="Solicitud completada"
-            title="Terminar la solicitud y enviar la despedida; si vuelve a escribir, entra como solicitud nueva a «Pendientes»"
+            :title="
+                completionBlock ??
+                'Terminar la solicitud y enviar la despedida; si vuelve a escribir, entra como solicitud nueva a «Pendientes»'
+            "
             data-conversation-action="complete"
             @click="openCompleted()"
         >
@@ -790,9 +804,12 @@ const secondary = computed<Action[]>(() => {
             v-if="offersSilentComplete"
             type="button"
             class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border bg-background px-2.5 text-sm font-medium text-muted-foreground shadow-(--shadow-control) outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-50 pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center"
-            :disabled="processing"
+            :disabled="processing || completionBlock !== null"
             aria-label="Solicitud completada sin despedida"
-            title="Terminar la solicitud sin enviar la despedida; si vuelve a escribir, entra como solicitud nueva a «Pendientes»"
+            :title="
+                completionBlock ??
+                'Terminar la solicitud sin enviar la despedida; si vuelve a escribir, entra como solicitud nueva a «Pendientes»'
+            "
             data-conversation-action="complete-silent"
             @click="openCompleted(false)"
         >

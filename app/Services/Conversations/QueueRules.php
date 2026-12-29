@@ -33,6 +33,10 @@ use Illuminate\Validation\ValidationException;
  * 3. chronological order (`queue_order`): where queue.chronological_order is
  *    on, only the first eligible request of the department may be taken.
  *
+ * Before them, a contact with a tag that blocks the attention
+ * (`service_blocked`, ServiceBlocks) is never taken nor distributed, by
+ * whoever hands it over, and never holds the turn of the requests behind it.
+ *
  * The capacity limit and the control of pending conversations are agent
  * rules with their own mechanisms (ConversationAccess, PendingAttention);
  * they are evaluated after these and can never be overridden here.
@@ -57,6 +61,8 @@ use Illuminate\Validation\ValidationException;
  */
 class QueueRules
 {
+    public const SERVICE_BLOCKED = 'service_blocked';
+
     public const NEEDS_INFO = 'needs_info';
 
     public const MIN_WAIT = 'min_wait';
@@ -104,6 +110,7 @@ class QueueRules
         private ConversationAccess $access,
         private PendingAttention $pendingAttention,
         private AuditLogger $audit,
+        private ServiceBlocks $serviceBlocks,
     ) {}
 
     /**
@@ -205,6 +212,15 @@ class QueueRules
      */
     public function isEligible(Conversation $conversation, ?CarbonInterface $now = null): bool
     {
+        return $this->isReady($conversation, $now) && $this->serviceBlocks->tagOf($conversation) === null;
+    }
+
+    /**
+     * isEligible() for the rows of eligibleQuery(), which already leaves the
+     * blocked contacts out: no query per row.
+     */
+    private function isReady(Conversation $conversation, ?CarbonInterface $now = null): bool
+    {
         return $this->inQueue($conversation)
             && ! $this->needsInformation($conversation)
             && ! $this->isWaiting($conversation, $now);
@@ -230,6 +246,11 @@ class QueueRules
     {
         $now = CarbonImmutable::now();
         $violations = [];
+        $blockingTag = $this->serviceBlocks->tagOf($conversation);
+
+        if ($blockingTag !== null) {
+            $violations[] = new QueueBlock(self::SERVICE_BLOCKED, ServiceBlocks::message($blockingTag));
+        }
 
         if ($this->needsInformation($conversation)) {
             $violations[] = new QueueBlock(self::NEEDS_INFO, self::NEEDS_INFO_MESSAGE);
@@ -357,7 +378,7 @@ class QueueRules
         $now ??= CarbonImmutable::now();
 
         $candidates = $this->eligible($conversation->department_id, self::HEAD_SCAN, $conversation, now: $now)
-            ->filter(fn (Conversation $candidate): bool => $this->isEligible($candidate, $now) && $this->precedes($candidate, $conversation));
+            ->filter(fn (Conversation $candidate): bool => $this->isReady($candidate, $now) && $this->precedes($candidate, $conversation));
 
         foreach ($candidates as $candidate) {
             if (! $lock) {
@@ -366,7 +387,7 @@ class QueueRules
 
             $fresh = Conversation::query()->whereKey($candidate->id)->sharedLock()->first(self::COLUMNS);
 
-            if ($fresh !== null && $this->isEligible($fresh, $now) && $this->precedes($fresh, $conversation)) {
+            if ($fresh !== null && $this->isReady($fresh, $now) && $this->precedes($fresh, $conversation)) {
                 return $fresh;
             }
         }
@@ -383,7 +404,7 @@ class QueueRules
         $now ??= CarbonImmutable::now();
 
         return $this->eligible($departmentId, self::HEAD_SCAN, now: $now)
-            ->first(fn (Conversation $candidate): bool => $this->isEligible($candidate, $now));
+            ->first(fn (Conversation $candidate): bool => $this->isReady($candidate, $now));
     }
 
     /**
@@ -446,6 +467,7 @@ class QueueRules
             ->whereNull('assigned_user_id')
             ->live()
             ->notHistoryOnly()
+            ->tap(ServiceBlocks::exclude(...))
             ->where(function (Builder $eligible) use ($base, $groups, $differing, $static): void {
                 $eligible->where(function (Builder $inherited) use ($base, $differing, $static): void {
                     if ($differing !== []) {
@@ -626,6 +648,12 @@ class QueueRules
      */
     private function describedBlock(Conversation $conversation, CarbonImmutable $now): ?QueueBlock
     {
+        $blockingTag = $this->serviceBlocks->tagOf($conversation);
+
+        if ($blockingTag !== null) {
+            return new QueueBlock(self::SERVICE_BLOCKED, ServiceBlocks::message($blockingTag));
+        }
+
         if ($this->needsInformation($conversation)) {
             return new QueueBlock(self::NEEDS_INFO, self::NEEDS_INFO_MESSAGE);
         }

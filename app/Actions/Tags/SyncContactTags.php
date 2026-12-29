@@ -3,6 +3,7 @@
 namespace App\Actions\Tags;
 
 use App\Actions\Contacts\SaveContactToDirectory;
+use App\Actions\Conversations\AssignAutomatically;
 use App\Enums\AuditAction;
 use App\Models\Contact;
 use App\Models\Tag;
@@ -13,7 +14,7 @@ use Illuminate\Validation\ValidationException;
 
 class SyncContactTags
 {
-    public function __construct(private AuditLogger $audit, private SaveContactToDirectory $saveContact) {}
+    public function __construct(private AuditLogger $audit, private SaveContactToDirectory $saveContact, private AssignAutomatically $assignAutomatically) {}
 
     /**
      * Replace the contact's tags with the given ones. Only active tags can be
@@ -54,6 +55,11 @@ class SyncContactTags
 
             if ($removedIds !== []) {
                 $contact->tags()->detach($removedIds);
+
+                // Unblocked: what waited for it may be distributed again (ServiceBlocks).
+                if (Tag::query()->whereKey($removedIds)->where('blocks_service', true)->exists()) {
+                    $this->assignAutomatically->distributeAllQueuesAfterCommit();
+                }
             }
 
             if ($addedIds !== []) {

@@ -24,22 +24,31 @@ const open = defineModel<boolean>('open', { required: true });
 
 const isEditing = computed(() => props.tag !== null);
 
+/** Offered when the block is turned on; the team edits it or leaves it empty. */
+const DEFAULT_BLOCK_MESSAGE =
+    'Hola, {{nombre}}. Por el momento no podemos recibir ni validar tus solicitudes. Comunícate con tu gerente para más información.';
+
 const form = useForm<{
     name: string;
     description: string;
     color: AppColor;
     is_branch: boolean;
+    blocks_service: boolean;
+    block_message: string;
 }>({
     name: '',
     description: '',
     color: 'blue',
     is_branch: false,
+    blocks_service: false,
+    block_message: '',
 });
 
 const validation = useFormValidation(form, {
     rules: {
         name: [required('Escribe el nombre.'), maxLength(60)],
         description: [maxLength(255)],
+        block_message: [maxLength(1000)],
         color: [required('Elige un color.')],
     },
     normalize: { name: normalizers.squish },
@@ -56,8 +65,18 @@ watch(open, (isOpen) => {
         description: props.tag?.description ?? '',
         color: props.tag?.color ?? 'blue',
         is_branch: props.tag?.is_branch ?? false,
+        blocks_service: props.tag?.blocks_service ?? false,
+        block_message: props.tag?.block_message ?? '',
     });
 });
+
+function toggleBlock(value: boolean): void {
+    form.blocks_service = value;
+
+    if (value && form.block_message.trim() === '') {
+        form.block_message = DEFAULT_BLOCK_MESSAGE;
+    }
+}
 
 const previewName = computed(
     () => form.name.trim().replace(/\s+/g, ' ') || 'Nombre de la etiqueta',
@@ -83,7 +102,7 @@ function submit(): void {
     <FormDialog
         v-model:open="open"
         :title="isEditing ? 'Editar etiqueta' : 'Nueva etiqueta'"
-        description="Las etiquetas clasifican contactos y conversaciones. No otorgan permisos ni cambian estados."
+        description="Las etiquetas clasifican contactos y conversaciones. No otorgan permisos."
         :processing="form.processing"
         :validation="validation"
         :submit-label="isEditing ? 'Guardar cambios' : 'Crear etiqueta'"
@@ -146,6 +165,55 @@ function submit(): void {
                     </span>
                 </span>
             </label>
+
+            <div class="grid gap-3 rounded-lg border p-3">
+                <label
+                    for="tag-blocks-service"
+                    class="flex cursor-pointer items-start gap-3"
+                >
+                    <Switch
+                        id="tag-blocks-service"
+                        :model-value="form.blocks_service"
+                        class="mt-0.5"
+                        aria-describedby="tag-blocks-service-hint"
+                        @update:model-value="toggleBlock"
+                    />
+                    <span class="grid gap-0.5">
+                        <span class="text-sm font-medium"
+                            >Bloquea la atención</span
+                        >
+                        <span
+                            id="tag-blocks-service-hint"
+                            class="text-xs text-muted-foreground"
+                        >
+                            Las solicitudes de los contactos con esta etiqueta
+                            no se pueden aceptar ni completar, y el chat muestra
+                            un aviso rojo. Al quitarles la etiqueta se vuelven a
+                            atender.
+                        </span>
+                    </span>
+                </label>
+                <FormField
+                    v-if="form.blocks_service"
+                    id="tag-block-message"
+                    label="Mensaje automático al contacto (opcional)"
+                    :error="validation.error('block_message')"
+                    hint="Se le envía cuando escribe, una vez al día por conversación. Déjalo vacío para no enviar nada. {{nombre}} pone su nombre."
+                >
+                    <Textarea
+                        id="tag-block-message"
+                        v-model="form.block_message"
+                        rows="3"
+                        maxlength="1000"
+                        v-bind="
+                            validation.field(
+                                'block_message',
+                                'tag-block-message',
+                            )
+                        "
+                    />
+                </FormField>
+            </div>
 
             <ColorPicker
                 v-model="form.color"

@@ -2,6 +2,7 @@
 
 namespace App\Actions\Tags;
 
+use App\Actions\Conversations\AssignAutomatically;
 use App\Enums\AuditAction;
 use App\Models\Tag;
 use App\Models\User;
@@ -14,7 +15,7 @@ use Illuminate\Support\Facades\DB;
  */
 class DeleteTag
 {
-    public function __construct(private AuditLogger $audit) {}
+    public function __construct(private AuditLogger $audit, private AssignAutomatically $assignAutomatically) {}
 
     public function handle(Tag $tag, User $actor): Tag
     {
@@ -27,6 +28,11 @@ class DeleteTag
             }
 
             $locked->forceFill(['is_active' => false])->save();
+
+            // A deleted tag no longer blocks anybody (ServiceBlocks).
+            if ($locked->blocks_service) {
+                $this->assignAutomatically->distributeAllQueuesAfterCommit();
+            }
 
             $this->audit->record(AuditAction::TagDeleted, $locked, [
                 'contacts_kept' => $locked->contacts()->count(),

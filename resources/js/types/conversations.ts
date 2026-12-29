@@ -129,6 +129,7 @@ export type ConversationCategoryRef = {
  *   `not_permitted` (the viewer may not accept from that queue).
  */
 export type AcceptanceCode =
+    | 'service_blocked'
     | 'needs_info'
     | 'min_wait'
     | 'queue_order'
@@ -224,6 +225,8 @@ export type ConversationSummary = {
     /** Pending, unassigned rows only; null otherwise. */
     acceptance?: ConversationAcceptance | null;
     tags?: TagOption[];
+    /** The contact carries a tag that blocks the attention («No dar atención»); null otherwise. */
+    service_block?: { tag: string; completion_blocked: boolean } | null;
     /** Customer messages after the viewer's read marker (list rows only). */
     unread_count?: number;
     last_message?: ConversationMessagePreview | null;

@@ -16,7 +16,7 @@ use Illuminate\Support\Str;
  *
  * Which etiquetas are sucursales: the ones marked «Es sucursal»
  * (Tag::$is_branch) once any is marked; until then, every etiqueta except
- * «VOLANTE», so the sucursal shows right away without configuring anything.
+ * «VOLANTE» and the ones that block the attention, so the sucursal shows right away without configuring anything.
  *
  * - one sucursal etiqueta: that one, whatever the request says;
  * - several: the one the request's «Sucursal» field names, or all of them
@@ -82,7 +82,7 @@ final class BranchResolver
      */
     public static function isBranchTag(Tag $tag): bool
     {
-        return self::usesMarkedTags() ? (bool) $tag->is_branch : ! in_array($tag->slug, self::NOT_BRANCH_SLUGS, true);
+        return self::usesMarkedTags() ? (bool) $tag->is_branch : ! $tag->blocks_service && ! in_array($tag->slug, self::NOT_BRANCH_SLUGS, true);
     }
 
     /**
@@ -92,7 +92,7 @@ final class BranchResolver
     {
         return self::usesMarkedTags()
             ? $query->where($alias.'.is_branch', true)
-            : $query->whereNotIn($alias.'.slug', self::NOT_BRANCH_SLUGS);
+            : $query->where($alias.'.blocks_service', false)->whereNotIn($alias.'.slug', self::NOT_BRANCH_SLUGS);
     }
 
     /**
@@ -102,7 +102,7 @@ final class BranchResolver
     {
         return self::usesMarkedTags()
             ? $alias.'.is_branch = 1'
-            : $alias.".slug NOT IN ('".implode("', '", self::NOT_BRANCH_SLUGS)."')";
+            : $alias.'.blocks_service = 0 AND '.$alias.".slug NOT IN ('".implode("', '", self::NOT_BRANCH_SLUGS)."')";
     }
 
     /**

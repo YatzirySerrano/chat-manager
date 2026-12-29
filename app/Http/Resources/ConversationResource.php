@@ -12,6 +12,7 @@ use App\Models\Tag;
 use App\Models\User;
 use App\Services\ControlDesk\RequestCompleteness;
 use App\Services\Conversations\QueueRules;
+use App\Services\Conversations\ServiceBlocks;
 use App\Services\Sla\SlaSnapshot;
 use App\Services\WhatsAppWeb\WhatsAppWebContactProfiles;
 use App\Support\Features;
@@ -152,6 +153,11 @@ class ConversationResource extends JsonResource
                 'color' => $tag->color->value,
                 'is_active' => $tag->is_active,
             ])->values()->all()),
+            // The contact carries a tag that blocks the attention: its name, and whether completing is refused.
+            'service_block' => $this->whenLoaded('tags', fn (): ?array => ($blockingTag = app(ServiceBlocks::class)->tagOf($this->resource)) === null ? null : [
+                'tag' => $blockingTag->name,
+                'completion_blocked' => app(ServiceBlocks::class)->completionBlock($this->resource) !== null,
+            ]),
             'unread_count' => $this->when($this->resource->getAttribute('unread_count') !== null, fn (): int => (int) $this->resource->getAttribute('unread_count')),
             'last_message' => $this->whenLoaded('lastMessage', fn (): ?array => $this->lastMessagePreview()),
             // The customer wrote last and nobody answered yet.

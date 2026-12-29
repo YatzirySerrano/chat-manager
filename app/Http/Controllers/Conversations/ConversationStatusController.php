@@ -13,6 +13,7 @@ use App\Http\Requests\Conversations\ConversationOperationRequest;
 use App\Models\Conversation;
 use App\Models\User;
 use App\Services\Conversations\CompletionMessage;
+use App\Services\Conversations\ServiceBlocks;
 use App\Services\Messaging\ConnectionModality;
 use App\Support\OutcomeText;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -28,6 +29,12 @@ class ConversationStatusController extends ConversationOperationController
         $this->ensureVisible($conversation);
 
         $completed = $request->boolean('completed');
+
+        // Before anything is sent to a contact who must not be attended.
+        if ($completed) {
+            app(ServiceBlocks::class)->ensureMayComplete($conversation);
+        }
+
         // «Completar sin despedida»: the connection's farewell is skipped.
         $farewell = $request->boolean('farewell', true);
 

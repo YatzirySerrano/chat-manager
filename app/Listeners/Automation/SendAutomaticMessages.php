@@ -15,6 +15,7 @@ use App\Services\Automation\AutomaticMessages;
 use App\Services\BusinessHours;
 use App\Services\Chatbot\ChatbotConversations;
 use App\Services\Chatbot\ChatbotMenus;
+use App\Services\Conversations\ServiceBlocks;
 use App\Support\Queues;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\Log;
@@ -69,6 +70,7 @@ class SendAutomaticMessages implements ShouldQueue
         private BusinessHours $hours,
         private ChatbotConversations $chatbot,
         private ChatbotMenus $menus,
+        private ServiceBlocks $serviceBlocks,
     ) {}
 
     public function viaQueue(): string
@@ -122,6 +124,14 @@ class SendAutomaticMessages implements ShouldQueue
             if ($menuOffered) {
                 $this->chatbot->abandon($conversation, 'processed_late');
             }
+
+            return;
+        }
+
+        // A contact who cannot be attended gets that notice instead of a
+        // welcome that promises attention (SendServiceBlockedNotice).
+        if (! $menuOffered && trim((string) $this->serviceBlocks->tagOf($conversation)?->block_message) !== '') {
+            $this->skipped($conversation, 'greeting', 'service_blocked');
 
             return;
         }

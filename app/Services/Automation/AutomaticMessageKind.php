@@ -19,6 +19,9 @@ namespace App\Services\Automation;
  *
  * The assistant of «Inteligencia artificial» answers with AiReply, once per
  * customer message it answers (App\Services\Ai\AiAssistant).
+ *
+ * ServiceBlocked tells a contact with a blocking tag that they cannot be
+ * attended, once a day per conversation (SendServiceBlockedNotice).
  */
 enum AutomaticMessageKind: string
 {
@@ -33,6 +36,7 @@ enum AutomaticMessageKind: string
     case DepartmentTransfer = 'department_transfer';
     case AgentTransfer = 'agent_transfer';
     case AiReply = 'ai_reply';
+    case ServiceBlocked = 'service_blocked';
 
     /**
      * The kinds of a conversation's life cycle configured on the connection
@@ -75,6 +79,7 @@ enum AutomaticMessageKind: string
             self::DepartmentTransfer => 'department-transfer',
             self::AgentTransfer => 'agent-transfer',
             self::AiReply => 'ai-reply',
+            self::ServiceBlocked => 'service-blocked',
         };
     }
 
@@ -92,6 +97,7 @@ enum AutomaticMessageKind: string
             self::DepartmentTransfer => 'Transferido a departamento',
             self::AgentTransfer => 'Transferido a otro agente',
             self::AiReply => 'Respuesta de IA',
+            self::ServiceBlocked => 'Atención bloqueada',
         };
     }
 }
